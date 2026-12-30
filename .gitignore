@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & generated outputs
+dist/
+build/
+.output/
+.vinxi/
+.nitro/
+.tanstack/
+routeTree.gen.ts
+*.tsbuildinfo
+
+# Test & coverage
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# OS & editor
+.DS_Store
+*.log
+.idea/
+.vscode/
+!.vscode/extensions.json
+!.vscode/settings.json
