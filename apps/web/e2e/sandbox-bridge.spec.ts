@@ -1,0 +1,115 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => {
+  test('renders KaTeX, Mermaid, Chart.js offline, isolates host DOM, syncs theme live, debounces syncState, and delivers emitMilestone', async ({
+    page,
+    baseURL,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    const blockedExternalRequests: string[] = [];
+
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    // Block EVERY external network request to prove 100% offline asset rendering
+    await page.route('**/*', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/api/health')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            status: 'ok',
+            timestamp: '2026-12-31T00:00:00.000Z',
+            services: {
+              postgres: { ok: true, latencyMs: 3 },
+              redis: { ok: true, latencyMs: 1 },
+            },
+          }),
+        });
+        return;
+      }
+
+      if (
+        (baseURL && url.startsWith(baseURL)) ||
+        url.startsWith('data:') ||
+        url.startsWith('blob:') ||
+        url.startsWith('about:')
+      ) {
+        await route.continue();
+        return;
+      }
+
+      blockedExternalRequests.push(url);
+      await route.abort();
+    });
+
+    await page.goto('/');
+
+    const iframeEl = page.getByTestId('sandbox-iframe');
+    await expect(iframeEl).toBeVisible();
+    await expect(iframeEl).toHaveAttribute('sandbox', 'allow-scripts');
+
+    const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
+
+    // 1. Strict sandbox isolation: parent DOM & storage access blocked
+    await expect(frame.locator('#isolation-badge')).toHaveText('isolation: strict');
+
+    // 2. Offline KaTeX, Mermaid & Chart.js all rendered with zero external requests
+    await expect(frame.locator('#katex-output .katex')).toBeVisible();
+    await expect(frame.locator('#mermaid-output svg')).toBeVisible();
+    const chartWidth = await frame
+      .locator('#chart-canvas')
+      .evaluate((canvas) => (canvas as HTMLCanvasElement).width);
+    expect(chartWidth).toBeGreaterThan(0);
+    expect(blockedExternalRequests).toEqual([]);
+
+    // 3. Live theme synchronization without reloading the iframe
+    await expect(frame.locator('#theme-badge')).toHaveText('theme: dark');
+    await page.getByTestId('theme-toggle').click();
+    await expect(frame.locator('#theme-badge')).toHaveText('theme: light');
+    const lightSandboxBg = await frame
+      .locator('body')
+      .evaluate((body) => getComputedStyle(body).backgroundColor);
+    expect(lightSandboxBg).toBe('rgb(251, 252, 254)');
+
+    // 4. Forged/untrusted postMessage from host window is silently dropped
+    const initialMessages = await page.locator('[data-testid^="chat-message-"]').count();
+    await page.evaluate(() => {
+      window.postMessage(
+        {
+          protocol: 'codetutor.bridge',
+          version: 1,
+          channelToken: 'forged-token-12345',
+          type: 'emit_milestone',
+          kind: 'stuck',
+          summary: 'spoofed message',
+          timestamp: Date.now(),
+        },
+        '*',
+      );
+    });
+    await page.waitForTimeout(100);
+    expect(await page.locator('[data-testid^="chat-message-"]').count()).toBe(initialMessages);
+
+    // 5. High-frequency burst of 20 syncState calls coalesces via debounce and never spams chat
+    await frame.locator('#btn-burst-sync').click();
+    await expect(page.getByTestId('bridge-sync-summary')).toContainText('syncState ×1');
+    await expect(page.getByTestId('bridge-sync-summary')).toContainText('burst_sync_20');
+    expect(await page.locator('[data-testid^="chat-message-"]').count()).toBe(initialMessages);
+
+    // 6. emitMilestone delivers structured feedback directly to Socratic chat stream
+    await frame.locator('#btn-milestone-stuck').click();
+    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
+    await expect(page.getByTestId('chat-message-milestone')).toBeVisible();
+    await expect(page.getByTestId('chat-message-milestone')).toContainText('卡壳求助');
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+});

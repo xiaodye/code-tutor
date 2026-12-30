@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useWorkbench } from '../state/workbench-context';
 
 export function ChatPanel() {
-  const { messages, appendMessage, activeDemo } = useWorkbench();
+  const { messages, appendMessage, activeDemo, bridge } = useWorkbench();
   const [draft, setDraft] = useState('');
 
   const handleSubmit = (event: FormEvent) => {
@@ -12,10 +12,13 @@ export function ChatPanel() {
     const trimmed = draft.trim();
     if (!trimmed) return;
     appendMessage({ role: 'user', text: trimmed });
+    const snapshotHint = bridge.snapshot
+      ? `（已附带最新画布快照：${JSON.stringify(bridge.snapshot)}）`
+      : '';
     appendMessage({
       role: 'tutor',
       tag: '免 Key 模拟回复',
-      text: `已收到你的问题「${trimmed}」。实时 Pi 私教与多模型流式引擎将在 Milestone 2 接入；当前可先在右侧舞台体验交互实验与图谱。`,
+      text: `已收到你的问题「${trimmed}」${snapshotHint}。实时 Pi 私教与多模型流式引擎将在 Milestone 2 接入；当前可先在右侧舞台体验交互实验与图谱。`,
     });
     setDraft('');
   };
@@ -36,14 +39,17 @@ export function ChatPanel() {
         </span>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
+      <div data-testid="chat-messages" className="flex-1 space-y-3 overflow-y-auto p-3.5">
         {messages.map((msg) => (
           <article
             key={msg.id}
+            data-testid={`chat-message-${msg.role}`}
             className={`rounded-xl border px-3.5 py-2.5 text-[13px] leading-relaxed ${
               msg.role === 'user'
                 ? 'ml-8 border-[var(--ct-accent)]/30 bg-[var(--ct-accent-soft)] text-[var(--ct-text)]'
-                : 'mr-4 border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
+                : msg.role === 'milestone'
+                  ? 'mr-2 border-[var(--ct-amber)]/35 bg-[var(--ct-amber-soft)] text-[var(--ct-text)]'
+                  : 'mr-4 border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
             }`}
           >
             <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--ct-text-3)]">
@@ -59,13 +65,20 @@ export function ChatPanel() {
 
       <div
         data-testid="bridge-status-strip"
-        className="flex items-center justify-between border-t border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3.5 py-1.5 text-[11px] text-[var(--ct-text-2)]"
+        className="flex items-center justify-between gap-2 border-t border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3.5 py-1.5 text-[11px] text-[var(--ct-text-2)]"
       >
-        <div className="flex items-center gap-1.5">
-          <Radio className="h-3 w-3 text-[var(--ct-teal)]" />
-          <span>TutorBridge · syncState 静默同步就绪</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Radio className="h-3 w-3 shrink-0 text-[var(--ct-teal)]" />
+          <span className="truncate" data-testid="bridge-sync-summary">
+            syncState ×{bridge.syncCount} · {bridge.lastReason}
+          </span>
         </div>
-        <span className="font-mono text-[10.5px] text-[var(--ct-text-3)]">0 milestones</span>
+        <span
+          data-testid="bridge-milestone-count"
+          className="shrink-0 font-mono text-[10.5px] text-[var(--ct-text-3)]"
+        >
+          {bridge.milestoneCount} milestones
+        </span>
       </div>
 
       <form

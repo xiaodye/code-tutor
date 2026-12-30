@@ -1,7 +1,10 @@
 import {
+  type BridgeSnapshot,
   type DemoId,
   type HealthResponse,
   HealthResponseSchema,
+  type SandboxEmitMilestoneMessage,
+  type SandboxSyncStateMessage,
   type ThemeMode,
   ThemeModeSchema,
 } from '@code-tutor/shared';
@@ -23,6 +26,13 @@ export interface ChatMessage {
   timestamp: string;
 }
 
+export interface BridgeTelemetry {
+  syncCount: number;
+  milestoneCount: number;
+  lastReason: string;
+  snapshot: BridgeSnapshot | null;
+}
+
 interface WorkbenchContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
@@ -35,6 +45,9 @@ interface WorkbenchContextValue {
   refreshHealth: () => Promise<void>;
   messages: ChatMessage[];
   appendMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
+  bridge: BridgeTelemetry;
+  recordSyncState: (msg: SandboxSyncStateMessage) => void;
+  recordMilestone: (msg: SandboxEmitMilestoneMessage) => void;
 }
 
 const THEME_STORAGE_KEY = 'codetutor.theme';
@@ -76,6 +89,31 @@ function applyThemeToDocument(mode: ThemeMode) {
   root.dataset.theme = mode;
 }
 
+function buildDemoMilestoneReply(msg: SandboxEmitMilestoneMessage): { tag: string; text: string } {
+  switch (msg.kind) {
+    case 'stuck':
+      return {
+        tag: '里程碑点拨 · 卡壳求助',
+        text: `我看到你在实验中发起了求助：「${msg.summary}」。先别急着看结论——试着对比当前画布状态里的关键变量，想想如果只改动其中一个条件，下一步会发生什么变化？`,
+      };
+    case 'repeated_mistake':
+      return {
+        tag: '里程碑点拨 · 错因诊断',
+        text: `注意到这里连续出现了偏差：「${msg.summary}」。让我们放慢节奏，回到这一步的前置不变量重新检查一次。`,
+      };
+    case 'lab_complete':
+      return {
+        tag: '里程碑复盘 · 实验通关',
+        text: `干得漂亮！「${msg.summary}」。你可以试着改变初始参数再推演一轮，用自己的话总结一下刚才观察到的核心规律。`,
+      };
+    case 'checkpoint':
+      return {
+        tag: '里程碑记录 · 检查点',
+        text: `已记录关键实验节点：「${msg.summary}」。欢迎继续探索，有疑问随时在左侧向我发问。`,
+      };
+  }
+}
+
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
     id: 'welcome-1',
@@ -85,6 +123,13 @@ const INITIAL_MESSAGES: ChatMessage[] = [
     timestamp: '刚刚',
   },
 ];
+
+const INITIAL_BRIDGE: BridgeTelemetry = {
+  syncCount: 0,
+  milestoneCount: 0,
+  lastReason: 'idle',
+  snapshot: null,
+};
 
 const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
@@ -111,13 +156,13 @@ async function fetchHealthStatus(): Promise<{
 }
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
-  // Server snapshot is always 'dark' so SSR and initial hydration stay strictly consistent.
   const theme = useSyncExternalStore<ThemeMode>(subscribeTheme, readStoredTheme, () => 'dark');
   const [activeDemo, setActiveDemo] = useState<DemoId>('dijkstra');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [healthLoading, setHealthLoading] = useState<boolean>(true);
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -164,6 +209,36 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     ]);
   }, []);
 
+  const recordSyncState = useCallback((msg: SandboxSyncStateMessage) => {
+    setBridge((prev) => ({
+      ...prev,
+      syncCount: prev.syncCount + 1,
+      lastReason: msg.reason ?? 'sync',
+      snapshot: msg.snapshot,
+    }));
+  }, []);
+
+  const recordMilestone = useCallback((msg: SandboxEmitMilestoneMessage) => {
+    setBridge((prev) => ({
+      ...prev,
+      milestoneCount: prev.milestoneCount + 1,
+      lastReason: `milestone:${msg.kind}`,
+      snapshot: msg.snapshot ?? prev.snapshot,
+    }));
+
+    const reply = buildDemoMilestoneReply(msg);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `milestone-${Date.now()}-${prev.length}`,
+        role: 'milestone',
+        tag: reply.tag,
+        text: reply.text,
+        timestamp: '刚刚',
+      },
+    ]);
+  }, []);
+
   return (
     <WorkbenchContext.Provider
       value={{
@@ -178,6 +253,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         refreshHealth,
         messages,
         appendMessage,
+        bridge,
+        recordSyncState,
+        recordMilestone,
       }}
     >
       {children}
