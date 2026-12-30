@@ -1,5 +1,7 @@
 import type { DemoId, MilestoneKind } from '@code-tutor/shared';
 import { DIJKSTRA_LAB_HTML } from './dijkstra-lab';
+import { EVENT_LOOP_LAB_HTML } from './event-loop-lab';
+import { RAFT_LAB_HTML } from './raft-lab';
 
 /** 免 Key 演示模式中的单个交互课件元数据与自包含源码定义 */
 export interface DemoDefinition {
@@ -19,30 +21,6 @@ export interface DemoDefinition {
   milestoneReplies: Partial<Record<MilestoneKind, string>>;
   /** 自包含单文件交互课件 HTML 源码 */
   html: string;
-}
-
-/**
- * 为尚未交付的后续切片演示生成主题自适应占位 HTML。
- */
-function buildComingSoonHtml(title: string, description: string): string {
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8" />
-<style>
-  body { display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; }
-  .box { max-width:460px; background:var(--ct-surface); border:1px solid var(--ct-border); border-radius:12px; padding:20px; text-align:center; }
-  h1 { margin:0 0 8px; font-size:16px; color:var(--ct-text); }
-  p { margin:0; font-size:13px; color:var(--ct-text-2); line-height:1.6; }
-</style>
-</head>
-<body>
-  <div class="box">
-    <h1>${title}</h1>
-    <p>${description}</p>
-  </div>
-</body>
-</html>`;
 }
 
 /** 内置三套免 Key 计算机硬核领域精品交互 Demo 注册表 */
@@ -72,12 +50,14 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
     category: '分布式共识系统',
     summary: '手动击杀 Leader、制造网络分区并调节选举超时，直观观察 Term 与多数派投票流转。',
     initialTutorPrompt:
-      'Raft 选主模拟实验将在 Slice 04 交付；当前请先体验「Dijkstra / A* 寻路步进实验」。',
-    milestoneReplies: {},
-    html: buildComingSoonHtml(
-      'Raft 选主与网络分区模拟器',
-      '该精品交互实验将在下一工单（Slice 04）完整交付。',
-    ),
+      '在 5 节点 Raft 集群中，试着先点击「制造脑裂分区 (2 vs 3)」，观察旧 Leader S1 所在的少数派和右侧多数派 [S3, S4, S5] 各自会发生什么。为什么系统不会同时提交冲突日志？',
+    milestoneReplies: {
+      stuck:
+        '抓住一个核心不变量：**任意两个多数派（Quorum = ⌈5/2⌉ = 3）必然至少共享 1 个交集节点**。当 S1 被隔绝在 2 节点分区里，它凑不够 3 个 ACK 来提交新日志；而右侧 3 节点能推举出更高 Term 的新主。网络恢复后，旧主一旦看到更高 Term 就会立刻降级为 Follower！',
+      checkpoint:
+        '观察到新一轮多数派选主完成了！注意新 Leader 的 Term 编号严格大于旧任期。试着现在点击「恢复网络分区」，看看旧 Leader 收到更高任期的心跳后会发生什么状态转换。',
+    },
+    html: RAFT_LAB_HTML,
   },
   'event-loop': {
     id: 'event-loop',
@@ -86,12 +66,16 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
     category: 'JavaScript 运行时底层',
     summary: '单步推演 Call Stack、Microtask Queue 与 Macrotask Queue，并预测异步输出顺序。',
     initialTutorPrompt:
-      'JS Event Loop 调度台将在 Slice 04 交付；当前请先体验「Dijkstra / A* 寻路步进实验」。',
-    milestoneReplies: {},
-    html: buildComingSoonHtml(
-      'JS Event Loop 宏微任务调度台',
-      '该精品交互实验将在下一工单（Slice 04）完整交付。',
-    ),
+      '先别急着点「单步推演」：读一遍左侧的异步代码，试着在右下角预测输出顺序！如果拿不准，重点盯住两件事——同步调用栈何时清空，以及微任务队列是不是总在下一个宏任务之前彻底排空？',
+    milestoneReplies: {
+      repeated_mistake:
+        '别灰心，这里正是 JS 运行时最容易踩坑的地方！请按这个三步口诀再单步走一遍：① 先跑完所有同步代码（含 `new Promise` 构造器和 `await` 之前的部分）；② 调用栈一清空，**彻底排空 Microtask Queue**（包括执行微任务时新追加的微任务）；③ 最后才从 Macrotask Queue 取一个宏任务开启下一轮 Tick。',
+      stuck:
+        '把 Event Loop 想成超市结账：同步代码是当前正在结账的顾客，Microtask 是 VIP 通道（只要还有人就必须全部结完），Macrotask 是普通队列（每次只放 1 位进场）。试着点 3 次「单步推演」看任务是怎么进入不同队列的！',
+      lab_complete:
+        '精准命中！你已经掌握了这个样例的调度顺序。试着切换到下一难度的异步代码样例（尤其是「嵌套微任务」与「async/await 切分」），验证你的心智模型是否依然成立！',
+    },
+    html: EVENT_LOOP_LAB_HTML,
   },
 };
 
