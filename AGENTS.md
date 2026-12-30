@@ -22,6 +22,14 @@ CodeTutor 是一个面向编程与 CS 深度学习的 TypeScript Monorepo（前�
   - 后端集成测试跑真实 PostgreSQL、Redis 与 BullMQ，仅在最外层 `pi-ai` 模型流边界注入确定性 Fake Stream。
   - 前端 E2E 测试跑真实 DOM、React Flow 与 `iframe srcDoc`，仅在 HTTP/SSE 网络边界拦截响应。
 
+## 代码注释规范（TSDoc）
+
+提交 PR 前必须自检补齐，并在 `/code-review` 中作为硬性标准核查；注释以中文为主，关键技术术语保留英文，统一使用 TSDoc（`/** ... */`）：
+
+- **类型、Schema 与数据建模逐字段注释**：所有导出的 `interface` / `type`、领域模型、Drizzle 表列定义与 Zod Schema 字段均须逐字段写 TSDoc（作为类型推导的单一真相源）。业务字段交代含义、单位、取值范围或约束；`id` / `createdAt` 等通用字段交代格式或业务归属（如 `/** 概念节点主键（UUID） */`），禁止无信息量的变量名复读。
+- **业务函数与自定义 Hooks 写职责说明**：所有非 UI 业务函数与自定义 React Hooks（如 `useTutorBridge`、`useSseStream`）须写 TSDoc 说明核心职责；仅当参数或返回值存在单位、约束、副作用或空值语义不直观时补写 `@param` / `@returns`，不写复读参数名的冗余标签。
+- **豁免与行内注释**：React UI 组件及其 Props 类型、单行局部 helper、测试文件与测试 Fixture 豁免 TSDoc；行内注释按需仅在逻辑不直观时解释“为什么”。
+
 ## 按需查阅指针（Context Pointers）
 
 任务进入对应场景时再读取，不预加载：

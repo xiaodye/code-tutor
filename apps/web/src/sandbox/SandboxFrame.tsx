@@ -8,7 +8,7 @@ import {
   type SandboxSyncStateMessage,
   type ThemeMode,
 } from '@code-tutor/shared';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { buildSandboxSrcDoc } from './build-srcdoc';
 import { SANDBOX_THEME_VARS } from './theme-tokens';
 
@@ -33,6 +33,24 @@ function useIsClient(): boolean {
   );
 }
 
+function createChannelToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `ct-${crypto.randomUUID()}`;
+  }
+  return `ct-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`;
+}
+
+function createThemeChangeMessage(channelToken: string, theme: ThemeMode): HostThemeChangeMessage {
+  return {
+    protocol: TUTOR_BRIDGE_PROTOCOL,
+    version: TUTOR_BRIDGE_VERSION,
+    channelToken,
+    type: 'theme_change',
+    theme,
+    cssVars: SANDBOX_THEME_VARS[theme],
+  };
+}
+
 export function SandboxFrame({
   html,
   title,
@@ -44,7 +62,7 @@ export function SandboxFrame({
   onRuntimeError,
 }: SandboxFrameProps) {
   const isClient = useIsClient();
-  const reactId = useId();
+  const [channelToken] = useState<string>(createChannelToken);
   const [initialTheme] = useState<ThemeMode>(theme);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const currentThemeRef = useRef<ThemeMode>(theme);
@@ -55,11 +73,6 @@ export function SandboxFrame({
   useEffect(() => {
     latestCallbacksRef.current = { onReady, onSyncState, onMilestone, onRuntimeError };
   }, [onReady, onSyncState, onMilestone, onRuntimeError]);
-
-  const channelToken = useMemo(() => {
-    const clean = reactId.replace(/[^a-zA-Z0-9]/g, '');
-    return `ct-sandbox-${clean}-v1`;
-  }, [reactId]);
 
   // Only rebuild srcDoc when the lab HTML changes (never reload iframe on theme toggle)
   const srcDoc = useMemo(() => {
@@ -78,16 +91,7 @@ export function SandboxFrame({
     currentThemeRef.current = theme;
     const targetWindow = iframeRef.current?.contentWindow;
     if (!targetWindow) return;
-
-    const msg: HostThemeChangeMessage = {
-      protocol: TUTOR_BRIDGE_PROTOCOL,
-      version: TUTOR_BRIDGE_VERSION,
-      channelToken,
-      type: 'theme_change',
-      theme,
-      cssVars: SANDBOX_THEME_VARS[theme],
-    };
-    targetWindow.postMessage(msg, '*');
+    targetWindow.postMessage(createThemeChangeMessage(channelToken, theme), '*');
   }, [theme, isClient, channelToken]);
 
   // Listen to strict validated postMessage events from this exact iframe only
@@ -103,16 +107,10 @@ export function SandboxFrame({
 
       switch (parsed.type) {
         case 'bridge_ready': {
-          const activeTheme = currentThemeRef.current;
-          const syncThemeMsg: HostThemeChangeMessage = {
-            protocol: TUTOR_BRIDGE_PROTOCOL,
-            version: TUTOR_BRIDGE_VERSION,
-            channelToken,
-            type: 'theme_change',
-            theme: activeTheme,
-            cssVars: SANDBOX_THEME_VARS[activeTheme],
-          };
-          iframeWindow.postMessage(syncThemeMsg, '*');
+          iframeWindow.postMessage(
+            createThemeChangeMessage(channelToken, currentThemeRef.current),
+            '*',
+          );
           latestCallbacksRef.current.onReady?.();
           break;
         }
