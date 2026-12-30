@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "unicorn"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "no-debugger": "error",
+    "eqeqeq": "error",
+    "react/react-in-jsx-scope": "off",
+    "unicorn/no-null": "off"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/build/**",
+    "**/.output/**",
+    "**/.tanstack/**",
+    "**/node_modules/**",
+    "**/routeTree.gen.ts",
+    "**/playwright-report/**",
+    "**/test-results/**"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "code-tutor",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,magenta \"pnpm --filter @code-tutor/server dev\" \"pnpm --filter @code-tutor/web dev\"",
+    "dev:infra": "docker compose up -d --wait",
+    "dev:all": "docker compose up -d --wait && pnpm dev",
+    "build": "pnpm --filter @code-tutor/shared build && pnpm --filter @code-tutor/server build && pnpm --filter @code-tutor/web build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint .",
+    "lint:fix": "oxlint --fix .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck",
+    "test": "pnpm --filter @code-tutor/shared test && pnpm --filter @code-tutor/server test",
+    "test:e2e": "pnpm --filter @code-tutor/web test:e2e"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "packageManager": "pnpm@11.23.0"
+}
