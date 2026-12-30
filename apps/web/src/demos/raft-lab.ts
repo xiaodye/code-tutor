@@ -188,6 +188,11 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
 
     <div class="group">
       <label class="slider-wrap">
+        心跳间隔
+        <input id="heartbeat-slider" type="range" min="100" max="400" step="50" value="200" />
+        <span id="heartbeat-val">200ms</span>
+      </label>
+      <label class="slider-wrap">
         选举超时
         <input id="timeout-slider" type="range" min="150" max="600" step="50" value="300" />
         <span id="timeout-val">300ms</span>
@@ -241,6 +246,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
       var state = {
         running: true,
         partitioned: false,
+        heartbeatMs: 200,
         electionTimeoutMs: 300,
         tickCount: 0,
         nodes: [],
@@ -256,6 +262,8 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
       var quorumBox = document.getElementById('quorum-box');
       var btnToggleRun = document.getElementById('btn-toggle-run');
       var btnPartition = document.getElementById('btn-partition');
+      var heartbeatSlider = document.getElementById('heartbeat-slider');
+      var heartbeatVal = document.getElementById('heartbeat-val');
       var timeoutSlider = document.getElementById('timeout-slider');
       var timeoutVal = document.getElementById('timeout-val');
 
@@ -387,22 +395,24 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
 
         state.tickCount += 1;
 
-        // Leaders send heartbeats to reachable peers
-        state.nodes.forEach(function (node) {
-          if (!node.alive || node.role !== 'Leader') return;
-          state.nodes.forEach(function (peer) {
-            if (peer.id === node.id || !canReach(node, peer)) return;
-            if (state.tickCount % 3 === 0) {
+        // 仅在心跳周期到达时广播 AppendEntries，且发现更高 Term 立即退位停止发送
+        var heartbeatTicks = Math.max(1, Math.round(state.heartbeatMs / 100));
+        var isHeartbeatTick = state.tickCount % heartbeatTicks === 0;
+        if (isHeartbeatTick) {
+          state.nodes.forEach(function (node) {
+            if (!node.alive || node.role !== 'Leader') return;
+            for (var pIdx = 0; pIdx < state.nodes.length; pIdx++) {
+              var peer = state.nodes[pIdx];
+              if (peer.id === node.id || !canReach(node, peer)) continue;
               spawnPacket(node, peer, 'hb');
-            }
-            if (peer.term > node.term) {
-              // Stale leader discovers higher term and steps down!
-              node.term = peer.term;
-              node.role = 'Follower';
-              node.votedFor = null;
-              addLog('election', '[Term ' + node.term + '] 旧 Leader ' + node.id + ' 发现更高任期，自动降级为 Follower。');
-              sync('stale_leader_stepdown');
-            } else {
+              if (peer.term > node.term) {
+                node.term = peer.term;
+                node.role = 'Follower';
+                node.votedFor = null;
+                addLog('election', '[Term ' + node.term + '] 旧 Leader ' + node.id + ' 发现更高任期，自动降级为 Follower。');
+                sync('stale_leader_stepdown');
+                break;
+              }
               peer.term = Math.max(peer.term, node.term);
               if (peer.role !== 'Leader') {
                 peer.role = 'Follower';
@@ -410,7 +420,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
               }
             }
           });
-        });
+        }
 
         // Followers / Candidates advance election timer
         state.nodes.forEach(function (node) {
@@ -601,6 +611,12 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
       });
 
       document.getElementById('btn-reset').addEventListener('click', initCluster);
+
+      heartbeatSlider.addEventListener('input', function () {
+        state.heartbeatMs = Number(heartbeatSlider.value);
+        heartbeatVal.textContent = state.heartbeatMs + 'ms';
+        sync('heartbeat_change_' + state.heartbeatMs);
+      });
 
       timeoutSlider.addEventListener('input', function () {
         state.electionTimeoutMs = Number(timeoutSlider.value);
