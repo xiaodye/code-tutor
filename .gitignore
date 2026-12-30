@@ -11,6 +11,7 @@ build/
 .tanstack/
 routeTree.gen.ts
 *.tsbuildinfo
+apps/web/public/vendor/
 
 # Test & coverage
 coverage/

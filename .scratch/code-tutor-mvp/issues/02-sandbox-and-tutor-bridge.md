@@ -4,11 +4,11 @@
 
 **Blocked by:** 01: 全栈骨架 Tracer Bullet
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] 交互课件沙箱严格以 Client-Only 方式在受限 `iframe` 权限下运行，不会触发 SSR Hydration 错误，也无法直接访问宿主 DOM 或敏感存储
-- [ ] 沙箱包装层自动注入本地静态打包的 KaTeX、Mermaid、Chart.js 资产与宿主 CSS 主题变量，在拦截外网请求环境下仍能正常渲染公式与图表，切换宿主明暗主题时沙箱内视觉同步更新
-- [ ] `window.TutorBridge` 跨源通信在共享契约包中定义严格 Zod 校验并校验消息来源与版本，非法消息被静默丢弃
-- [ ] 连续高频触发 `syncState` 时，宿主端防抖聚合为最新画布状态快照，不触发任何对话请求或刷屏提示
-- [ ] 触发 `emitMilestone` 时，宿主接收结构化里程碑事件并在免 API Key 模式下于左侧对话流给出清晰的本地模拟点拨反馈
-- [ ] 通过前端浏览器端到端测试覆盖离线渲染、明暗主题同步、`syncState` 防抖与 `emitMilestone` 触发行为
+- [x] 交互课件沙箱严格以 Client-Only 方式在受限 `iframe` 权限下运行，不会触发 SSR Hydration 错误，也无法直接访问宿主 DOM 或敏感存储
+- [x] 沙箱包装层自动注入本地静态打包的 KaTeX、Mermaid、Chart.js 资产与宿主 CSS 主题变量，在拦截外网请求环境下仍能正常渲染公式与图表，切换宿主明暗主题时沙箱内视觉同步更新
+- [x] `window.TutorBridge` 跨源通信在共享契约包中定义严格 Zod 校验并校验消息来源与版本，非法消息被静默丢弃
+- [x] 连续高频触发 `syncState` 时，宿主端防抖聚合为最新画布状态快照，不触发任何对话请求或刷屏提示
+- [x] 触发 `emitMilestone` 时，宿主接收结构化里程碑事件并在免 API Key 模式下于左侧对话流给出清晰的本地模拟点拨反馈
+- [x] 通过前端浏览器端到端测试覆盖离线渲染、明暗主题同步、`syncState` 防抖与 `emitMilestone` 触发行为

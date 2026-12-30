@@ -3,7 +3,34 @@ import tailwindcss from '@tailwindcss/vite';
 import { devtools } from '@tanstack/devtools-vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import viteReact from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+
+function applyVendorCors(
+  req: { url?: string },
+  res: { setHeader: (name: string, value: string) => void },
+  next: () => void,
+) {
+  if (req.url?.startsWith('/vendor/')) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  next();
+}
+
+/**
+ * Allows opaque-origin sandboxed iframes (sandbox="allow-scripts") to load
+ * local KaTeX webfonts and static offline vendor bundles from /vendor/*.
+ */
+function vendorCorsPlugin(): Plugin {
+  return {
+    name: 'codetutor-vendor-cors',
+    configureServer(server) {
+      server.middlewares.use(applyVendorCors);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(applyVendorCors);
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const rootEnv = loadEnv(mode, resolve(import.meta.dirname, '../..'), '');
@@ -20,7 +47,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     resolve: { tsconfigPaths: true },
-    plugins: [devtools(), tailwindcss(), tanstackStart(), viteReact()],
+    plugins: [vendorCorsPlugin(), devtools(), tailwindcss(), tanstackStart(), viteReact()],
     server: {
       port: 3000,
       proxy: apiProxy,

@@ -6,11 +6,15 @@
     "#/*": "./src/*"
   },
   "scripts": {
+    "sync-vendor": "node scripts/sync-vendor-assets.mjs",
+    "predev": "pnpm run sync-vendor",
     "dev": "vite dev --port 3000",
     "generate-routes": "vite build",
+    "prebuild": "pnpm run sync-vendor",
     "build": "vite build",
     "preview": "vite preview --port 3000",
     "typecheck": "tsc --noEmit",
+    "pretest:e2e": "pnpm run sync-vendor",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -23,7 +27,10 @@
     "@tanstack/react-router-devtools": "1.167.7",
     "@tanstack/react-start": "1.170.3",
     "@tanstack/router-core": "1.173.1",
+    "chart.js": "^4.6.4",
+    "katex": "^0.19.4",
     "lucide-react": "^0.511.0",
+    "mermaid": "^13.0.0",
     "react": "^19.2.0",
     "react-aria-components": "^1.23.0",
     "react-dom": "^19.2.0",
