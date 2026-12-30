@@ -2,6 +2,7 @@ import type { SourceTreeNode } from '@code-tutor/shared';
 import { Button } from '@heroui/react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
+  AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   FileCode2,
   Folder,
   FolderOpen,
+  GitBranch,
   HardDrive,
   Loader2,
   Sparkles,
@@ -122,11 +124,15 @@ function SourceCodeStage() {
     highlightedRange,
     openFile,
     mountLocalDirectory,
+    importGithubRepo,
+    activeJob,
     loading,
     error,
   } = useSourceWorkspace();
 
   const [localPath, setLocalPath] = useState('');
+  const [githubUrl, setGithubUrl] = useState('');
+  const [importTab, setImportTab] = useState<'local' | 'github'>('local');
 
   const handleLocalMount = (e: FormEvent) => {
     e.preventDefault();
@@ -134,15 +140,55 @@ function SourceCodeStage() {
     void mountLocalDirectory(localPath);
   };
 
+  const handleGithubImport = (e: FormEvent) => {
+    e.preventDefault();
+    if (!githubUrl.trim()) return;
+    void importGithubRepo(githubUrl);
+  };
+
+  const statusText = (() => {
+    if (!activeWorkspace) return null;
+    if (activeWorkspace.status === 'queued') return '排队中 (BullMQ)';
+    if (activeWorkspace.status === 'cloning') {
+      return `克隆中 ${activeJob ? `${activeJob.progress}%` : ''}`.trim();
+    }
+    if (activeWorkspace.status === 'ready') return `就绪 · ${activeWorkspace.fileCount} 文件`;
+    return `失败 · ${activeWorkspace.errorMessage ?? '拉取失败'}`;
+  })();
+
   return (
     <div data-testid="stage-view-source" className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface)] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ct-text)]">
-              <HardDrive className="h-3.5 w-3.5 text-[var(--ct-teal)]" />
-              <span>本地源码安全挂载</span>
-            </span>
+            <div className="inline-flex rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-0.5 text-xs">
+              <button
+                type="button"
+                data-testid="source-mode-local"
+                onClick={() => setImportTab('local')}
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-medium ${
+                  importTab === 'local'
+                    ? 'bg-[var(--ct-surface)] text-[var(--ct-text)] shadow-xs'
+                    : 'text-[var(--ct-text-2)]'
+                }`}
+              >
+                <HardDrive className="h-3 w-3" />
+                <span>挂载本地目录</span>
+              </button>
+              <button
+                type="button"
+                data-testid="source-mode-github"
+                onClick={() => setImportTab('github')}
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-medium ${
+                  importTab === 'github'
+                    ? 'bg-[var(--ct-surface)] text-[var(--ct-text)] shadow-xs'
+                    : 'text-[var(--ct-text-2)]'
+                }`}
+              >
+                <GitBranch className="h-3 w-3" />
+                <span>导入 GitHub 仓库</span>
+              </button>
+            </div>
 
             {workspaces.length > 0 ? (
               <select
@@ -156,6 +202,7 @@ function SourceCodeStage() {
               >
                 {workspaces.map((ws) => (
                   <option key={ws.id} value={ws.id}>
+                    {ws.kind === 'github' ? 'GitHub: ' : '本地: '}
                     {ws.name}
                   </option>
                 ))}
@@ -163,33 +210,70 @@ function SourceCodeStage() {
             ) : null}
           </div>
 
-          {activeWorkspace ? (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ct-green)]/35 bg-[var(--ct-green-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ct-green)]">
-              <CheckCircle2 className="h-3 w-3" />
-              <span>就绪 · {activeWorkspace.fileCount} 文件</span>
+          {activeWorkspace && statusText ? (
+            <div
+              data-testid="github-import-status"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                activeWorkspace.status === 'ready'
+                  ? 'border-[var(--ct-green)]/35 bg-[var(--ct-green-soft)] text-[var(--ct-green)]'
+                  : activeWorkspace.status === 'failed'
+                    ? 'border-[var(--ct-red)]/35 bg-[var(--ct-red-soft)] text-[var(--ct-red)]'
+                    : 'border-[var(--ct-amber)]/35 bg-[var(--ct-amber-soft)] text-[var(--ct-amber)]'
+              }`}
+            >
+              {activeWorkspace.status === 'ready' ? (
+                <CheckCircle2 className="h-3 w-3" />
+              ) : activeWorkspace.status === 'failed' ? (
+                <AlertCircle className="h-3 w-3" />
+              ) : (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              )}
+              <span>{statusText}</span>
             </div>
           ) : null}
         </div>
 
-        <form onSubmit={handleLocalMount} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={localPath}
-            onChange={(e) => setLocalPath(e.target.value)}
-            placeholder="输入受控本地源码或 Markdown 目录绝对路径（如 /path/to/repo）"
-            data-testid="mount-local-input"
-            className="h-8 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] focus:border-[var(--ct-accent)] focus:outline-none"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            variant="primary"
-            data-testid="mount-local-btn"
-            className="h-8 rounded-lg px-3 text-xs"
-          >
-            挂载目录
-          </Button>
-        </form>
+        {importTab === 'local' ? (
+          <form onSubmit={handleLocalMount} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={localPath}
+              onChange={(e) => setLocalPath(e.target.value)}
+              placeholder="输入受控本地源码或 Markdown 目录绝对路径（如 /path/to/repo）"
+              data-testid="mount-local-input"
+              className="h-8 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] focus:border-[var(--ct-accent)] focus:outline-none"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              data-testid="mount-local-btn"
+              className="h-8 rounded-lg px-3 text-xs"
+            >
+              挂载目录
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={handleGithubImport} className="flex items-center gap-2">
+            <input
+              type="url"
+              value={githubUrl}
+              onChange={(e) => setGithubUrl(e.target.value)}
+              placeholder="粘贴公开 GitHub 仓库链接（如 https://github.com/owner/repo）"
+              data-testid="import-github-input"
+              className="h-8 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] focus:border-[var(--ct-accent)] focus:outline-none"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              data-testid="import-github-btn"
+              className="h-8 rounded-lg px-3 text-xs"
+            >
+              异步浅克隆
+            </Button>
+          </form>
+        )}
 
         {error ? (
           <p
@@ -201,15 +285,21 @@ function SourceCodeStage() {
         ) : null}
       </div>
 
-      {!activeWorkspace ? (
+      {!activeWorkspace || activeWorkspace.status !== 'ready' ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-code-bg)] p-8 text-center">
           <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--ct-teal-soft)] text-[var(--ct-teal)]">
-            <Code2 className="h-5 w-5" />
+            {activeWorkspace &&
+            (activeWorkspace.status === 'queued' || activeWorkspace.status === 'cloning') ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Code2 className="h-5 w-5" />
+            )}
           </div>
           <h1 className="text-base font-semibold text-[var(--ct-text)]">源码对照与 AST 符号舞台</h1>
           <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
-            挂载受控本地代码或 Markdown 目录后，按「目录树 → AST 符号大纲 →
-            行号定位」配合私教精读源码。
+            {activeWorkspace?.status === 'queued' || activeWorkspace?.status === 'cloning'
+              ? `BullMQ 后台 Worker 正在浅克隆 ${activeWorkspace.name}（不会阻塞左侧私教对话）...`
+              : '支持安全挂载本地代码目录与异步拉取公开 GitHub 仓库，按「目录树 → AST 符号大纲 → 行号定位」配合私教精读源码。'}
           </p>
         </div>
       ) : (

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** 源码学习工作区来源类型枚举（本地目录挂载 / 公开 GitHub 仓库） */
+/** 源码学习工作区来源类型枚举（本地目录挂载 / GitHub 公开仓库浅克隆） */
 export const SourceKindSchema = z.enum(['local', 'github']);
 /** 源码工作区来源类型 */
 export type SourceKind = z.infer<typeof SourceKindSchema>;
@@ -16,21 +16,21 @@ export const SourceWorkspaceSchema = z.object({
   id: z.string().uuid(),
   /** 可选关联的学习会话主键（UUID） */
   sessionId: z.string().uuid().nullable(),
-  /** 工作区展示名称（目录名或仓库名） */
+  /** 工作区展示名称（目录名或 owner/repo） */
   name: z.string().min(1),
   /** 工作区来源分类（local / github） */
   kind: SourceKindSchema,
   /** 规范化后的受控本地根目录绝对路径（未就绪前可为 null） */
   rootPath: z.string().nullable(),
-  /** 公开仓库地址（本地挂载时为 null） */
+  /** GitHub 公开仓库地址（本地挂载时为 null） */
   repoUrl: z.string().nullable(),
-  /** 指定的分支名称（未指定时为 null） */
+  /** 指定的克隆分支名称（未指定时为 null，使用远端默认分支） */
   branch: z.string().nullable(),
   /** 当前工作区就绪状态 */
   status: SourceWorkspaceStatusSchema,
-  /** 挂载或克隆失败时的可读错误原因 */
+  /** 克隆或挂载失败时的可读错误原因 */
   errorMessage: z.string().nullable(),
-  /** 关联的后台异步任务 ID（本地挂载时为 null） */
+  /** 关联的 BullMQ 异步任务 ID（本地挂载时为 null） */
   jobId: z.string().nullable(),
   /** 索引统计到的受控源码文件总数 */
   fileCount: z.number().int().nonnegative(),
@@ -53,6 +53,18 @@ export const MountLocalSourceInputSchema = z.object({
 });
 /** 挂载本地源码目录入参 */
 export type MountLocalSourceInput = z.infer<typeof MountLocalSourceInputSchema>;
+
+/** 提交 GitHub 公开仓库异步浅克隆入参 Schema */
+export const ImportGithubRepoInputSchema = z.object({
+  /** GitHub 公开仓库 HTTPS URL（如 https://github.com/owner/repo） */
+  repoUrl: z.string().min(1).max(512),
+  /** 可选指定分支名（省略时浅克隆默认分支） */
+  branch: z.string().min(1).max(120).optional(),
+  /** 可选自动关联到指定学习会话 UUID */
+  sessionId: z.string().uuid().optional(),
+});
+/** 导入 GitHub 仓库入参 */
+export type ImportGithubRepoInput = z.infer<typeof ImportGithubRepoInputSchema>;
 
 /** 源码目录树单个文件或目录节点 */
 export interface SourceTreeNode {
@@ -158,3 +170,29 @@ export const SourceSearchMatchSchema = z.object({
 });
 /** 源码搜索单条命中记录 */
 export type SourceSearchMatch = z.infer<typeof SourceSearchMatchSchema>;
+
+/** BullMQ 异步后台任务状态查询响应 Schema（含死信隔离状态） */
+export const BackgroundJobStatusSchema = z.object({
+  /** BullMQ 任务唯一标识 */
+  jobId: z.string().min(1),
+  /** 所属队列名称 */
+  queue: z.string().min(1),
+  /** 任务生命周期状态（dead_letter 表示已耗尽重试并隔离至死信队列） */
+  state: z.enum(['waiting', 'active', 'completed', 'failed', 'delayed', 'dead_letter']),
+  /** 已尝试执行次数 */
+  attemptsMade: z.number().int().nonnegative(),
+  /** 配置的最大重试次数 */
+  maxAttempts: z.number().int().positive(),
+  /** 任务执行进度百分比（0~100） */
+  progress: z.number().min(0).max(100),
+  /** 若关联源码工作区，返回对应工作区 UUID */
+  workspaceId: z.string().uuid().nullable(),
+  /** 失败或进入死信时的错误原因 */
+  failedReason: z.string().nullable(),
+  /** 任务创建时间（ISO-8601 UTC 字符串） */
+  createdAt: z.string().nullable(),
+  /** 任务完成或失败时间（ISO-8601 UTC 字符串） */
+  finishedAt: z.string().nullable(),
+});
+/** BullMQ 后台任务状态响应 */
+export type BackgroundJobStatus = z.infer<typeof BackgroundJobStatusSchema>;

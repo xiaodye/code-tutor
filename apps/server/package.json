@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "dev:worker": "tsx watch src/worker.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
+    "start:worker": "node dist/worker.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -16,6 +18,7 @@
     "@hono/zod-validator": "^0.7.0",
     "@mariozechner/pi-agent-core": "^0.73.1",
     "@mariozechner/pi-ai": "^0.73.1",
+    "bullmq": "^6.9.7",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.7",
     "ignore": "^7.0.18",
