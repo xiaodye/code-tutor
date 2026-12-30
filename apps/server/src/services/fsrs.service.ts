@@ -21,6 +21,9 @@ export interface FsrsCardSnapshot {
   nextReviewAt: Date | null;
 }
 
+/**
+ * 将数据库持久化的 FSRS 快照映射为 ts-fsrs 可计算的 Card 对象。
+ */
 function toTsFsrsCard(snapshot: FsrsCardSnapshot, now: Date): Card {
   const base = createEmptyCard(now);
   return {

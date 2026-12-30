@@ -1,5 +1,6 @@
 import {
   ConceptNodeSchema,
+  MASTERY_LABELS,
   MemoryGraphResponseSchema,
   type ConceptNode,
   type MemoryGraphResponse,
@@ -29,12 +30,15 @@ export interface UseMemoryGraphResult {
   saving: boolean;
   /** 最近一次拉取或保存失败的提示信息 */
   error: string | null;
-  /** 手动覆盖指定概念节点的掌握度或学习备注并持久化 */
-  updateNode: (id: string, input: UpdateConceptNodeInput) => Promise<void>;
+  /** 手动覆盖指定概念节点的掌握度或学习备注并持久化；返回是否保存成功 */
+  updateNode: (id: string, input: UpdateConceptNodeInput) => Promise<boolean>;
   /** 重新从后端刷新知识图谱 */
   reload: () => Promise<void>;
 }
 
+/**
+ * 读取浏览器 localStorage 中暂存的免 Key 预置图谱快照；无效时回退至默认种子数据。
+ */
 function readLocalDemoGraph(): MemoryGraphResponse {
   if (typeof window === 'undefined') return PREBUILT_DEMO_MEMORY_GRAPH;
   try {
@@ -47,6 +51,9 @@ function readLocalDemoGraph(): MemoryGraphResponse {
   }
 }
 
+/**
+ * 将免 Key 离线演示模式下的图谱修正持久化写入浏览器 localStorage。
+ */
 function writeLocalDemoGraph(graph: MemoryGraphResponse): void {
   try {
     window.localStorage.setItem(LOCAL_DEMO_GRAPH_KEY, JSON.stringify(graph));
@@ -55,6 +62,9 @@ function writeLocalDemoGraph(graph: MemoryGraphResponse): void {
   }
 }
 
+/**
+ * 从后端 `/api/memory/graph` 拉取并校验知识图谱；离线或失败时返回 null 以触发预置图谱降级。
+ */
 async function fetchRemoteGraph(): Promise<MemoryGraphResponse | null> {
   try {
     const response = await fetch('/api/memory/graph', {
@@ -79,10 +89,7 @@ export function useMemoryGraph(): UseMemoryGraphResult {
   const [saving, setSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadGraph = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const remote = await fetchRemoteGraph();
+  const applyFetchedGraph = useCallback((remote: MemoryGraphResponse | null) => {
     if (remote && remote.nodes.length > 0) {
       setGraph(remote);
       setSourceMode('backend');
@@ -93,26 +100,26 @@ export function useMemoryGraph(): UseMemoryGraphResult {
     setLoading(false);
   }, []);
 
+  const loadGraph = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const remote = await fetchRemoteGraph();
+    applyFetchedGraph(remote);
+  }, [applyFetchedGraph]);
+
   useEffect(() => {
     let active = true;
     void fetchRemoteGraph().then((remote) => {
       if (!active) return;
-      if (remote && remote.nodes.length > 0) {
-        setGraph(remote);
-        setSourceMode('backend');
-      } else {
-        setGraph(readLocalDemoGraph());
-        setSourceMode('demo-local');
-      }
-      setLoading(false);
+      applyFetchedGraph(remote);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyFetchedGraph]);
 
   const updateNode = useCallback(
-    async (id: string, input: UpdateConceptNodeInput) => {
+    async (id: string, input: UpdateConceptNodeInput): Promise<boolean> => {
       setSaving(true);
       setError(null);
 
@@ -131,7 +138,7 @@ export function useMemoryGraph(): UseMemoryGraphResult {
             ...prev,
             nodes: prev.nodes.map((n) => (n.id === id ? updated : n)),
           }));
-          return;
+          return true;
         }
 
         // Offline no-Key demo fallback: update local state and persist in localStorage
@@ -140,36 +147,52 @@ export function useMemoryGraph(): UseMemoryGraphResult {
             if (node.id !== id) return node;
             const nextMastery = input.mastery ?? node.mastery;
             const nextNotes = input.notes ?? node.notes;
-            const nextEvidence = {
-              id: `ev-local-${Date.now()}`,
-              conceptId: id,
-              source: '手动修正',
-              verdict:
-                nextMastery === 'green'
-                  ? ('mastered' as const)
-                  : nextMastery === 'red'
-                    ? ('weak' as const)
-                    : ('learning' as const),
-              summary:
-                input.evidenceNote ??
-                `学习者手动将掌握状态调整为「${nextMastery === 'green' ? '已掌握' : nextMastery === 'red' ? '薄弱/待复习' : '学习中'}」`,
-              payload: { previousMastery: node.mastery, nextMastery },
-              createdAt: new Date().toISOString(),
-            };
+            const masteryChanged = Boolean(input.mastery && input.mastery !== node.mastery);
+            const nextEvidences =
+              masteryChanged || input.evidenceNote
+                ? [
+                    {
+                      id: `ev-local-${Date.now()}`,
+                      conceptId: id,
+                      source: '手动修正',
+                      verdict:
+                        nextMastery === 'green'
+                          ? ('mastered' as const)
+                          : nextMastery === 'red'
+                            ? ('weak' as const)
+                            : ('learning' as const),
+                      summary:
+                        input.evidenceNote ??
+                        `学习者手动将掌握状态调整为「${MASTERY_LABELS[nextMastery]}」`,
+                      payload: { previousMastery: node.mastery, nextMastery },
+                      createdAt: new Date().toISOString(),
+                    },
+                    ...node.evidences,
+                  ]
+                : node.evidences;
+
             return {
               ...node,
               mastery: nextMastery,
               notes: nextNotes,
-              retrievability: nextMastery === 'green' ? 95 : nextMastery === 'red' ? 35 : 65,
-              evidences: [nextEvidence, ...node.evidences],
+              retrievability: masteryChanged
+                ? nextMastery === 'green'
+                  ? 95
+                  : nextMastery === 'red'
+                    ? 35
+                    : 65
+                : node.retrievability,
+              evidences: nextEvidences,
             };
           });
           const nextGraph = { ...prev, nodes: nextNodes };
           writeLocalDemoGraph(nextGraph);
           return nextGraph;
         });
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : '保存概念修改失败');
+        return false;
       } finally {
         setSaving(false);
       }

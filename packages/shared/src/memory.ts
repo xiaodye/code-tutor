@@ -5,6 +5,13 @@ export const MasteryStatusSchema = z.enum(['red', 'amber', 'green']);
 /** 概念掌握度三色状态类型 */
 export type MasteryStatus = z.infer<typeof MasteryStatusSchema>;
 
+/** 掌握度三色状态对应的中文展示文案映射 */
+export const MASTERY_LABELS: Record<MasteryStatus, string> = {
+  red: '薄弱/待复习',
+  amber: '学习中',
+  green: '已掌握',
+};
+
 /** 单条学习证据的掌握判定枚举 */
 export const EvidenceVerdictSchema = z.enum(['weak', 'learning', 'mastered']);
 /** 学习证据判定类型 */

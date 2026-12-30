@@ -59,6 +59,9 @@ const MASTERY_STYLE: Record<
 
 const noopSubscribe = () => () => {};
 
+/**
+ * 判断当前是否处于客户端运行环境，避免 React Flow 在 SSR 阶段挂载引发 Hydration 报错。
+ */
 function useIsClient(): boolean {
   return useSyncExternalStore(
     noopSubscribe,
@@ -125,7 +128,7 @@ function ConceptDetailDrawer({
   node: ConceptNode;
   saving: boolean;
   onClose: () => void;
-  onSave: (input: UpdateConceptNodeInput) => Promise<void>;
+  onSave: (input: UpdateConceptNodeInput) => Promise<boolean>;
   onLaunchDemo: (slug: string) => void;
 }) {
   const [mastery, setMastery] = useState<MasteryStatus>(node.mastery);
@@ -133,8 +136,14 @@ function ConceptDetailDrawer({
   const [savedBanner, setSavedBanner] = useState<boolean>(false);
 
   const handleSave = async () => {
-    await onSave({ mastery, notes });
-    setSavedBanner(true);
+    const patch: UpdateConceptNodeInput = { notes };
+    if (mastery !== node.mastery) {
+      patch.mastery = mastery;
+    }
+    const ok = await onSave(patch);
+    if (ok) {
+      setSavedBanner(true);
+    }
   };
 
   return (

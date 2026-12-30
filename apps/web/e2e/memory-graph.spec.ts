@@ -173,7 +173,11 @@ test.describe('FSRS Knowledge Graph & React Flow visualization', () => {
       'amber',
     );
 
-    // 2. Click weak concept node to open evidence chain drawer
+    // 2. Interactive zoom control works on React Flow canvas
+    await expect(page.locator('.react-flow__controls-zoomin')).toBeVisible();
+    await page.locator('.react-flow__controls-zoomin').click();
+
+    // 3. Click weak concept node to open evidence chain drawer
     await page.getByTestId('concept-node-edge-relaxation').click();
     await expect(page.getByTestId('concept-detail-drawer')).toBeVisible();
     await expect(page.getByTestId('concept-evidence-list')).toContainText('Dijkstra 实验 · 里程碑');

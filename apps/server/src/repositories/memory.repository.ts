@@ -1,12 +1,13 @@
-import type {
-  ConceptEdge,
-  ConceptNode,
-  CreateConceptNodeInput,
-  EvidenceVerdict,
-  LearningEvidence,
-  MasteryStatus,
-  MemoryGraphResponse,
-  UpdateConceptNodeInput,
+import {
+  MASTERY_LABELS,
+  type ConceptEdge,
+  type ConceptNode,
+  type CreateConceptNodeInput,
+  type EvidenceVerdict,
+  type LearningEvidence,
+  type MasteryStatus,
+  type MemoryGraphResponse,
+  type UpdateConceptNodeInput,
 } from '@code-tutor/shared';
 import { desc, eq, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
@@ -231,22 +232,34 @@ const DEMO_SEED_EDGES: Array<[string, string]> = [
   ['dijkstra-shortest-path', 'astar-heuristic'],
 ];
 
+/**
+ * 将数据库文本列安全规整为合法的三色掌握度状态，未知值降级为 amber。
+ */
 function toMasteryStatus(raw: string): MasteryStatus {
   if (raw === 'red' || raw === 'amber' || raw === 'green') return raw;
   return 'amber';
 }
 
+/**
+ * 将数据库证据判定文本安全规整为合法的 EvidenceVerdict 枚举。
+ */
 function toEvidenceVerdict(raw: string): EvidenceVerdict {
   if (raw === 'weak' || raw === 'learning' || raw === 'mastered') return raw;
   return 'learning';
 }
 
+/**
+ * 将红/黄/绿掌握状态映射为对应的学习证据判定值。
+ */
 function masteryToVerdict(mastery: MasteryStatus): EvidenceVerdict {
   if (mastery === 'red') return 'weak';
   if (mastery === 'green') return 'mastered';
   return 'learning';
 }
 
+/**
+ * 将 Drizzle 概念节点行与证据链列表组装为对外领域模型，并计算实时 FSRS 可提取性。
+ */
 function mapConceptRow(
   row: typeof conceptNodes.$inferSelect,
   evidences: LearningEvidence[],
@@ -480,10 +493,10 @@ export function createMemoryRepository(database: DatabaseClient) {
           throw new ConceptNotFoundError(id);
         }
 
-        if (patch.mastery || patch.evidenceNote) {
+        const masteryChanged = Boolean(patch.mastery && patch.mastery !== current.mastery);
+        if (masteryChanged || patch.evidenceNote) {
           const summary =
-            patch.evidenceNote ??
-            `学习者手动将掌握状态调整为「${nextMastery === 'green' ? '已掌握' : nextMastery === 'red' ? '薄弱/待复习' : '学习中'}」`;
+            patch.evidenceNote ?? `学习者手动将掌握状态调整为「${MASTERY_LABELS[nextMastery]}」`;
           await tx.insert(learningEvidences).values({
             conceptId: id,
             source: '手动修正',
