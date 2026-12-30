@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
+@import '@xyflow/react/style.css' layer(components);
 @source '../node_modules/@heroui';
 
 /*
