@@ -27,11 +27,11 @@ function RootDocument({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   return (
-    <html lang="zh-CN" className="dark" data-theme="dark">
+    <html lang="zh-CN" className="dark" data-theme="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
-      <body>
+      <body suppressHydrationWarning>
         <RouterProvider
           navigate={(to) => {
             void router.navigate({ to });
