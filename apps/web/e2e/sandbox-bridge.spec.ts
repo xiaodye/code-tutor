@@ -49,7 +49,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
       await route.abort();
     });
 
-    await page.goto('/');
+    await page.goto('/?demo=diagnostics');
 
     const iframeEl = page.getByTestId('sandbox-iframe');
     await expect(iframeEl).toBeVisible();

@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
+  test('boots directly into no-key demo mode with model settings entry and full Dijkstra / A* stepping + TutorBridge loop', async ({
+    page,
+    baseURL,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    const blockedExternalRequests: string[] = [];
+
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.route('**/*', async (route) => {
+      const url = route.request().url();
+      if (url.includes('/api/health')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            status: 'ok',
+            timestamp: '2026-12-31T00:00:00.000Z',
+            services: {
+              postgres: { ok: true, latencyMs: 3 },
+              redis: { ok: true, latencyMs: 1 },
+            },
+          }),
+        });
+        return;
+      }
+
+      if (
+        (baseURL && url.startsWith(baseURL)) ||
+        url.startsWith('data:') ||
+        url.startsWith('blob:') ||
+        url.startsWith('about:')
+      ) {
+        await route.continue();
+        return;
+      }
+
+      blockedExternalRequests.push(url);
+      await route.abort();
+    });
+
+    await page.goto('/');
+
+    // Wait for client hydration (client-only sandbox iframe mounts once hydrated)
+    const iframeEl = page.getByTestId('sandbox-iframe');
+    await expect(iframeEl).toBeVisible();
+    await expect(iframeEl).toHaveAttribute('title', 'Dijkstra / A* 寻路步进实验');
+
+    // 1. No-Key Demo indicator & one-click Model Settings entry
+    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('免 Key 演示');
+    await page.getByTestId('demo-mode-settings-btn').click();
+    await expect(page.getByTestId('model-settings-modal')).toBeVisible();
+    await page.getByRole('button', { name: '继续免 Key 体验' }).click();
+    await expect(page.getByTestId('model-settings-modal')).toBeHidden();
+
+    // 2. Dijkstra / A* lab renders inside isolated iframe with offline KaTeX formula
+    const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
+    await expect(frame.locator('#grid .cell')).toHaveCount(14 * 9);
+    await expect(frame.locator('#formula-box .katex')).toBeVisible();
+
+    // 3. Draw an obstacle wall and step Dijkstra forward
+    const wallCell = frame.locator('.cell[data-key="3,4"]');
+    await wallCell.click();
+    await expect(wallCell).toHaveClass(/wall/);
+
+    await frame.locator('#btn-step').click();
+    await frame.locator('#btn-step').click();
+    await expect(frame.locator('#m-steps')).toHaveText('2');
+    await expect(frame.locator('#m-visited')).toHaveText('2');
+    await expect(frame.locator('#pq-list .pq-item')).not.toHaveCount(0);
+
+    // 4. Switch to A* and verify syncState quietly updates status strip without spamming chat
+    const messagesBefore = await page.locator('[data-testid^="chat-message-"]').count();
+    await frame.locator('#algo-astar').click();
+    await expect(frame.locator('#algo-astar')).toHaveClass(/active/);
+    await expect(page.getByTestId('bridge-sync-summary')).toContainText('switch_algo_astar');
+    expect(await page.locator('[data-testid^="chat-message-"]').count()).toBe(messagesBefore);
+
+    // 5. Clicking "这里卡住了" triggers emitMilestone -> structured Socratic reply in left chat
+    await frame.locator('#btn-stuck').click();
+    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
+    await expect(page.getByTestId('chat-message-milestone')).toContainText('边松弛日志');
+
+    // 6. Theme toggle syncs cleanly into Dijkstra iframe without overflow or console errors
+    await page.getByTestId('theme-toggle').click();
+    const bgLight = await frame
+      .locator('body')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(bgLight).toBe('rgb(251, 252, 254)');
+
+    expect(blockedExternalRequests).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+});
