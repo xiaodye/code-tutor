@@ -234,7 +234,7 @@ function buildDemoMilestoneReply(
       },
       lab_complete: {
         tag: '里程碑复盘 · 实验通关',
-        fallback: `干得漂亮！「${msg.summary}」。你可以试着改变初始参数再推演一轮，用自己的话总结一下刚才观察到的核心规律。`,
+        fallback: `已完成「${msg.summary}」。可以试着改变初始参数再推演一轮，用自己的话总结刚才观察到的核心规律。`,
       },
       checkpoint: {
         tag: '里程碑记录 · 检查点',
@@ -389,7 +389,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               id: `live-welcome-${detail.session.id}`,
               role: 'tutor',
               tag: 'Pi 实时私教已就绪',
-              text: '你好！告诉我你想深入理解的算法、系统原理或源码模块，我会通过苏格拉底式提问引导你，并在需要时自动生成交互实验课件。',
+              text: '告诉我你想深入理解的算法、系统原理或源码模块，我会通过苏格拉底式提问引导你，并在需要时生成交互实验课件。',
               timestamp: '刚刚',
             },
           ],

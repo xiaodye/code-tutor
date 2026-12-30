@@ -4,60 +4,66 @@
 @source '../node_modules/@heroui';
 
 /*
- * CodeTutor Split Stage Design Tokens (Variant A — 40/60)
- * Paired with HeroUI v3 OKLCH CSS variables and synchronized into sandbox iframes.
+ * CodeTutor Bench Instrument Design Tokens (Graphite Neutral + Restrained Cobalt)
+ * Synchronized across host workbench, HeroUI v3 controls, React Flow, and sandbox iframes.
  */
 @layer base {
   :root,
   .dark,
   [data-theme='dark'] {
-    --ct-bg: #0c0d10;
-    --ct-surface: #13151a;
-    --ct-surface-2: #1a1d24;
-    --ct-surface-3: #222631;
-    --ct-border: #272b36;
-    --ct-border-strong: #363c4c;
-    --ct-text: #eef0f4;
-    --ct-text-2: #9ca3b4;
-    --ct-text-3: #6c7385;
-    --ct-accent: #3b82f6;
-    --ct-accent-soft: rgba(59, 130, 246, 0.14);
-    --ct-teal: #14b8a6;
-    --ct-teal-soft: rgba(20, 184, 166, 0.14);
-    --ct-green: #22c55e;
-    --ct-green-soft: rgba(34, 197, 94, 0.14);
-    --ct-amber: #f59e0b;
-    --ct-amber-soft: rgba(245, 158, 11, 0.15);
-    --ct-red: #ef4444;
-    --ct-red-soft: rgba(239, 68, 68, 0.15);
-    --ct-canvas-bg: #0f1116;
-    --ct-code-bg: #0e1015;
+    --ct-bg: #111214;
+    --ct-surface: #17181b;
+    --ct-surface-2: #1f2126;
+    --ct-surface-3: #282a30;
+    --ct-border: rgba(237, 237, 239, 0.08);
+    --ct-border-strong: rgba(237, 237, 239, 0.15);
+    --ct-text: #ededef;
+    --ct-text-2: #a1a1a9;
+    --ct-text-3: #85858e;
+    --ct-accent: #3b66df;
+    --ct-accent-hover: #4772eb;
+    --ct-accent-ink: #7da1ff;
+    --ct-accent-soft: rgba(79, 124, 255, 0.13);
+    --ct-teal: #38a89d;
+    --ct-teal-soft: rgba(56, 168, 157, 0.12);
+    --ct-green: #4cc38a;
+    --ct-green-soft: rgba(76, 195, 138, 0.12);
+    --ct-amber: #e0a23b;
+    --ct-amber-soft: rgba(224, 162, 59, 0.13);
+    --ct-red: #e55353;
+    --ct-red-soft: rgba(229, 83, 83, 0.13);
+    --ct-canvas-bg: #131417;
+    --ct-code-bg: #121316;
+    --ct-ease: cubic-bezier(0.22, 1, 0.36, 1);
     color-scheme: dark;
   }
 
   .light,
   [data-theme='light'] {
-    --ct-bg: #f6f7f9;
+    --ct-bg: #f7f7f5;
     --ct-surface: #ffffff;
-    --ct-surface-2: #f1f3f6;
-    --ct-surface-3: #e7ebf0;
-    --ct-border: #e2e6ee;
-    --ct-border-strong: #cbd2df;
-    --ct-text: #14171f;
-    --ct-text-2: #525b6e;
-    --ct-text-3: #7f889b;
-    --ct-accent: #2563eb;
-    --ct-accent-soft: rgba(37, 99, 235, 0.1);
-    --ct-teal: #0d9488;
-    --ct-teal-soft: rgba(13, 148, 136, 0.11);
-    --ct-green: #16a34a;
-    --ct-green-soft: rgba(22, 163, 74, 0.11);
-    --ct-amber: #d97706;
-    --ct-amber-soft: rgba(217, 119, 6, 0.12);
-    --ct-red: #dc2626;
-    --ct-red-soft: rgba(220, 38, 38, 0.11);
-    --ct-canvas-bg: #fbfcfe;
-    --ct-code-bg: #f8fafc;
+    --ct-surface-2: #f1f1ee;
+    --ct-surface-3: #e7e7e2;
+    --ct-border: rgba(23, 23, 23, 0.09);
+    --ct-border-strong: rgba(23, 23, 23, 0.16);
+    --ct-text: #171717;
+    --ct-text-2: #52525b;
+    --ct-text-3: #686872;
+    --ct-accent: #2b59c3;
+    --ct-accent-hover: #2349a3;
+    --ct-accent-ink: #244cad;
+    --ct-accent-soft: rgba(43, 89, 195, 0.09);
+    --ct-teal: #0f766e;
+    --ct-teal-soft: rgba(15, 118, 110, 0.09);
+    --ct-green: #15803d;
+    --ct-green-soft: rgba(21, 128, 61, 0.09);
+    --ct-amber: #b45309;
+    --ct-amber-soft: rgba(180, 83, 9, 0.1);
+    --ct-red: #c93434;
+    --ct-red-soft: rgba(201, 52, 52, 0.09);
+    --ct-canvas-bg: #fafaf8;
+    --ct-code-bg: #f8f8f6;
+    --ct-ease: cubic-bezier(0.22, 1, 0.36, 1);
     color-scheme: light;
   }
 
@@ -69,8 +75,116 @@
     background-color: var(--ct-bg);
     color: var(--ct-text);
     font-family:
-      -apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB',
+      'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB',
       sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     -webkit-font-smoothing: antialiased;
+  }
+}
+
+/*
+ * Normalize HeroUI v3 controls & React Flow canvas chrome to the workbench geometry
+ * and dual-theme graphite palette (no full-pill clashes, no unstyled white controls).
+ */
+@layer components {
+  .button {
+    border-radius: 8px;
+    transition:
+      background-color 150ms var(--ct-ease),
+      border-color 150ms var(--ct-ease),
+      color 150ms var(--ct-ease),
+      opacity 150ms var(--ct-ease),
+      transform 140ms var(--ct-ease);
+  }
+
+  .button--primary {
+    --button-bg: var(--ct-accent);
+    --button-bg-hover: var(--ct-accent-hover);
+    --button-bg-pressed: var(--ct-accent-hover);
+    --button-fg: #ffffff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+
+  .button--outline {
+    --button-bg: var(--ct-surface-2);
+    --button-bg-hover: var(--ct-surface-3);
+    --button-bg-pressed: var(--ct-surface-3);
+    --button-fg: var(--ct-text);
+    border: 1px solid var(--ct-border);
+  }
+
+  .button--secondary {
+    --button-bg: var(--ct-surface-2);
+    --button-bg-hover: var(--ct-surface-3);
+    --button-bg-pressed: var(--ct-surface-3);
+    --button-fg: var(--ct-text);
+  }
+
+  .button--ghost {
+    --button-bg: transparent;
+    --button-bg-hover: var(--ct-surface-2);
+    --button-bg-pressed: var(--ct-surface-3);
+    --button-fg: var(--ct-text-2);
+  }
+
+  .button--danger {
+    --button-bg: var(--ct-red);
+    --button-bg-hover: var(--ct-red);
+    --button-bg-pressed: var(--ct-red);
+    --button-fg: #ffffff;
+  }
+
+  .button:focus-visible,
+  .button[data-focus-visible='true'] {
+    outline: 2px solid var(--ct-accent);
+    outline-offset: 2px;
+  }
+
+  .tabs__indicator {
+    border-radius: 6px;
+    background-color: var(--ct-surface);
+    border: 1px solid var(--ct-border);
+    box-shadow: none;
+    transition-duration: 180ms;
+    transition-timing-function: var(--ct-ease);
+  }
+
+  .react-flow__controls {
+    border-radius: 8px;
+    border: 1px solid var(--ct-border);
+    background-color: var(--ct-surface);
+    box-shadow: none;
+    overflow: hidden;
+  }
+
+  .react-flow__controls-button {
+    background-color: var(--ct-surface);
+    border-bottom: 1px solid var(--ct-border);
+    color: var(--ct-text-2);
+    fill: var(--ct-text-2);
+    transition:
+      background-color 140ms var(--ct-ease),
+      color 140ms var(--ct-ease);
+  }
+
+  .react-flow__controls-button:hover {
+    background-color: var(--ct-surface-2);
+    color: var(--ct-text);
+    fill: var(--ct-text);
+  }
+
+  .react-flow__controls-button:last-child {
+    border-bottom: none;
+  }
+
+  .react-flow__attribution {
+    background-color: transparent;
+    color: var(--ct-text-3);
+    font-size: 10px;
+    opacity: 0.65;
+  }
+
+  .react-flow__attribution a {
+    color: inherit;
   }
 }

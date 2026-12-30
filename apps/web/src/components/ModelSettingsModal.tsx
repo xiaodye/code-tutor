@@ -1,6 +1,6 @@
 import type { ModelConfig, ModelProvider } from '@code-tutor/shared';
 import { Button } from '@heroui/react';
-import { KeyRound, Sparkles, X } from 'lucide-react';
+import { KeyRound, X } from 'lucide-react';
 import { useState } from 'react';
 import { useWorkbench } from '../state/workbench-context';
 
@@ -71,7 +71,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
     const trimmedModel = modelName.trim() || activeProvider.defaultModel;
     const trimmedKey = apiKey.trim();
     if (activeProvider.requiresKey && !trimmedKey) {
-      setErrorMsg(`请填写 ${activeProvider.label} API Key，或选择本地 Ollama 模式。`);
+      setErrorMsg(`请填写 ${activeProvider.label} API Key，或选择本地 Ollama 模式`);
       return;
     }
 
@@ -93,13 +93,13 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
       aria-modal="true"
       aria-label="模型与 API Key 配置"
       data-testid="model-settings-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface)] p-5 shadow-2xl">
-        <div className="flex items-center justify-between gap-2">
+      <div className="w-full max-w-md rounded-2xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface)] p-6">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-[var(--ct-accent)]" />
-            <h2 className="text-sm font-semibold text-[var(--ct-text)]">配置大模型 API Key</h2>
+            <KeyRound className="h-4 w-4 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+            <h2 className="text-sm font-medium text-[var(--ct-text)]">配置大模型 API Key</h2>
           </div>
           <Button
             isIconOnly
@@ -107,32 +107,24 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
             variant="ghost"
             aria-label="关闭模型配置弹窗"
             onPress={onClose}
-            className="h-7 w-7"
+            className="h-8 w-8 rounded-lg"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </Button>
         </div>
 
         <p className="mt-2 text-xs leading-relaxed text-[var(--ct-text-2)]">
-          {workbenchMode === 'live' ? (
-            <>
-              当前已启用 <strong>实时 Pi 私教模式</strong>，支持苏格拉底流式对话、按需交互课件生成与
-              Self-Healing 自修复。
-            </>
-          ) : (
-            <>
-              当前处于 <strong>免 API Key 演示模式</strong>
-              ，配置任意主流模型提供商或本地 Ollama 即可无缝切换至实时 Pi 私教。
-            </>
-          )}
+          {workbenchMode === 'live'
+            ? '当前处于实时 Pi 私教模式，支持流式苏格拉底引导、按需生成交互课件与自动修复。'
+            : '当前处于免 API Key 演示模式，配置主流模型提供商或本地 Ollama 即可切换至实时 Pi 私教。'}
         </p>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--ct-text-2)]">
+            <label className="mb-2 block text-xs font-medium text-[var(--ct-text-2)]">
               模型提供商
             </label>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {PROVIDERS.map((item) => (
                 <Button
                   key={item.id}
@@ -145,7 +137,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
                     setErrorMsg(null);
                     setSavedNotice(false);
                   }}
-                  className="h-7 rounded-lg px-2.5 text-xs"
+                  className="h-8 rounded-lg px-3 text-xs font-medium"
                 >
                   {item.label}
                 </Button>
@@ -156,7 +148,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
           <div>
             <label
               htmlFor="model-name-input"
-              className="mb-1 block text-xs font-medium text-[var(--ct-text-2)]"
+              className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
             >
               模型名称
             </label>
@@ -171,14 +163,14 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
                 setSavedNotice(false);
               }}
               placeholder={activeProvider.placeholder}
-              className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-xs text-[var(--ct-text)] focus:border-[var(--ct-accent)] focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="api-key-input"
-              className="mb-1 block text-xs font-medium text-[var(--ct-text-2)]"
+              className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
             >
               API Key（本地 Ollama 可留空）
             </label>
@@ -193,14 +185,14 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
                 setSavedNotice(false);
               }}
               placeholder={activeProvider.requiresKey ? 'sk-...' : '本地 Ollama 无需填写'}
-              className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-xs text-[var(--ct-text)] focus:border-[var(--ct-accent)] focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="base-url-input"
-              className="mb-1 block text-xs font-medium text-[var(--ct-text-2)]"
+              className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
             >
               自定义 Base URL（可选）
             </label>
@@ -213,7 +205,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
               placeholder={
                 provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : '留空使用官方默认端点'
               }
-              className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-xs text-[var(--ct-text)] focus:border-[var(--ct-accent)] focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
             />
           </div>
         </div>
@@ -221,7 +213,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
         {errorMsg ? (
           <p
             data-testid="settings-error-notice"
-            className="mt-3 rounded-lg border border-[var(--ct-red)]/35 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
+            className="mt-4 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
           >
             {errorMsg}
           </p>
@@ -230,14 +222,14 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
         {savedNotice ? (
           <p
             data-testid="settings-saved-notice"
-            className="mt-3 rounded-lg border border-[var(--ct-teal)]/30 bg-[var(--ct-teal-soft)] px-3 py-2 text-xs text-[var(--ct-teal)]"
+            className="mt-4 rounded-lg border border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] px-3 py-2 text-xs text-[var(--ct-green)]"
           >
             已激活实时 Pi 私教（{activeProvider.label} · {modelName || activeProvider.defaultModel}
-            ）。
+            ）
           </p>
         ) : null}
 
-        <div className="mt-4 flex items-center justify-between gap-2">
+        <div className="mt-6 flex items-center justify-between gap-2">
           {workbenchMode === 'live' ? (
             <Button
               size="sm"
@@ -247,11 +239,17 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
                 switchToDemoMode();
                 onClose();
               }}
+              className="h-9 rounded-lg px-3 text-xs font-medium"
             >
               切回免 Key 演示
             </Button>
           ) : (
-            <Button size="sm" variant="ghost" onPress={onClose}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={onClose}
+              className="h-9 rounded-lg px-3 text-xs font-medium"
+            >
               继续免 Key 体验
             </Button>
           )}
@@ -260,10 +258,9 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
             variant="primary"
             data-testid="save-model-settings-btn"
             onPress={() => void handleEnableLive()}
-            className="gap-1.5"
+            className="h-9 rounded-lg px-4 text-xs font-medium"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>启用实时私教</span>
+            启用实时私教
           </Button>
         </div>
       </div>

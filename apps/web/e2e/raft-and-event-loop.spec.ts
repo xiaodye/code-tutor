@@ -119,7 +119,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
     const bgLight = await elFrame
       .locator('body')
       .evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(bgLight).toBe('rgb(251, 252, 254)');
+    expect(bgLight).toBe('rgb(250, 250, 248)');
 
     // 3. Switch back to Dijkstra cleanly
     await page.getByTestId('demo-pill-dijkstra').click();

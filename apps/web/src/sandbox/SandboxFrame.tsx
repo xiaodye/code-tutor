@@ -154,9 +154,9 @@ export function SandboxFrame({
     return (
       <div
         data-testid="sandbox-ssr-placeholder"
-        className="flex h-full w-full items-center justify-center rounded-xl border border-[var(--ct-border)] bg-[var(--ct-canvas-bg)] text-xs text-[var(--ct-text-3)]"
+        className="flex h-full w-full items-center justify-center bg-[var(--ct-canvas-bg)] text-xs text-[var(--ct-text-3)]"
       >
-        正在初始化安全交互沙箱...
+        正在初始化安全交互沙箱
       </div>
     );
   }
@@ -168,7 +168,7 @@ export function SandboxFrame({
       data-testid="sandbox-iframe"
       sandbox="allow-scripts"
       srcDoc={srcDoc}
-      className="h-full w-full rounded-xl border border-[var(--ct-border)] bg-[var(--ct-canvas-bg)]"
+      className="h-full w-full border-0 bg-[var(--ct-canvas-bg)]"
     />
   );
 }

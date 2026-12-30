@@ -56,10 +56,10 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
           data-testid="stage-panel"
           className="flex min-h-0 min-w-0 flex-col bg-[var(--ct-bg)]"
         >
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--ct-border)] bg-[var(--ct-surface)] px-3.5">
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--ct-border)] bg-[var(--ct-surface)] px-4">
             <Tabs selectedKey={activeTab} aria-label="学习舞台视图切换">
               <Tabs.ListContainer>
-                <Tabs.List className="flex items-center gap-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-0.5">
+                <Tabs.List className="flex items-center gap-0.5 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] p-0.5">
                   {STAGE_TABS.map((tab) => {
                     const Icon = tab.icon;
                     return (
@@ -68,9 +68,9 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                         id={tab.id}
                         href={tab.to}
                         data-testid={`stage-tab-${tab.id}`}
-                        className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[var(--ct-text-2)] data-[selected=true]:text-[var(--ct-text)]"
+                        className="flex h-7 items-center gap-2 rounded-[6px] px-3 text-xs font-medium text-[var(--ct-text-2)] data-[selected=true]:text-[var(--ct-text)]"
                       >
-                        <Icon className="h-3.5 w-3.5" />
+                        <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
                         <span>{tab.label}</span>
                         <Tabs.Indicator />
                       </Tabs.Tab>
@@ -79,13 +79,9 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                 </Tabs.List>
               </Tabs.ListContainer>
             </Tabs>
-
-            <span className="hidden font-mono text-[11px] text-[var(--ct-text-3)] lg:inline">
-              Split Stage · 40 / 60
-            </span>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
         </section>
       </main>
     </div>

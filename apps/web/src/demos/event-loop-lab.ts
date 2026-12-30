@@ -8,12 +8,12 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
 <meta charset="UTF-8" />
 <style>
   body {
-    padding: 12px 14px;
-    font-size: 12.5px;
-    line-height: 1.45;
+    padding: 16px;
+    font-size: 13px;
+    line-height: 1.5;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     height: 100vh;
     overflow: hidden;
   }
@@ -24,17 +24,17 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     background: var(--ct-surface);
     border: 1px solid var(--ct-border);
-    border-radius: 10px;
+    border-radius: 12px;
     flex-shrink: 0;
   }
 
-  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .seg {
     display: inline-flex;
-    background: var(--ct-surface-2);
+    background: var(--ct-bg);
     border: 1px solid var(--ct-border);
     border-radius: 8px;
     padding: 2px;
@@ -48,24 +48,28 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
     color: var(--ct-text);
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
-    border-radius: 7px;
-    padding: 4px 10px;
+    border-radius: 8px;
+    height: 32px;
+    padding: 0 12px;
     cursor: pointer;
+    transition: background-color 150ms var(--ct-ease), border-color 150ms var(--ct-ease), color 150ms var(--ct-ease);
     white-space: nowrap;
   }
   button:hover:not(:disabled) { background: var(--ct-surface-3); border-color: var(--ct-border-strong); }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
-  button.seg-btn { border: none; background: transparent; color: var(--ct-text-2); padding: 4px 9px; border-radius: 6px; }
-  button.seg-btn.active { background: var(--ct-surface); color: var(--ct-text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
-  button.primary { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; }
-  button.amber { background: var(--ct-amber-soft); border-color: rgba(245, 158, 11, 0.4); color: var(--ct-amber); }
+  button.seg-btn { border: 1px solid transparent; background: transparent; color: var(--ct-text-2); height: 28px; padding: 0 10px; border-radius: 6px; }
+  button.seg-btn.active { background: var(--ct-surface-2); border-color: var(--ct-border); color: var(--ct-text); }
+  button.primary { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+  button.primary:hover:not(:disabled) { background: var(--ct-accent-hover); border-color: var(--ct-accent-hover); }
+  button.amber { background: var(--ct-surface-2); border-color: var(--ct-border); color: var(--ct-amber); }
+  button.amber:hover:not(:disabled) { background: var(--ct-amber-soft); border-color: var(--ct-amber); }
 
   .workspace {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(220px, 0.95fr) minmax(0, 1.35fr);
-    gap: 10px;
+    grid-template-columns: minmax(356px, 1.06fr) minmax(0, 1.1fr);
+    gap: 12px;
   }
   @media (max-width: 720px) {
     body { height: auto; overflow: auto; }
@@ -75,14 +79,14 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
   .panel {
     background: var(--ct-surface);
     border: 1px solid var(--ct-border);
-    border-radius: 10px;
-    padding: 10px;
+    border-radius: 12px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
   }
-  .panel-title { font-size: 12px; font-weight: 600; color: var(--ct-text); margin-bottom: 6px; }
+  .panel-title { font-size: 13px; font-weight: 500; color: var(--ct-text); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
 
   .code-box {
     flex: 1;
@@ -91,15 +95,15 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
     background: var(--ct-code-bg);
     border: 1px solid var(--ct-border);
     border-radius: 8px;
-    padding: 8px 0;
+    padding: 12px 0;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11.5px;
-    line-height: 1.6;
+    font-size: 12px;
+    line-height: 1.7;
   }
   .code-line {
     display: flex;
-    gap: 10px;
-    padding: 0 10px;
+    gap: 12px;
+    padding: 0 12px;
     white-space: pre;
     color: var(--ct-text-2);
   }
@@ -108,11 +112,11 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
     color: var(--ct-text);
     border-left: 2px solid var(--ct-accent);
   }
-  .line-no { color: var(--ct-text-3); width: 18px; text-align: right; user-select: none; }
+  .line-no { color: var(--ct-text-3); width: 20px; text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
 
   .explain-box {
-    margin-top: 8px;
-    padding: 8px 10px;
+    margin-top: 12px;
+    padding: 8px 12px;
     border-radius: 8px;
     border: 1px solid var(--ct-border);
     background: var(--ct-surface-2);
@@ -132,19 +136,23 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
     border-radius: 8px;
-    padding: 8px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
   }
   .queue-head {
-    font-size: 11px;
-    font-weight: 650;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     color: var(--ct-text-2);
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     display: flex;
+    align-items: center;
     justify-content: space-between;
+    gap: 8px;
+    white-space: nowrap;
   }
   .queue-items {
     flex: 1;
@@ -152,12 +160,12 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     font-family: ui-monospace, monospace;
-    font-size: 11px;
+    font-size: 12px;
   }
   .q-item {
-    padding: 4px 7px;
+    padding: 6px 8px;
     border-radius: 6px;
     background: var(--ct-surface);
     border: 1px solid var(--ct-border);
@@ -166,18 +174,18 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
   .q-item.micro { border-color: var(--ct-teal); background: var(--ct-teal-soft); }
   .q-item.macro { border-color: var(--ct-amber); background: var(--ct-amber-soft); }
   .q-item.out { border-color: var(--ct-green); background: var(--ct-green-soft); }
-  .q-empty { color: var(--ct-text-3); font-style: italic; font-size: 11px; }
+  .q-empty { color: var(--ct-text-3); font-size: 12px; }
 
   .quiz-box {
-    margin-top: 8px;
-    padding: 9px 10px;
+    margin-top: 12px;
+    padding: 12px;
     border-radius: 8px;
     border: 1px solid var(--ct-border);
     background: var(--ct-surface-2);
     flex-shrink: 0;
   }
-  .quiz-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-  .quiz-feedback { font-size: 11.5px; margin-top: 6px; min-height: 17px; }
+  .quiz-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .quiz-feedback { font-size: 12px; margin-top: 8px; min-height: 18px; }
   .quiz-feedback.ok { color: var(--ct-green); }
   .quiz-feedback.err { color: var(--ct-red); }
 </style>
@@ -211,27 +219,27 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
       <div class="panel-title">运行时队列实时状态</div>
       <div class="queues-grid">
         <div class="queue-card">
-          <div class="queue-head"><span>Call Stack（调用栈）</span><span id="cnt-stack">0</span></div>
+          <div class="queue-head"><span>Call Stack · 调用栈</span><span id="cnt-stack">0</span></div>
           <div class="queue-items" id="list-stack"></div>
         </div>
         <div class="queue-card">
-          <div class="queue-head"><span>Microtask Queue（微任务）</span><span id="cnt-micro">0</span></div>
+          <div class="queue-head"><span>Microtask · 微任务</span><span id="cnt-micro">0</span></div>
           <div class="queue-items" id="list-micro"></div>
         </div>
         <div class="queue-card">
-          <div class="queue-head"><span>Macrotask Queue（宏任务）</span><span id="cnt-macro">0</span></div>
+          <div class="queue-head"><span>Macrotask · 宏任务</span><span id="cnt-macro">0</span></div>
           <div class="queue-items" id="list-macro"></div>
         </div>
         <div class="queue-card">
-          <div class="queue-head"><span>Console Output（输出）</span><span id="cnt-out">0</span></div>
+          <div class="queue-head"><span>Console · 输出</span><span id="cnt-out">0</span></div>
           <div class="queue-items" id="list-out"></div>
         </div>
       </div>
 
       <div class="quiz-box">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:11.5px;">预测输出顺序自测</strong>
-          <span style="font-size:11px; color:var(--ct-text-3);" id="wrong-count">错误次数：0</span>
+          <span style="font-size:12px; font-weight:500; color:var(--ct-text);">预测输出顺序自测</span>
+          <span style="font-size:12px; font-family:ui-monospace, monospace; font-variant-numeric:tabular-nums; color:var(--ct-text-3);" id="wrong-count">错误次数：0</span>
         </div>
         <div class="quiz-row" id="quiz-choices"></div>
         <div class="quiz-feedback" id="quiz-feedback"></div>
