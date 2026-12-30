@@ -12,14 +12,24 @@ export interface IntegrationTestContext {
   cleanup: () => Promise<void>;
 }
 
+export interface IntegrationTestContextOptions {
+  healTimeoutMs?: number;
+}
+
 export function createIntegrationTestContext(
   llmScript: FakeLlmScriptStep[] = [],
+  options: IntegrationTestContextOptions = {},
 ): IntegrationTestContext {
   const env = loadEnv();
   const database = createDatabaseClient(env.DATABASE_URL);
   const redis = createRedisClient(env.REDIS_URL);
   const fakeLlm = createFakeLlmStream(llmScript);
-  const app = createApp({ database, redis, llm: fakeLlm });
+  const app = createApp({
+    database,
+    redis,
+    llm: fakeLlm,
+    healTimeoutMs: options.healTimeoutMs,
+  });
 
   return {
     app,

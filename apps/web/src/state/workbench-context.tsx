@@ -9,6 +9,7 @@ import {
   type ModelConfig,
   ModelConfigSchema,
   type SandboxEmitMilestoneMessage,
+  type SandboxRuntimeErrorMessage,
   type SandboxSyncStateMessage,
   SessionDetailResponseSchema,
   type ThemeMode,
@@ -67,6 +68,22 @@ export interface BridgeTelemetry {
   snapshot: BridgeSnapshot | null;
 }
 
+/** 交互课件 Self-Healing 自修复实时状态 */
+export interface LabHealingState {
+  /** 自修复生命周期阶段 */
+  status: 'idle' | 'healing' | 'healed' | 'failed';
+  /** 当前累计自动修复次数 */
+  attempt: number;
+  /** 最大允许自动修复上限（默认 2） */
+  maxAttempts: number;
+  /** 是否已达到上限触发熔断降级 */
+  circuitBroken: boolean;
+  /** 轻量横幅提示文案 */
+  message: string;
+  /** 最近一次捕获到的原始运行时错误信息（用于降级卡片展示与手动重试） */
+  lastRuntimeError: SandboxRuntimeErrorMessage | null;
+}
+
 interface WorkbenchContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
@@ -96,6 +113,9 @@ interface WorkbenchContextValue {
   selectLab: (labId: string | null) => void;
   lastAutoSwitchedLabId: string | null;
   clearAutoSwitchSignal: () => void;
+  healing: LabHealingState;
+  handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => Promise<void>;
+  manualRetryLabHeal: () => Promise<void>;
   bridge: BridgeTelemetry;
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
   recordMilestone: (msg: SandboxEmitMilestoneMessage) => void;
@@ -207,6 +227,15 @@ const INITIAL_BRIDGE: BridgeTelemetry = {
   snapshot: null,
 };
 
+const INITIAL_HEALING: LabHealingState = {
+  status: 'idle',
+  attempt: 0,
+  maxAttempts: 2,
+  circuitBroken: false,
+  message: '',
+  lastRuntimeError: null,
+};
+
 const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
 async function fetchHealthStatus(): Promise<{
@@ -247,11 +276,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [sessionLabs, setSessionLabs] = useState<InteractiveLab[]>([]);
   const [activeLabId, setActiveLabId] = useState<string | null>(null);
   const [lastAutoSwitchedLabId, setLastAutoSwitchedLabId] = useState<string | null>(null);
+  const [healing, setHealing] = useState<LabHealingState>(INITIAL_HEALING);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
   const activeTurnIdRef = useRef<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const healInFlightRef = useRef<boolean>(false);
+  const autoHealAttemptsForLabRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -292,6 +324,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionId(detail.session.id);
     setSessionLabs(detail.labs);
     setActiveLabId(detail.session.activeLabId ?? detail.labs[0]?.id ?? null);
+    setHealing(INITIAL_HEALING);
 
     const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
       id: turn.id,
@@ -429,6 +462,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setSessionLabs((prev) => [lab, ...prev.filter((item) => item.id !== lab.id)]);
       setActiveLabId(lab.id);
       setLastAutoSwitchedLabId(lab.id);
+      setHealing(INITIAL_HEALING);
+      autoHealAttemptsForLabRef.current.delete(lab.id);
       setMessages((prev) =>
         prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: lab.id } : m)),
       );
@@ -866,7 +901,136 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [activeDemo, modelConfig, runLiveTurn, workbenchMode],
   );
 
-  const selectLab = useCallback((labId: string | null) => setActiveLabId(labId), []);
+  const executeLabHeal = useCallback(
+    async (labId: string, runtimeErr: SandboxRuntimeErrorMessage, manualRetry: boolean) => {
+      if (!modelConfig || healInFlightRef.current) return;
+
+      const currentAttempts = autoHealAttemptsForLabRef.current.get(labId) ?? 0;
+      if (!manualRetry && currentAttempts >= 2) {
+        setHealing({
+          status: 'failed',
+          attempt: currentAttempts,
+          maxAttempts: 2,
+          circuitBroken: true,
+          message: `自动修复已达到上限（2 次），请手动重试或查看课件源码。错误：${runtimeErr.message}`,
+          lastRuntimeError: runtimeErr,
+        });
+        return;
+      }
+
+      healInFlightRef.current = true;
+      const nextAttempt = currentAttempts + 1;
+      if (!manualRetry) {
+        autoHealAttemptsForLabRef.current.set(labId, nextAttempt);
+      }
+
+      setHealing({
+        status: 'healing',
+        attempt: nextAttempt,
+        maxAttempts: 2,
+        circuitBroken: false,
+        message: manualRetry
+          ? '正在手动重试修复课件...'
+          : `正在自动修复课件（第 ${nextAttempt} / 2 次）...`,
+        lastRuntimeError: runtimeErr,
+      });
+
+      try {
+        const res = await fetch(`/api/labs/${labId}/heal`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+          },
+          body: JSON.stringify({
+            errorMessage: runtimeErr.message,
+            line: runtimeErr.line,
+            col: runtimeErr.col,
+            stack: runtimeErr.stack,
+            modelConfig,
+            manualRetry,
+          }),
+        });
+
+        const contentType = res.headers.get('content-type') ?? '';
+        if (contentType.includes('text/event-stream')) {
+          await consumeSseResponse(res, (envelope) => {
+            const payload = envelope.payload;
+            if (payload.type === 'lab_healed') {
+              const healedLab = payload.lab;
+              setSessionLabs((prev) =>
+                prev.map((item) => (item.id === healedLab.id ? healedLab : item)),
+              );
+            } else if (payload.type === 'lab_healing_status') {
+              setHealing((prev) => ({
+                ...prev,
+                status: payload.status,
+                attempt: payload.attempt,
+                maxAttempts: payload.maxAttempts,
+                circuitBroken: payload.circuitBroken,
+                message: payload.message ?? prev.message,
+              }));
+            }
+          });
+        } else {
+          const json = (await res.json()) as {
+            lab?: InteractiveLab;
+            healed?: boolean;
+            circuitBroken?: boolean;
+            attempt?: number;
+            maxAttempts?: number;
+            error?: string;
+          };
+          if (json.lab) {
+            const updatedLab = json.lab;
+            setSessionLabs((prev) =>
+              prev.map((item) => (item.id === updatedLab.id ? updatedLab : item)),
+            );
+          }
+          setHealing({
+            status: json.healed ? 'healed' : 'failed',
+            attempt: json.attempt ?? nextAttempt,
+            maxAttempts: json.maxAttempts ?? 2,
+            circuitBroken: Boolean(json.circuitBroken),
+            message: json.healed
+              ? `课件已自动修复（第 ${json.attempt ?? nextAttempt} 次）`
+              : (json.error ?? '课件修复失败'),
+            lastRuntimeError: runtimeErr,
+          });
+        }
+      } catch (err) {
+        setHealing({
+          status: 'failed',
+          attempt: nextAttempt,
+          maxAttempts: 2,
+          circuitBroken: !manualRetry && nextAttempt >= 2,
+          message: err instanceof Error ? err.message : '课件自动修复请求失败',
+          lastRuntimeError: runtimeErr,
+        });
+      } finally {
+        healInFlightRef.current = false;
+      }
+    },
+    [modelConfig],
+  );
+
+  const handleSandboxRuntimeError = useCallback(
+    async (err: SandboxRuntimeErrorMessage) => {
+      if (workbenchMode !== 'live' || !activeLabId) return;
+      await executeLabHeal(activeLabId, err, false);
+    },
+    [activeLabId, executeLabHeal, workbenchMode],
+  );
+
+  const manualRetryLabHeal = useCallback(async () => {
+    if (!activeLabId || !healing.lastRuntimeError) return;
+    await executeLabHeal(activeLabId, healing.lastRuntimeError, true);
+  }, [activeLabId, executeLabHeal, healing.lastRuntimeError]);
+
+  const selectLab = useCallback((labId: string | null) => {
+    setActiveLabId(labId);
+    setHealing(INITIAL_HEALING);
+  }, []);
   const clearAutoSwitchSignal = useCallback(() => setLastAutoSwitchedLabId(null), []);
   const openSettings = useCallback(() => setIsSettingsOpen(true), []);
   const closeSettings = useCallback(() => setIsSettingsOpen(false), []);
@@ -904,6 +1068,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         selectLab,
         lastAutoSwitchedLabId,
         clearAutoSwitchSignal,
+        healing,
+        handleSandboxRuntimeError,
+        manualRetryLabHeal,
         bridge,
         recordSyncState,
         recordMilestone,

@@ -1,13 +1,16 @@
 import type {
   BridgeSnapshot,
+  HealLabInput,
+  HealLabResult,
   InteractiveLab,
   LlmStreamPort,
   ModelConfig,
+  TutorSsePayload,
 } from '@code-tutor/shared';
 import { runIndependentPiSubcall } from '../agent/pi-stream-adapter.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
 
-/** 交互课件单次生成流程允许的最大自动修复次数（默认值） */
+/** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
 export const MAX_AUTO_LAB_REPAIRS = 2;
 
 const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互式 CS 教学实验课件生成器。
@@ -18,6 +21,10 @@ const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互式 CS 教学实验�
 3. 在通关、连续答错或用户点击“这里卡住了”按钮时调用 window.TutorBridge?.emitMilestone(kind, summary, snapshot)。
 4. 保持代码健壮，避免未定义变量或 DOM 空指针。仅输出 HTML 代码，不要附带多余解释文字。`;
 
+const LAB_HEALER_SYSTEM_PROMPT = `你是 CodeTutor 交互课件 Self-Healing 修复专家。
+你会收到一份课件原始教学需求、当前存在运行时错误的完整 HTML 源码，以及浏览器沙箱捕获的异常消息与堆栈。
+请直接修复根因，并仅输出修复后的完整单文件 HTML（保持原有交互设计与 window.TutorBridge 集成），不要输出额外解释。`;
+
 /**
  * 从模型返回文本中提取纯净 HTML 源码（自动剥离 Markdown 代码围栏）。
  * @param raw 模型原始输出文本
@@ -26,23 +33,28 @@ const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互式 CS 教学实验�
 export function extractHtmlDocument(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:html)?\s*([\s\S]*?)```/i);
-  return fenced?.[1]?.trim() ?? trimmed;
+  const candidate = fenced?.[1]?.trim() ?? trimmed;
+  return candidate;
 }
 
-/** 创建独立交互课件生成与状态快照服务所需的依赖 */
+/** 创建独立课件生成与 Self-Healing 自修复服务所需的依赖 */
 export interface LabServiceDependencies {
   /** 会话与课件 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
   /** 可选最外层 LLM 测试接缝 */
   llm?: LlmStreamPort;
+  /** 单次自修复超时上限（毫秒，默认 25000） */
+  healTimeoutMs?: number;
 }
 
 /**
- * 创建独立 `pi-ai` 交互课件生成与画布快照持久化服务。
- * @param deps 仓储与最外层 LLM 接缝
+ * 创建独立 `pi-ai` 交互课件生成与 Self-Healing 自动修复服务。
+ * @param deps 仓储、最外层 LLM 接缝与超时配置
  * @returns
  */
 export function createLabService(deps: LabServiceDependencies) {
+  const healTimeoutMs = deps.healTimeoutMs ?? 25_000;
+
   return {
     /**
      * 通过与主对话完全隔离的独立 `pi-ai` 子调用生成单文件交互课件并持久化到 PostgreSQL。
@@ -69,7 +81,7 @@ export function createLabService(deps: LabServiceDependencies) {
           `交互与可视化要求：${input.prompt}`,
         ].join('\n'),
         signal: input.signal,
-        timeoutMs: 30_000,
+        timeoutMs: Math.max(healTimeoutMs, 30_000),
       });
 
       const html = extractHtmlDocument(subcall.text);
@@ -108,8 +120,161 @@ export function createLabService(deps: LabServiceDependencies) {
     async syncSnapshot(labId: string, snapshot: BridgeSnapshot): Promise<InteractiveLab> {
       return deps.sessionRepo.updateLab(labId, { snapshot });
     },
+
+    /**
+     * 执行交互课件 Self-Healing 自动修复（含 2 次自动修复硬熔断上限与单次超时控制）。
+     * @param labId 目标课件 UUID
+     * @param input 运行时报错信息、堆栈与模型配置
+     * @param emit 可选进度事件回调（用于通过 SSE 实时推送修复进度与热替换 HTML）
+     * @param signal 可选外部中止信号
+     * @returns
+     */
+    async healLab(
+      labId: string,
+      input: HealLabInput,
+      emit?: (payload: TutorSsePayload) => Promise<void> | void,
+      signal?: AbortSignal,
+    ): Promise<HealLabResult> {
+      const lab = await deps.sessionRepo.getLabById(labId);
+      if (!lab) throw new LabNotFoundError(labId);
+
+      const maxAttempts = lab.maxRepairs;
+      const errorDetail = [
+        input.errorMessage,
+        input.line !== undefined ? `at line ${input.line}${input.col ? `:${input.col}` : ''}` : '',
+        input.stack ? `\n${input.stack}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      // 硬性熔断检查：自动修复达到 maxRepairs（默认 2 次）上限后立即降级，绝不无限重试烧 Token
+      if (!input.manualRetry && lab.repairCount >= maxAttempts) {
+        const failedLab = await deps.sessionRepo.updateLab(labId, {
+          status: 'failed',
+          lastError: `自动修复已达到上限（${maxAttempts} 次），已熔断降级。最近错误：${errorDetail}`,
+        });
+
+        await emit?.({
+          type: 'lab_healing_status',
+          labId,
+          status: 'failed',
+          attempt: failedLab.repairCount,
+          maxAttempts,
+          circuitBroken: true,
+          message: failedLab.lastError ?? undefined,
+        });
+
+        return {
+          lab: failedLab,
+          healed: false,
+          circuitBroken: true,
+          attempt: failedLab.repairCount,
+          maxAttempts,
+          error: failedLab.lastError ?? '自动修复已达上限',
+        };
+      }
+
+      const nextAttempt = lab.repairCount + 1;
+      await deps.sessionRepo.updateLab(labId, {
+        repairCount: nextAttempt,
+        status: 'healing',
+        lastError: errorDetail,
+      });
+
+      await emit?.({
+        type: 'lab_healing_status',
+        labId,
+        status: 'healing',
+        attempt: nextAttempt,
+        maxAttempts,
+        circuitBroken: false,
+        message: input.manualRetry
+          ? `正在手动重试修复课件（第 ${nextAttempt} 次）...`
+          : `正在自动修复课件（第 ${nextAttempt} / ${maxAttempts} 次）...`,
+      });
+
+      try {
+        const subcall = await runIndependentPiSubcall({
+          llm: deps.llm,
+          modelConfig: input.modelConfig,
+          purpose: 'lab_heal',
+          systemPrompt: LAB_HEALER_SYSTEM_PROMPT,
+          prompt: [
+            `课件标题：${lab.title}`,
+            `原始教学目标：${lab.objective}`,
+            `原始需求：${lab.prompt}`,
+            `运行时错误：${errorDetail}`,
+            '当前存在错误的 HTML 源码：',
+            '```html',
+            lab.html,
+            '```',
+          ].join('\n'),
+          signal,
+          timeoutMs: healTimeoutMs,
+        });
+
+        const fixedHtml = extractHtmlDocument(subcall.text);
+        if (!fixedHtml || fixedHtml.length < 16) {
+          throw new Error('修复子调用未返回有效的 HTML 文档');
+        }
+
+        const healedLab = await deps.sessionRepo.updateLab(labId, {
+          html: fixedHtml,
+          status: 'ready',
+          lastError: null,
+        });
+
+        await emit?.({
+          type: 'lab_healed',
+          lab: healedLab,
+        });
+        await emit?.({
+          type: 'lab_healing_status',
+          labId,
+          status: 'healed',
+          attempt: nextAttempt,
+          maxAttempts,
+          circuitBroken: false,
+          message: `课件已自动修复（第 ${nextAttempt} 次）`,
+        });
+
+        return {
+          lab: healedLab,
+          healed: true,
+          circuitBroken: false,
+          attempt: nextAttempt,
+          maxAttempts,
+        };
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        const circuitBroken = !input.manualRetry && nextAttempt >= maxAttempts;
+        const failedLab = await deps.sessionRepo.updateLab(labId, {
+          status: 'failed',
+          lastError: reason,
+        });
+
+        await emit?.({
+          type: 'lab_healing_status',
+          labId,
+          status: 'failed',
+          attempt: nextAttempt,
+          maxAttempts,
+          circuitBroken,
+          message: reason,
+        });
+
+        return {
+          lab: failedLab,
+          healed: false,
+          circuitBroken,
+          attempt: nextAttempt,
+          maxAttempts,
+          error: reason,
+        };
+      }
+    },
   };
 }
 
-/** 交互课件服务实例类型 */
+/** 交互课件生成与自修复服务实例类型 */
 export type LabService = ReturnType<typeof createLabService>;

@@ -23,6 +23,8 @@ export interface AppDependencies {
   redis: RedisClient;
   /** 可选最外层 LLM 流式调用端口（集成测试中注入 Fake Stream） */
   llm?: LlmStreamPort;
+  /** 可选覆盖课件单次自修复超时（毫秒） */
+  healTimeoutMs?: number;
 }
 
 /**
@@ -54,6 +56,7 @@ export function createApp(deps: AppDependencies) {
   const labService = createLabService({
     sessionRepo,
     llm: deps.llm,
+    healTimeoutMs: deps.healTimeoutMs,
   });
   const tutorService = createTutorService({
     sessionRepo,
