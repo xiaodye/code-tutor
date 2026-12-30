@@ -1,7 +1,9 @@
 import {
+  BackgroundJobStatusSchema,
   SourceFileContentSchema,
   SourceSymbolsResponseSchema,
   SourceWorkspaceSchema,
+  type BackgroundJobStatus,
   type SourceFileContent,
   type SourceSymbolsResponse,
   type SourceTreeNode,
@@ -30,6 +32,10 @@ export interface UseSourceWorkspaceResult {
   openFile: (path: string, range?: { startLine: number; endLine: number }) => Promise<void>;
   /** 挂载受控本地目录 */
   mountLocalDirectory: (path: string, name?: string) => Promise<void>;
+  /** 提交 GitHub 公开仓库异步浅克隆任务并轮询状态直至就绪或失败 */
+  importGithubRepo: (repoUrl: string, branch?: string) => Promise<void>;
+  /** 当前正在跟踪的 BullMQ 异步克隆任务状态 */
+  activeJob: BackgroundJobStatus | null;
   /** 是否正在加载目录或文件 */
   loading: boolean;
   /** 可读错误提示 */
@@ -37,8 +43,8 @@ export interface UseSourceWorkspaceResult {
 }
 
 /**
- * 管理右侧「源码对照」舞台的本地工作区挂载、受控目录树、AST 符号大纲（Redis 缓存）
- * 以及来自左侧私教对话的源码引用一键定位高亮。
+ * 管理右侧「源码对照」舞台的工作区列表、本地目录挂载、GitHub BullMQ 异步克隆轮询、
+ * 目录树、AST 符号大纲（Redis 缓存）以及来自对话的源码引用跳转。
  * @returns
  */
 export function useSourceWorkspace(): UseSourceWorkspaceResult {
@@ -58,9 +64,18 @@ export function useSourceWorkspace(): UseSourceWorkspaceResult {
     startLine: number;
     endLine: number;
   } | null>(null);
+  const [activeJob, setActiveJob] = useState<BackgroundJobStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const initialWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
 
   const loadWorkspaceTree = useCallback(async (workspaceId: string) => {
     setLoading(true);
@@ -135,6 +150,10 @@ export function useSourceWorkspace(): UseSourceWorkspaceResult {
   );
 
   useEffect(() => {
+    return stopPolling;
+  }, [stopPolling]);
+
+  useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
@@ -165,6 +184,7 @@ export function useSourceWorkspace(): UseSourceWorkspaceResult {
     };
   }, [setActiveWorkspaceId]);
 
+  // 响应来自左侧私教对话中点击的可定位源码引用 [path:startLine-endLine]
   useEffect(() => {
     if (!pendingCitation || !activeWorkspaceId) return;
     const { path, startLine, endLine } = pendingCitation;
@@ -232,6 +252,77 @@ export function useSourceWorkspace(): UseSourceWorkspaceResult {
     [activeSessionId, loadWorkspaceTree, setActiveWorkspaceId],
   );
 
+  const importGithubRepo = useCallback(
+    async (repoUrl: string, branch?: string) => {
+      stopPolling();
+      setError(null);
+      try {
+        const res = await fetch('/api/sources/github', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            repoUrl: repoUrl.trim(),
+            ...(branch?.trim() ? { branch: branch.trim() } : {}),
+            ...(activeSessionId ? { sessionId: activeSessionId } : {}),
+          }),
+        });
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { message?: string };
+          throw new Error(errBody.message || '提交 GitHub 克隆任务失败');
+        }
+
+        const body = (await res.json()) as { workspace: unknown; jobId: string };
+        const ws = SourceWorkspaceSchema.parse(body.workspace);
+        setWorkspaces((prev) => [ws, ...prev.filter((item) => item.id !== ws.id)]);
+        setActiveWorkspaceId(ws.id);
+        setActiveJob({
+          jobId: body.jobId,
+          queue: 'codetutor-source-import',
+          state: 'waiting',
+          attemptsMade: 0,
+          maxAttempts: 3,
+          progress: 0,
+          workspaceId: ws.id,
+          failedReason: null,
+          createdAt: new Date().toISOString(),
+          finishedAt: null,
+        });
+
+        const pollOnce = async () => {
+          const [jobRes, wsRes] = await Promise.all([
+            fetch(`/api/jobs/${encodeURIComponent(body.jobId)}`),
+            fetch(`/api/sources/workspaces/${ws.id}`),
+          ]);
+          if (jobRes.ok) {
+            const jobStatus = BackgroundJobStatusSchema.parse(await jobRes.json());
+            setActiveJob(jobStatus);
+          }
+          if (wsRes.ok) {
+            const updatedWs = SourceWorkspaceSchema.parse(await wsRes.json());
+            setWorkspaces((prev) =>
+              prev.map((item) => (item.id === updatedWs.id ? updatedWs : item)),
+            );
+            if (updatedWs.status === 'ready') {
+              stopPolling();
+              await loadWorkspaceTree(updatedWs.id);
+            } else if (updatedWs.status === 'failed') {
+              stopPolling();
+              setError(updatedWs.errorMessage ?? 'GitHub 仓库浅克隆失败');
+            }
+          }
+        };
+
+        void pollOnce();
+        pollTimerRef.current = setInterval(() => {
+          void pollOnce();
+        }, 700);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : '提交 GitHub 克隆任务失败');
+      }
+    },
+    [activeSessionId, loadWorkspaceTree, setActiveWorkspaceId, stopPolling],
+  );
+
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? null;
 
   return {
@@ -244,6 +335,8 @@ export function useSourceWorkspace(): UseSourceWorkspaceResult {
     highlightedRange,
     openFile,
     mountLocalDirectory,
+    importGithubRepo,
+    activeJob,
     loading,
     error,
   };

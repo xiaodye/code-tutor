@@ -1,7 +1,9 @@
 import type { LlmStreamPort } from '@code-tutor/shared';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { DEFAULT_REDIS_URL } from './config/env.js';
 import type { DatabaseClient } from './db/client.js';
+import { createJobService, type JobService } from './queue/job.service.js';
 import type { RedisClient } from './redis/client.js';
 import { createSseEventBus } from './redis/sse-bus.js';
 import { createMemoryRepository } from './repositories/memory.repository.js';
@@ -25,10 +27,14 @@ export interface AppDependencies {
   database: DatabaseClient;
   /** Redis 客户端 */
   redis: RedisClient;
+  /** Redis 连接串（供 BullMQ 异步任务队列使用） */
+  redisUrl?: string;
   /** 可选最外层 LLM 流式调用端口（集成测试中注入 Fake Stream） */
   llm?: LlmStreamPort;
   /** 可选覆盖课件单次自修复超时（毫秒） */
   healTimeoutMs?: number;
+  /** 可选注入已创建的 BullMQ JobService（便于测试隔离队列与统一关闭） */
+  jobService?: JobService;
 }
 
 /**
@@ -73,12 +79,19 @@ export function createApp(deps: AppDependencies) {
     sseBus,
     llm: deps.llm,
   });
+  const jobService =
+    deps.jobService ??
+    createJobService({
+      redisUrl: deps.redisUrl ?? DEFAULT_REDIS_URL,
+      redis: deps.redis,
+      sourceRepo,
+    });
 
   app.route('/api', createHealthRoutes(healthService));
   app.route('/api', createMemoryRoutes(memoryService));
   app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
   app.route('/api', createLabRoutes(labService));
-  app.route('/api', createSourceRoutes({ sourceService }));
+  app.route('/api', createSourceRoutes({ sourceService, jobService }));
 
   return app;
 }

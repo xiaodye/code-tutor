@@ -1,7 +1,9 @@
-import { MountLocalSourceInputSchema } from '@code-tutor/shared';
+import { ImportGithubRepoInputSchema, MountLocalSourceInputSchema } from '@code-tutor/shared';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import type { JobService } from '../queue/job.service.js';
+import { InvalidGithubUrlError } from '../queue/source-import.worker.js';
 import { WorkspaceNotFoundError } from '../repositories/source.repository.js';
 import { PathTraversalError, UnsupportedSourceFileError } from '../services/source-security.js';
 import { WorkspaceNotReadyError, type SourceService } from '../services/source.service.js';
@@ -25,6 +27,9 @@ function mapSourceErrorStatus(err: unknown): {
   if (err instanceof UnsupportedSourceFileError) {
     return { status: 422, code: err.code, message: err.message };
   }
+  if (err instanceof InvalidGithubUrlError) {
+    return { status: 400, code: err.code, message: err.message };
+  }
   if (err && typeof err === 'object' && (err as { code?: string }).code === 'ENOENT') {
     return { status: 404, code: 'FILE_NOT_FOUND', message: '目标源码文件或目录不存在。' };
   }
@@ -32,11 +37,11 @@ function mapSourceErrorStatus(err: unknown): {
 }
 
 /**
- * 创建本地源码安全挂载、受控目录树、AST 符号大纲与源码行检索路由组。
- * @param deps 源码导航服务
+ * 创建本地源码安全挂载、AST 符号大纲、源码检索与 GitHub BullMQ 异步克隆路由组。
+ * @param deps 源码导航服务与 BullMQ 异步任务服务
  * @returns
  */
-export function createSourceRoutes(deps: { sourceService: SourceService }) {
+export function createSourceRoutes(deps: { sourceService: SourceService; jobService: JobService }) {
   const router = new Hono();
 
   router.get('/sources/workspaces', async (c) => {
@@ -73,6 +78,17 @@ export function createSourceRoutes(deps: { sourceService: SourceService }) {
         },
         400,
       );
+    }
+  });
+
+  router.post('/sources/github', zValidator('json', ImportGithubRepoInputSchema), async (c) => {
+    try {
+      const result = await deps.jobService.enqueueGithubImport(c.req.valid('json'));
+      return c.json(result, 202);
+    } catch (err) {
+      const mapped = mapSourceErrorStatus(err);
+      if (mapped) return c.json({ code: mapped.code, message: mapped.message }, mapped.status);
+      throw err;
     }
   });
 
@@ -154,6 +170,20 @@ export function createSourceRoutes(deps: { sourceService: SourceService }) {
       if (mapped) return c.json({ code: mapped.code, message: mapped.message }, mapped.status);
       throw err;
     }
+  });
+
+  router.get('/jobs/dead-letter', async (c) => {
+    const records = await deps.jobService.listDeadLetters();
+    return c.json({ records }, 200);
+  });
+
+  router.get('/jobs/:jobId', async (c) => {
+    const jobId = c.req.param('jobId');
+    const status = await deps.jobService.getJobStatus(jobId);
+    if (!status) {
+      return c.json({ code: 'JOB_NOT_FOUND', message: `未找到后台任务：${jobId}` }, 404);
+    }
+    return c.json(status, 200);
   });
 
   return router;
