@@ -13,7 +13,7 @@ await ensureSchema(database.pool).catch((err: unknown) => {
   console.error('[code-tutor/server] Failed to bootstrap PostgreSQL schema:', err);
 });
 
-const app = createApp({ database, redis });
+const app = createApp({ database, redis, healTimeoutMs: env.LAB_HEAL_TIMEOUT_MS });
 
 const server = serve(
   {

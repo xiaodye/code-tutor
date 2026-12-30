@@ -10,6 +10,8 @@ const EnvSchema = z.object({
   REDIS_URL: z.string().min(1).default(DEFAULT_REDIS_URL),
   SERVER_PORT: z.coerce.number().int().positive().default(3001),
   SERVER_HOST: z.string().min(1).default('127.0.0.1'),
+  /** 课件单次自动修复超时上限（毫秒） */
+  LAB_HEAL_TIMEOUT_MS: z.coerce.number().int().positive().default(25_000),
 });
 
 export type ServerEnv = z.infer<typeof EnvSchema>;
