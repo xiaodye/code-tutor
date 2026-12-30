@@ -6,7 +6,7 @@ export const ModelProviderSchema = z.enum(['openai', 'anthropic', 'gemini', 'dee
 /** 大模型提供商标识类型 */
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
 
-/** 模型调用配置 Schema（随实时对话请求传递，不强制落盘密钥） */
+/** 模型调用配置 Schema（随实时对话与自修复请求传递，不强制落盘密钥） */
 export const ModelConfigSchema = z.object({
   /** 目标模型提供商标识 */
   provider: ModelProviderSchema,
@@ -62,13 +62,13 @@ export const InteractiveLabSchema = z.object({
   html: z.string(),
   /** 最近一次经 TutorBridge syncState 持久化的画布状态快照 */
   snapshot: BridgeSnapshotSchema.nullable(),
-  /** 当前已自动修复次数 */
+  /** 当前已自动修复次数（受 maxRepairs 上限熔断约束） */
   repairCount: z.number().int().nonnegative(),
   /** 单次生成流程允许的最大自动修复次数（默认为 2） */
   maxRepairs: z.number().int().positive(),
   /** 课件当前可用状态（ready / healing / failed） */
   status: InteractiveLabStatusSchema,
-  /** 最近一次捕获到的沙箱运行时错误说明 */
+  /** 最近一次捕获到的沙箱运行时错误或修复失败说明 */
   lastError: z.string().nullable(),
   /** 课件创建时间（ISO-8601 UTC 字符串） */
   createdAt: z.string(),
@@ -121,6 +121,8 @@ export const LearningSessionSchema = z.object({
   title: z.string().min(1),
   /** 当前激活的交互课件主键（UUID，无则为 null） */
   activeLabId: z.string().uuid().nullable(),
+  /** 当前绑定的源码工作区主键（UUID，无则为 null） */
+  activeWorkspaceId: z.string().uuid().nullable(),
   /** 会话最近使用的模型提供商标识 */
   modelProvider: ModelProviderSchema.nullable(),
   /** 会话最近使用的模型名称 */
@@ -141,11 +143,13 @@ export const CreateSessionInputSchema = z.object({
   modelProvider: ModelProviderSchema.optional(),
   /** 可选初始绑定的模型名称 */
   modelName: z.string().min(1).max(160).optional(),
+  /** 可选初始绑定的源码工作区 UUID */
+  activeWorkspaceId: z.string().uuid().optional(),
 });
 /** 创建新学习会话入参 */
 export type CreateSessionInput = z.infer<typeof CreateSessionInputSchema>;
 
-/** 单个学习会话详情响应 Schema（含按时间正序排列的历史回合与历史生成课件） */
+/** 单个学习会话详情响应 Schema（含完整历史回合与历史生成课件列表） */
 export const SessionDetailResponseSchema = z.object({
   /** 会话基础元数据 */
   session: LearningSessionSchema,
@@ -179,6 +183,8 @@ export const CreateTurnInputSchema = z.object({
   snapshot: BridgeSnapshotSchema.optional(),
   /** 当前关联的交互课件 UUID */
   labId: z.string().uuid().optional(),
+  /** 当前关联的源码工作区 UUID */
+  workspaceId: z.string().uuid().optional(),
   /** 若由沙箱里程碑主动唤醒，携带结构化里程碑载荷 */
   milestone: TurnMilestoneInputSchema.optional(),
 });

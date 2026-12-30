@@ -1,8 +1,20 @@
 import { Button } from '@heroui/react';
 import { useNavigate } from '@tanstack/react-router';
-import { Brain, FlaskConical, Plus, Radio, Send, Sparkles, Square, Wrench } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import {
+  Brain,
+  Code2,
+  FlaskConical,
+  Plus,
+  Radio,
+  Send,
+  Sparkles,
+  Square,
+  Wrench,
+} from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useWorkbench } from '../state/workbench-context';
+
+const CITATION_REGEX = /\[([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):(\d+)(?:-(\d+))?\]/g;
 
 export function ChatPanel() {
   const {
@@ -17,6 +29,7 @@ export function ChatPanel() {
     stopStreaming,
     activeDemo,
     selectLab,
+    openSourceCitation,
     bridge,
   } = useWorkbench();
   const [draft, setDraft] = useState('');
@@ -28,6 +41,47 @@ export function ChatPanel() {
     if (!trimmed || isStreaming) return;
     setDraft('');
     void sendMessage(trimmed);
+  };
+
+  const renderMessageTextWithCitations = (text: string): ReactNode => {
+    const parts: ReactNode[] = [];
+    let lastIndex = 0;
+
+    for (const match of text.matchAll(CITATION_REGEX)) {
+      const idx = match.index ?? 0;
+      const full = match[0];
+      const filePath = match[1] ?? '';
+      const startLine = Number.parseInt(match[2] ?? '1', 10);
+      const endLine = match[3] ? Number.parseInt(match[3], 10) : startLine;
+
+      if (idx > lastIndex) {
+        parts.push(text.slice(lastIndex, idx));
+      }
+
+      parts.push(
+        <button
+          key={`${filePath}-${startLine}-${idx}`}
+          type="button"
+          data-testid="source-citation-link"
+          onClick={() => {
+            openSourceCitation({ path: filePath, startLine, endLine });
+            void navigate({ to: '/source' });
+          }}
+          className="mx-0.5 inline-flex items-center gap-1 rounded border border-[var(--ct-teal)]/40 bg-[var(--ct-teal-soft)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--ct-teal)] hover:underline"
+        >
+          <Code2 className="h-3 w-3" />
+          <span>{full.slice(1, -1)}</span>
+        </button>,
+      );
+
+      lastIndex = idx + full.length;
+    }
+
+    if (lastIndex < text.length) {
+      parts.push(text.slice(lastIndex));
+    }
+
+    return parts.length > 0 ? parts : text;
   };
 
   return (
@@ -135,7 +189,11 @@ export function ChatPanel() {
             ) : null}
 
             <p className="whitespace-pre-wrap">
-              {msg.text || (msg.status === 'streaming' ? '思考与生成中...' : '')}
+              {msg.text
+                ? renderMessageTextWithCitations(msg.text)
+                : msg.status === 'streaming'
+                  ? '思考与生成中...'
+                  : ''}
             </p>
 
             {msg.labId ? (
@@ -186,7 +244,9 @@ export function ChatPanel() {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={
-            workbenchMode === 'live' ? '向实时 Pi 私教提问...' : '输入编程概念或实验疑问...'
+            workbenchMode === 'live'
+              ? '向实时 Pi 私教提问，或要求生成交互实验课件...'
+              : '输入编程概念或实验疑问...'
           }
           aria-label="输入问题"
           data-testid="chat-input"

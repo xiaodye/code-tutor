@@ -18,6 +18,7 @@
     "@mariozechner/pi-ai": "^0.73.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.7",
+    "ignore": "^7.0.18",
     "ioredis": "^5.6.1",
     "pg": "^8.16.0",
     "ts-fsrs": "^6.0.1",
@@ -28,7 +29,7 @@
     "@types/pg": "^8.15.1",
     "drizzle-kit": "^0.31.1",
     "tsx": "^4.19.4",
-    "typescript": "^5.8.3",
+    "typescript": "^5.9.3",
     "vitest": "^3.2.4"
   }
 }

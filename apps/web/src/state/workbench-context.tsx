@@ -48,7 +48,7 @@ export interface ChatMessage {
   thinking?: string;
   /** 当前正在执行或已完成的工具状态摘要列表 */
   toolCalls?: Array<TurnToolCallRecord & { running?: boolean }>;
-  /** 本回合关联或新生成的交互课件 UUID */
+  /** 本回合关联或生成的交互课件 UUID */
   labId?: string | null;
   /** 是否处于流式输出或被手动中断态 */
   status?: 'streaming' | 'completed' | 'aborted' | 'error';
@@ -82,6 +82,16 @@ export interface LabHealingState {
   message: string;
   /** 最近一次捕获到的原始运行时错误信息（用于降级卡片展示与手动重试） */
   lastRuntimeError: SandboxRuntimeErrorMessage | null;
+}
+
+/** 待跳转高亮的源码引用定位信息 */
+export interface SourceCitationTarget {
+  /** 相对工作区根目录的源码路径 */
+  path: string;
+  /** 高亮起始行号（1-based） */
+  startLine: number;
+  /** 高亮结束行号（1-based） */
+  endLine: number;
 }
 
 interface WorkbenchContextValue {
@@ -119,6 +129,11 @@ interface WorkbenchContextValue {
   bridge: BridgeTelemetry;
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
   recordMilestone: (msg: SandboxEmitMilestoneMessage) => void;
+  activeWorkspaceId: string | null;
+  setActiveWorkspaceId: (id: string | null) => void;
+  pendingCitation: SourceCitationTarget | null;
+  openSourceCitation: (target: SourceCitationTarget) => void;
+  clearPendingCitation: () => void;
   isSettingsOpen: boolean;
   openSettings: () => void;
   closeSettings: () => void;
@@ -176,6 +191,11 @@ function applyThemeToDocument(mode: ThemeMode) {
   root.dataset.theme = mode;
 }
 
+/**
+ * 根据当前选中的免 Key Demo 生成初始苏格拉底引导消息列表。
+ * @param demoId 内置精品演示课件 ID
+ * @returns
+ */
 function buildInitialMessages(demoId: DemoId): ChatMessage[] {
   const demo = getDemoDefinition(demoId);
   return [
@@ -189,6 +209,12 @@ function buildInitialMessages(demoId: DemoId): ChatMessage[] {
   ];
 }
 
+/**
+ * 在免 Key 演示模式下将沙箱里程碑事件转换为结构化苏格拉底引导回复。
+ * @param demoId 当前选中的演示课件 ID
+ * @param msg 沙箱上报的里程碑消息
+ * @returns
+ */
 function buildDemoMilestoneReply(
   demoId: DemoId,
   msg: SandboxEmitMilestoneMessage,
@@ -278,6 +304,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [lastAutoSwitchedLabId, setLastAutoSwitchedLabId] = useState<string | null>(null);
   const [healing, setHealing] = useState<LabHealingState>(INITIAL_HEALING);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [pendingCitation, setPendingCitation] = useState<SourceCitationTarget | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
   const activeTurnIdRef = useRef<string | null>(null);
@@ -289,11 +317,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     applyThemeToDocument(theme);
   }, [theme]);
 
-  const setTheme = useCallback((next: ThemeMode) => writeStoredTheme(next), []);
-  const toggleTheme = useCallback(
-    () => writeStoredTheme(theme === 'dark' ? 'light' : 'dark'),
-    [theme],
-  );
+  const setTheme = useCallback((next: ThemeMode) => {
+    writeStoredTheme(next);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    writeStoredTheme(theme === 'dark' ? 'light' : 'dark');
+  }, [theme]);
 
   const refreshHealth = useCallback(async () => {
     setHealthLoading(true);
@@ -324,6 +354,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionId(detail.session.id);
     setSessionLabs(detail.labs);
     setActiveLabId(detail.session.activeLabId ?? detail.labs[0]?.id ?? null);
+    if (detail.session.activeWorkspaceId) {
+      setActiveWorkspaceId(detail.session.activeWorkspaceId);
+    }
     setHealing(INITIAL_HEALING);
 
     const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
@@ -356,7 +389,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               id: `live-welcome-${detail.session.id}`,
               role: 'tutor',
               tag: 'Pi 实时私教已就绪',
-              text: '你好！告诉我你想深入理解的算法、分布式系统或运行时底层概念，我会通过苏格拉底式提问引导你，并在需要时自动生成交互实验课件。',
+              text: '你好！告诉我你想深入理解的算法、系统原理或源码模块，我会通过苏格拉底式提问引导你，并在需要时自动生成交互实验课件。',
               timestamp: '刚刚',
             },
           ],
@@ -373,6 +406,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           title: '新学习会话',
           modelProvider: cfg.provider,
           modelName: cfg.model,
+          ...(activeWorkspaceId ? { activeWorkspaceId } : {}),
         }),
       });
       if (!res.ok) throw new Error('创建学习会话失败');
@@ -381,7 +415,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setActiveSessionId(created.id);
       return created.id;
     },
-    [activeSessionId],
+    [activeSessionId, activeWorkspaceId],
   );
 
   const handleSseEnvelope = useCallback((assistantMsgId: string, envelope: TutorSseEnvelope) => {
@@ -523,6 +557,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // 客户端初始化：恢复本地模型配置与可能中断的 SSE 断点重放
   useEffect(() => {
     const stored = readStoredModelConfig();
     if (!stored) return;
@@ -596,6 +631,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         title: '新学习会话',
         modelProvider: modelConfig.provider,
         modelName: modelConfig.model,
+        ...(activeWorkspaceId ? { activeWorkspaceId } : {}),
       }),
     });
     if (!res.ok) return;
@@ -604,17 +640,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionId(created.id);
     setSessionLabs([]);
     setActiveLabId(null);
+    setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
     setMessages([
       {
         id: `live-welcome-${created.id}`,
         role: 'tutor',
         tag: `Pi 实时私教 · ${modelConfig.provider}/${modelConfig.model}`,
-        text: '新会话已开启。提出任何算法、分布式系统或运行时问题，我可按需为你生成交互式实验课件。',
+        text: '新会话已开启。提出任何算法、分布式系统或源码问题，随时开始苏格拉底式深度探索。',
         timestamp: '刚刚',
       },
     ]);
-  }, [modelConfig]);
+  }, [activeWorkspaceId, modelConfig]);
 
   const selectSession = useCallback(
     async (sessionId: string) => {
@@ -667,7 +704,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           id: `live-ready-${Date.now()}`,
           role: 'tutor',
           tag: `Pi 实时私教 · ${config.provider}/${config.model}`,
-          text: `已切换至实时私教模式（${config.provider} / ${config.model}）。输入任何编程或 CS 概念问题开始流式对话，我也会按需生成交互课件。`,
+          text: `已切换至实时私教模式（${config.provider} / ${config.model}）。输入任何编程或 CS 概念问题开始流式对话，我也会按需为你生成交互式实验课件。`,
           timestamp: '刚刚',
         },
       ]);
@@ -684,6 +721,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setModelConfig(null);
     setWorkbenchMode('demo');
     setActiveLabId(null);
+    setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
     setMessages(buildInitialMessages(activeDemo));
   }, [activeDemo]);
@@ -691,6 +729,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const setActiveDemo = useCallback((nextDemo: DemoId) => {
     setActiveDemoState(nextDemo);
     setActiveLabId(null);
+    setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
     setMessages(buildInitialMessages(nextDemo));
   }, []);
@@ -714,6 +753,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }) => {
       if (!modelConfig) return;
       const sessionId = await ensureLiveSession(modelConfig);
+
       const userMsgId = `u-${Date.now()}`;
       const assistantMsgId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -743,12 +783,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       try {
         const response = await fetch(`/api/sessions/${sessionId}/turns`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+          },
           body: JSON.stringify({
             ...(options.message ? { message: options.message } : {}),
             modelConfig,
             ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
             ...(activeLabId ? { labId: activeLabId } : {}),
+            ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
             ...(options.milestone
               ? {
                   milestone: {
@@ -765,7 +809,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         const headerTurnId = response.headers.get('x-turn-id');
         if (headerTurnId) {
           activeTurnIdRef.current = headerTurnId;
-          writeActiveTurnResume({ turnId: headerTurnId, sessionId, lastEventId: null });
+          writeActiveTurnResume({
+            turnId: headerTurnId,
+            sessionId,
+            lastEventId: null,
+          });
         }
 
         if (!response.ok) {
@@ -795,7 +843,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         writeActiveTurnResume(null);
       }
     },
-    [activeLabId, bridge.snapshot, ensureLiveSession, handleSseEnvelope, modelConfig],
+    [
+      activeLabId,
+      activeWorkspaceId,
+      bridge.snapshot,
+      ensureLiveSession,
+      handleSseEnvelope,
+      modelConfig,
+    ],
   );
 
   const sendMessage = useCallback(
@@ -854,7 +909,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         snapshot: msg.snapshot,
       }));
 
-      // 实时模式下将防抖后的画布快照静默持久化到后端课件记录（绝不触发 LLM）
+      // 在实时模式下将防抖后的画布快照静默持久化到后端课件记录（绝不触发 LLM 对话）
       if (workbenchMode === 'live' && activeLabId) {
         void fetch(`/api/labs/${activeLabId}/snapshot`, {
           method: 'PATCH',
@@ -1031,7 +1086,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveLabId(labId);
     setHealing(INITIAL_HEALING);
   }, []);
+
   const clearAutoSwitchSignal = useCallback(() => setLastAutoSwitchedLabId(null), []);
+  const openSourceCitation = useCallback((target: SourceCitationTarget) => {
+    setPendingCitation(target);
+  }, []);
+  const clearPendingCitation = useCallback(() => setPendingCitation(null), []);
   const openSettings = useCallback(() => setIsSettingsOpen(true), []);
   const closeSettings = useCallback(() => setIsSettingsOpen(false), []);
 
@@ -1074,6 +1134,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         bridge,
         recordSyncState,
         recordMilestone,
+        activeWorkspaceId,
+        setActiveWorkspaceId,
+        pendingCitation,
+        openSourceCitation,
+        clearPendingCitation,
         isSettingsOpen,
         openSettings,
         closeSettings,
@@ -1085,7 +1150,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * 读取工作台全局上下文（主题、模型配置与实时模式、历史课件、多会话流式对话与 TutorBridge 遥测）。
+ * 读取工作台全局上下文（主题、模型配置与实时模式、多会话流式对话、课件自修复、源码引用与 TutorBridge 遥测）。
  * @returns
  */
 export function useWorkbench(): WorkbenchContextValue {
