@@ -1,4 +1,4 @@
-import { HeadContent, Scripts, createRootRoute, useRouter } from '@tanstack/react-router';
+import { HeadContent, Link, Scripts, createRootRoute, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { RouterProvider } from 'react-aria-components';
 import { WorkbenchLayout } from '../components/WorkbenchLayout';
@@ -20,8 +20,30 @@ export const Route = createRootRoute({
       { rel: 'stylesheet', href: appCss },
     ],
   }),
+  notFoundComponent: RootNotFound,
   shellComponent: RootDocument,
 });
+
+function RootNotFound() {
+  return (
+    <div
+      data-testid="route-not-found"
+      className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-surface)] p-8 text-center"
+    >
+      <p className="font-mono text-xs font-semibold text-[var(--ct-accent)]">404</p>
+      <h1 className="mt-1 text-base font-semibold text-[var(--ct-text)]">未找到目标页面</h1>
+      <p className="mt-1.5 text-xs text-[var(--ct-text-2)]">
+        该路由不存在，请返回 CodeTutor 学习工作台继续体验。
+      </p>
+      <Link
+        to="/"
+        className="mt-4 inline-flex h-8 items-center rounded-lg bg-[var(--ct-accent)] px-3.5 text-xs font-medium text-white hover:opacity-90"
+      >
+        返回交互课件舞台
+      </Link>
+    </div>
+  );
+}
 
 function RootDocument({ children }: { children: ReactNode }) {
   const router = useRouter();
