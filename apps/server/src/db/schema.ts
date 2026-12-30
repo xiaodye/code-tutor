@@ -97,3 +97,59 @@ export const learningEvidences = pgTable('learning_evidences', {
   /** 证据写入时间 */
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** 学习会话表（支持多会话新建、切换与模型配置追踪） */
+export const learningSessions = pgTable('learning_sessions', {
+  /** 会话主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 会话展示标题 */
+  title: text('title').notNull().default('新学习会话'),
+  /** 会话最近一次使用的模型提供商标识 */
+  modelProvider: text('model_provider'),
+  /** 会话最近一次使用的模型名称 */
+  modelName: text('model_name'),
+  /** 会话创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** 会话最近更新时间 */
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** 对话回合与消息记录表（持久化用户输入与私教流式回复及中止状态） */
+export const learningTurns = pgTable('learning_turns', {
+  /** 回合消息主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属学习会话外键（级联删除） */
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => learningSessions.id, { onDelete: 'cascade' }),
+  /** 回合发送者角色（user | assistant | milestone） */
+  role: text('role').notNull(),
+  /** 消息正文内容 */
+  content: text('content').notNull().default(''),
+  /** 模型思考过程文本 */
+  thinking: text('thinking').notNull().default(''),
+  /** 回合执行状态（streaming | completed | aborted | error） */
+  status: text('status').notNull().default('completed'),
+  /** 本回合触发的工具调用摘要数组（JSONB） */
+  toolCalls: jsonb('tool_calls')
+    .$type<
+      Array<{
+        toolCallId: string;
+        toolName: string;
+        summary: string;
+        isError: boolean;
+      }>
+    >()
+    .notNull()
+    .default([]),
+  /** 本回合关联的交互课件主键（UUID，可为空） */
+  labId: uuid('lab_id'),
+  /** 里程碑主动唤醒类型（可为空） */
+  milestoneKind: text('milestone_kind'),
+  /** 发起回合时附带的交互课件画布状态快照（JSONB，可为空） */
+  snapshot: jsonb('snapshot').$type<Record<string, unknown> | null>(),
+  /** 回合创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** 回合最近更新时间 */
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});

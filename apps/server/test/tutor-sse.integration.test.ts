@@ -1,0 +1,213 @@
+import {
+  LearningSessionSchema,
+  SessionDetailResponseSchema,
+  TutorSseEnvelopeSchema,
+  type TutorSseEnvelope,
+} from '@code-tutor/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ensureSchema } from '../src/db/bootstrap.js';
+import { createIntegrationTestContext } from './harness.js';
+
+function parseSseFrames(raw: string): TutorSseEnvelope[] {
+  const blocks = raw.split(/\n\n+/).filter((b) => b.trim().length > 0);
+  const events: TutorSseEnvelope[] = [];
+  for (const block of blocks) {
+    const dataLine = block.split('\n').find((line) => line.startsWith('data:'));
+    if (!dataLine) continue;
+    const json = dataLine.slice(5).trim();
+    events.push(TutorSseEnvelopeSchema.parse(JSON.parse(json)));
+  }
+  return events;
+}
+
+describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful abort & Redis Stream replay', () => {
+  const createdSessionIds: string[] = [];
+
+  const ctx = createIntegrationTestContext([
+    {
+      chunks: [
+        { type: 'thinking_delta', text: '先评估学习者对非负权边贪心性质的理解。' },
+        { type: 'text_delta', text: '我们先从一个小问题切入：' },
+        { type: 'text_delta', text: '为什么 Dijkstra 出队时最短路不会再被缩短？' },
+        { type: 'usage', inputTokens: 120, outputTokens: 45 },
+        { type: 'done' },
+      ],
+    },
+    {
+      chunks: [
+        { type: 'text_delta', text: '不错！正是因为边权非负，绕路不可能更短。' },
+        { type: 'usage', inputTokens: 180, outputTokens: 32 },
+        { type: 'done' },
+      ],
+    },
+  ]);
+
+  beforeAll(async () => {
+    await ensureSchema(ctx.database.pool);
+  });
+
+  afterAll(async () => {
+    if (createdSessionIds.length > 0) {
+      await ctx.database.pool.query('DELETE FROM learning_sessions WHERE id = ANY($1::uuid[])', [
+        createdSessionIds,
+      ]);
+    }
+    await ctx.cleanup();
+  });
+
+  it('persists multi-turn sessions in PostgreSQL, streams structured SSE events, and replays missed events via Last-Event-ID', async () => {
+    // 1. Create a new session
+    const createRes = await ctx.app.request('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Dijkstra 深入对话',
+        modelProvider: 'deepseek',
+        modelName: 'deepseek-reasoner',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const session = LearningSessionSchema.parse(await createRes.json());
+    createdSessionIds.push(session.id);
+
+    // 2. Verify session appears in session list
+    const listRes = await ctx.app.request('/api/sessions');
+    expect(listRes.status).toBe(200);
+    const listJson = (await listRes.json()) as { sessions: Array<{ id: string }> };
+    expect(listJson.sessions.some((s) => s.id === session.id)).toBe(true);
+
+    // 3. Turn 1: stream structured SSE directly
+    const turn1Res = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: '为什么 Dijkstra 不能处理负权边？',
+        modelConfig: {
+          provider: 'deepseek',
+          model: 'deepseek-reasoner',
+          apiKey: 'sk-test-key',
+        },
+      }),
+    });
+    expect(turn1Res.status).toBe(200);
+    expect(turn1Res.headers.get('content-type')).toContain('text/event-stream');
+    const turnId = turn1Res.headers.get('x-turn-id');
+    expect(turnId).toBeTruthy();
+
+    const turn1Events = parseSseFrames(await turn1Res.text());
+    const types = turn1Events.map((e) => e.payload.type);
+    expect(types).toContain('turn_started');
+    expect(types).toContain('thinking_delta');
+    expect(types).toContain('text_delta');
+    expect(types).toContain('turn_completed');
+
+    // 4. Replay from Redis Stream using Last-Event-ID of the 2nd event (should receive ONLY subsequent events)
+    const cursorEvent = turn1Events[1];
+    expect(cursorEvent).toBeDefined();
+    const replayRes = await ctx.app.request(`/api/turns/${turnId}/stream`, {
+      headers: { 'Last-Event-ID': cursorEvent!.id },
+    });
+    expect(replayRes.status).toBe(200);
+    const replayedEvents = parseSseFrames(await replayRes.text());
+    expect(replayedEvents.length).toBe(turn1Events.length - 2);
+    expect(replayedEvents.map((e) => e.id)).toEqual(turn1Events.slice(2).map((e) => e.id));
+    expect(replayedEvents.at(-1)?.payload.type).toBe('turn_completed');
+
+    // 5. Turn 2: verifies multi-turn history hydration in PostgreSQL
+    const turn2Res = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: '因为剩下的边权都是非负的，所以不可能通过未访问节点绕出更短路径。',
+        modelConfig: {
+          provider: 'ollama',
+          model: 'qwen2.5-coder:14b',
+        },
+      }),
+    });
+    expect(turn2Res.status).toBe(200);
+    const turn2Events = parseSseFrames(await turn2Res.text());
+    expect(turn2Events.at(-1)?.payload.type).toBe('turn_completed');
+
+    // Verify second LLM call received turn 1 user + assistant history
+    expect(ctx.fakeLlm.requests.length).toBe(2);
+    expect(ctx.fakeLlm.requests[1]?.messages.length).toBeGreaterThanOrEqual(3);
+
+    // 6. Reload session detail from PG
+    const detailRes = await ctx.app.request(`/api/sessions/${session.id}`);
+    expect(detailRes.status).toBe(200);
+    const detail = SessionDetailResponseSchema.parse(await detailRes.json());
+    expect(detail.turns.length).toBe(4);
+    expect(detail.turns[1]?.status).toBe('completed');
+    expect(detail.turns[1]?.thinking).toContain('非负权边');
+    expect(detail.turns[3]?.content).toContain('边权非负');
+  });
+
+  it('aborts an in-flight turn immediately via POST /api/turns/:turnId/abort and persists aborted state', async () => {
+    const slowCtx = createIntegrationTestContext([
+      {
+        delayMs: 80,
+        chunks: [
+          { type: 'text_delta', text: '第一段已经流出的内容。' },
+          { type: 'text_delta', text: '第二段不应该完整流出。' },
+          { type: 'text_delta', text: '第三段绝不应该流出。' },
+          { type: 'text_delta', text: '第四段绝不应该流出。' },
+          { type: 'done' },
+        ],
+      },
+    ]);
+
+    let abortSessionId: string | null = null;
+    try {
+      const createRes = await slowCtx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '中止测试会话' }),
+      });
+      const session = LearningSessionSchema.parse(await createRes.json());
+      abortSessionId = session.id;
+
+      const streamRes = await slowCtx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '请详细展开 Raft 论文全部证明',
+          modelConfig: {
+            provider: 'openai',
+            model: 'gpt-4.1',
+            apiKey: 'sk-test-abort',
+          },
+        }),
+      });
+      expect(streamRes.status).toBe(200);
+      const turnId = streamRes.headers.get('x-turn-id')!;
+      expect(turnId).toBeTruthy();
+
+      // Wait just enough for the first chunk, then send explicit abort
+      await new Promise((r) => setTimeout(r, 110));
+      const abortRes = await slowCtx.app.request(`/api/turns/${turnId}/abort`, {
+        method: 'POST',
+      });
+      expect(abortRes.status).toBe(200);
+
+      const events = parseSseFrames(await streamRes.text());
+      expect(events.some((e) => e.payload.type === 'turn_aborted')).toBe(true);
+      expect(events.some((e) => e.payload.type === 'turn_completed')).toBe(false);
+
+      // Verify PG persisted status = 'aborted' and kept partial text
+      const detailRes = await slowCtx.app.request(`/api/sessions/${session.id}`);
+      const detail = SessionDetailResponseSchema.parse(await detailRes.json());
+      const assistantTurn = detail.turns.find((t) => t.id === turnId);
+      expect(assistantTurn?.status).toBe('aborted');
+      expect(assistantTurn?.content).toContain('第一段已经流出的内容');
+      expect(assistantTurn?.content).not.toContain('第四段绝不应该流出');
+    } finally {
+      if (abortSessionId) {
+        await slowCtx.database.pool.query('DELETE FROM learning_sessions WHERE id = $1::uuid', [
+          abortSessionId,
+        ]);
+      }
+      await slowCtx.cleanup();
+    }
+  });
+});

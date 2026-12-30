@@ -1,26 +1,30 @@
 import { Button } from '@heroui/react';
-import { Radio, Send, Sparkles } from 'lucide-react';
+import { Brain, Plus, Radio, Send, Sparkles, Square, Wrench } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useWorkbench } from '../state/workbench-context';
 
 export function ChatPanel() {
-  const { messages, appendMessage, activeDemo, bridge } = useWorkbench();
+  const {
+    workbenchMode,
+    sessions,
+    activeSessionId,
+    createNewSession,
+    selectSession,
+    messages,
+    sendMessage,
+    isStreaming,
+    stopStreaming,
+    activeDemo,
+    bridge,
+  } = useWorkbench();
   const [draft, setDraft] = useState('');
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = draft.trim();
-    if (!trimmed) return;
-    appendMessage({ role: 'user', text: trimmed });
-    const snapshotHint = bridge.snapshot
-      ? `（已附带最新画布快照：${JSON.stringify(bridge.snapshot)}）`
-      : '';
-    appendMessage({
-      role: 'tutor',
-      tag: '免 Key 模拟回复',
-      text: `已收到你的问题「${trimmed}」${snapshotHint}。实时 Pi 私教与多模型流式引擎将在 Milestone 2 接入；当前可先在右侧舞台体验交互实验与图谱。`,
-    });
+    if (!trimmed || isStreaming) return;
     setDraft('');
+    void sendMessage(trimmed);
   };
 
   return (
@@ -29,14 +33,50 @@ export function ChatPanel() {
       data-testid="chat-panel"
       className="flex min-h-0 flex-col border-r border-[var(--ct-border)] bg-[var(--ct-surface)]"
     >
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--ct-border)] px-3.5">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] px-3.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ct-text)]">
           <Sparkles className="h-3.5 w-3.5 text-[var(--ct-accent)]" />
           <span>苏格拉底私教</span>
         </div>
-        <span className="rounded-full border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 py-0.5 text-[11px] text-[var(--ct-text-2)]">
-          当前主题：{activeDemo}
-        </span>
+
+        {workbenchMode === 'live' ? (
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label="切换历史学习会话"
+              data-testid="session-selector"
+              value={activeSessionId ?? ''}
+              onChange={(e) => {
+                if (e.target.value) void selectSession(e.target.value);
+              }}
+              className="h-6 max-w-[140px] truncate rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-1.5 text-[11px] text-[var(--ct-text)] focus:border-[var(--ct-accent)] focus:outline-none"
+            >
+              {sessions.length === 0 ? (
+                <option value="">新学习会话</option>
+              ) : (
+                sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))
+              )}
+            </select>
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              data-testid="new-session-btn"
+              aria-label="新建学习会话"
+              onPress={() => void createNewSession()}
+              className="h-6 w-6 rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface-2)]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ) : (
+          <span className="rounded-full border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 py-0.5 text-[11px] text-[var(--ct-text-2)]">
+            当前主题：{activeDemo}
+          </span>
+        )}
       </div>
 
       <div data-testid="chat-messages" className="flex-1 space-y-3 overflow-y-auto p-3.5">
@@ -58,7 +98,42 @@ export function ChatPanel() {
               </span>
               <span>{msg.timestamp}</span>
             </div>
-            <p className="whitespace-pre-wrap">{msg.text}</p>
+
+            {msg.thinking ? (
+              <details
+                data-testid="chat-thinking-block"
+                className="mb-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface)] px-2.5 py-1.5 text-[11.5px] text-[var(--ct-text-2)]"
+              >
+                <summary className="flex cursor-pointer items-center gap-1.5 font-medium text-[var(--ct-text-3)]">
+                  <Brain className="h-3 w-3 text-[var(--ct-accent)]" />
+                  <span>思考过程</span>
+                </summary>
+                <p className="mt-1 whitespace-pre-wrap leading-relaxed">{msg.thinking}</p>
+              </details>
+            ) : null}
+
+            {msg.toolCalls && msg.toolCalls.length > 0 ? (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {msg.toolCalls.map((tc) => (
+                  <span
+                    key={tc.toolCallId}
+                    data-testid="chat-tool-badge"
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${
+                      tc.isError
+                        ? 'border-[var(--ct-red)]/35 bg-[var(--ct-red-soft)] text-[var(--ct-red)]'
+                        : 'border-[var(--ct-teal)]/35 bg-[var(--ct-teal-soft)] text-[var(--ct-teal)]'
+                    }`}
+                  >
+                    <Wrench className="h-2.5 w-2.5" />
+                    <span>{tc.summary}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            <p className="whitespace-pre-wrap">
+              {msg.text || (msg.status === 'streaming' ? '思考与生成中...' : '')}
+            </p>
           </article>
         ))}
       </div>
@@ -89,19 +164,37 @@ export function ChatPanel() {
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="输入编程概念或实验疑问..."
+          placeholder={
+            workbenchMode === 'live' ? '向实时 Pi 私教提问...' : '输入编程概念或实验疑问...'
+          }
           aria-label="输入问题"
+          data-testid="chat-input"
           className="h-9 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] focus:border-[var(--ct-accent)] focus:outline-none"
         />
-        <Button
-          type="submit"
-          size="sm"
-          variant="primary"
-          className="h-9 rounded-lg px-3 text-xs font-medium"
-        >
-          <Send className="h-3.5 w-3.5" />
-          <span>发送</span>
-        </Button>
+        {isStreaming ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="danger"
+            data-testid="chat-stop-btn"
+            onPress={() => void stopStreaming()}
+            className="h-9 rounded-lg px-3 text-xs font-medium"
+          >
+            <Square className="h-3.5 w-3.5" />
+            <span>停止</span>
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            size="sm"
+            variant="primary"
+            data-testid="chat-send-btn"
+            className="h-9 rounded-lg px-3 text-xs font-medium"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>发送</span>
+          </Button>
+        )}
       </form>
     </section>
   );

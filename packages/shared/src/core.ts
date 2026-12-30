@@ -59,6 +59,16 @@ export const LlmStreamChunkSchema = z.discriminatedUnion('type', [
     text: z.string(),
   }),
   z.object({
+    /** 工具调用请求事件标识 */
+    type: z.literal('tool_call'),
+    /** 工具调用唯一标识（由模型或测试脚本分配） */
+    id: z.string().min(1),
+    /** 目标工具注册名称 */
+    name: z.string().min(1),
+    /** 传递给目标工具的结构化参数对象 */
+    arguments: z.record(z.string(), z.unknown()),
+  }),
+  z.object({
     /** 模型 Token 用量统计事件标识 */
     type: z.literal('usage'),
     /** 本次调用消耗的输入 Token 数 */
@@ -74,19 +84,41 @@ export const LlmStreamChunkSchema = z.discriminatedUnion('type', [
 /** LLM 流式响应块联合类型 */
 export type LlmStreamChunk = z.infer<typeof LlmStreamChunkSchema>;
 
+/** 发起一次 LLM 流式推理时的单条对话消息 */
+export interface LlmStreamMessage {
+  /** 消息角色（含工具结果回传角色） */
+  role: 'user' | 'assistant' | 'system' | 'toolResult';
+  /** 消息纯文本内容 */
+  content: string;
+  /** 当角色为 toolResult 时关联的调用标识 */
+  toolCallId?: string;
+  /** 当角色为 toolResult 时对应的工具名称 */
+  toolName?: string;
+  /** 当角色为 assistant 时附带的工具调用清单 */
+  toolCalls?: Array<{
+    /** 工具调用唯一标识 */
+    id: string;
+    /** 工具名称 */
+    name: string;
+    /** 工具入参对象 */
+    arguments: Record<string, unknown>;
+  }>;
+}
+
 /** 发起一次 LLM 流式推理的统一入参 */
 export interface LlmStreamRequest {
+  /** 模型提供商标识（如 openai、anthropic、gemini、deepseek、ollama） */
+  provider?: string;
   /** 目标模型标识名称（如 gpt-4.1、claude-sonnet-4-5） */
   model: string;
+  /** 调用场景用途标签（主对话 / 独立课件生成 / 课件自修复） */
+  purpose?: 'tutor' | 'lab_generate' | 'lab_heal';
   /** 可选系统级提示词 */
   systemPrompt?: string;
   /** 按时间顺序排列的对话消息列表 */
-  messages: Array<{
-    /** 消息发送者角色 */
-    role: 'user' | 'assistant' | 'system';
-    /** 消息纯文本内容 */
-    content: string;
-  }>;
+  messages: LlmStreamMessage[];
+  /** 可选暴露给模型的工具名称清单 */
+  toolNames?: string[];
   /** 用于级联优雅中断模型流式调用的 AbortSignal */
   signal?: AbortSignal;
 }

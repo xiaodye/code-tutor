@@ -3,20 +3,33 @@ import {
   type DemoId,
   type HealthResponse,
   HealthResponseSchema,
+  type LearningSession,
+  LearningSessionSchema,
+  type ModelConfig,
+  ModelConfigSchema,
   type SandboxEmitMilestoneMessage,
   type SandboxSyncStateMessage,
+  SessionDetailResponseSchema,
   type ThemeMode,
   ThemeModeSchema,
+  type TurnToolCallRecord,
+  type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import {
+  consumeSseResponse,
+  readActiveTurnResume,
+  writeActiveTurnResume,
+} from '../chat/sse-client';
 import { getDemoDefinition } from '../demos/registry';
 
 /** 左侧私教对话流中的单条消息记录 */
@@ -29,6 +42,12 @@ export interface ChatMessage {
   tag?: string;
   /** 展示给学习者的正文内容 */
   text: string;
+  /** 模型流式思考过程文本（可选） */
+  thinking?: string;
+  /** 当前正在执行或已完成的工具状态摘要列表 */
+  toolCalls?: Array<TurnToolCallRecord & { running?: boolean }>;
+  /** 是否处于流式输出或被手动中断态 */
+  status?: 'streaming' | 'completed' | 'aborted' | 'error';
   /** 面向 UI 展示的相对时间标签 */
   timestamp: string;
 }
@@ -49,14 +68,26 @@ interface WorkbenchContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
   setTheme: (next: ThemeMode) => void;
+  workbenchMode: 'demo' | 'live';
+  modelConfig: ModelConfig | null;
+  saveModelConfig: (config: ModelConfig) => Promise<void>;
+  switchToDemoMode: () => void;
   activeDemo: DemoId;
   setActiveDemo: (demo: DemoId) => void;
   health: HealthResponse | null;
   healthError: string | null;
   healthLoading: boolean;
   refreshHealth: () => Promise<void>;
+  sessions: LearningSession[];
+  activeSessionId: string | null;
+  createNewSession: () => Promise<void>;
+  selectSession: (sessionId: string) => Promise<void>;
   messages: ChatMessage[];
   appendMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
+  sendMessage: (text: string) => Promise<void>;
+  isStreaming: boolean;
+  stopStreaming: () => Promise<void>;
+  totalTokens: number;
   bridge: BridgeTelemetry;
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
   recordMilestone: (msg: SandboxEmitMilestoneMessage) => void;
@@ -66,6 +97,7 @@ interface WorkbenchContextValue {
 }
 
 const THEME_STORAGE_KEY = 'codetutor.theme';
+const MODEL_CONFIG_STORAGE_KEY = 'codetutor.modelConfig';
 const themeListeners = new Set<() => void>();
 
 function readStoredTheme(): ThemeMode {
@@ -75,6 +107,18 @@ function readStoredTheme(): ThemeMode {
     return parsed.success ? parsed.data : 'dark';
   } catch {
     return 'dark';
+  }
+}
+
+function readStoredModelConfig(): ModelConfig | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(MODEL_CONFIG_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = ModelConfigSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
   }
 }
 
@@ -104,9 +148,6 @@ function applyThemeToDocument(mode: ThemeMode) {
   root.dataset.theme = mode;
 }
 
-/**
- * 根据当前选中的免 Key Demo 生成初始苏格拉底引导消息列表。
- */
 function buildInitialMessages(demoId: DemoId): ChatMessage[] {
   const demo = getDemoDefinition(demoId);
   return [
@@ -120,9 +161,6 @@ function buildInitialMessages(demoId: DemoId): ChatMessage[] {
   ];
 }
 
-/**
- * 在免 Key 演示模式下将沙箱里程碑事件转换为结构化苏格拉底引导回复。
- */
 function buildDemoMilestoneReply(
   demoId: DemoId,
   msg: SandboxEmitMilestoneMessage,
@@ -187,31 +225,32 @@ async function fetchHealthStatus(): Promise<{
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const theme = useSyncExternalStore<ThemeMode>(subscribeTheme, readStoredTheme, () => 'dark');
+  const [modelConfig, setModelConfig] = useState<ModelConfig | null>(null);
+  const [workbenchMode, setWorkbenchMode] = useState<'demo' | 'live'>('demo');
   const [activeDemo, setActiveDemoState] = useState<DemoId>('dijkstra');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [healthLoading, setHealthLoading] = useState<boolean>(true);
+  const [sessions, setSessions] = useState<LearningSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => buildInitialMessages('dijkstra'));
+  const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  const [totalTokens, setTotalTokens] = useState<number>(0);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+
+  const activeTurnIdRef = useRef<string | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     applyThemeToDocument(theme);
   }, [theme]);
 
-  const setTheme = useCallback((next: ThemeMode) => {
-    writeStoredTheme(next);
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    writeStoredTheme(theme === 'dark' ? 'light' : 'dark');
-  }, [theme]);
-
-  const setActiveDemo = useCallback((nextDemo: DemoId) => {
-    setActiveDemoState(nextDemo);
-    setBridge(INITIAL_BRIDGE);
-    setMessages(buildInitialMessages(nextDemo));
-  }, []);
+  const setTheme = useCallback((next: ThemeMode) => writeStoredTheme(next), []);
+  const toggleTheme = useCallback(
+    () => writeStoredTheme(theme === 'dark' ? 'light' : 'dark'),
+    [theme],
+  );
 
   const refreshHealth = useCallback(async () => {
     setHealthLoading(true);
@@ -235,6 +274,364 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const loadSessionDetail = useCallback(async (sessionId: string) => {
+    const res = await fetch(`/api/sessions/${sessionId}`);
+    if (!res.ok) return;
+    const detail = SessionDetailResponseSchema.parse(await res.json());
+    setActiveSessionId(detail.session.id);
+
+    const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
+      id: turn.id,
+      role: turn.role === 'assistant' ? 'tutor' : turn.role,
+      tag:
+        turn.role === 'assistant'
+          ? turn.status === 'aborted'
+            ? 'Pi 私教 · 已中止'
+            : 'Pi 私教'
+          : undefined,
+      text: turn.content,
+      thinking: turn.thinking || undefined,
+      toolCalls: turn.toolCalls,
+      status: turn.status,
+      timestamp: new Date(turn.createdAt).toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    }));
+
+    setMessages(
+      mappedMessages.length > 0
+        ? mappedMessages
+        : [
+            {
+              id: `live-welcome-${detail.session.id}`,
+              role: 'tutor',
+              tag: 'Pi 实时私教已就绪',
+              text: '你好！告诉我你想深入理解的算法、分布式系统或运行时底层概念，我会通过苏格拉底式提问循序渐进引导你。',
+              timestamp: '刚刚',
+            },
+          ],
+    );
+  }, []);
+
+  const ensureLiveSession = useCallback(
+    async (cfg: ModelConfig): Promise<string> => {
+      if (activeSessionId) return activeSessionId;
+      const res = await fetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: '新学习会话',
+          modelProvider: cfg.provider,
+          modelName: cfg.model,
+        }),
+      });
+      if (!res.ok) throw new Error('创建学习会话失败');
+      const created = LearningSessionSchema.parse(await res.json());
+      setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+      setActiveSessionId(created.id);
+      return created.id;
+    },
+    [activeSessionId],
+  );
+
+  const handleSseEnvelope = useCallback((assistantMsgId: string, envelope: TutorSseEnvelope) => {
+    const { payload } = envelope;
+
+    if (payload.type === 'turn_started') {
+      activeTurnIdRef.current = payload.turnId;
+      writeActiveTurnResume({
+        turnId: payload.turnId,
+        sessionId: payload.sessionId,
+        lastEventId: envelope.id,
+      });
+      return;
+    }
+
+    if (activeTurnIdRef.current) {
+      writeActiveTurnResume({
+        turnId: activeTurnIdRef.current,
+        sessionId: envelope.sessionId,
+        lastEventId: envelope.id,
+      });
+    }
+
+    if (payload.type === 'thinking_delta') {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, thinking: `${m.thinking ?? ''}${payload.delta}` } : m,
+        ),
+      );
+    } else if (payload.type === 'text_delta') {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, text: `${m.text}${payload.delta}` } : m,
+        ),
+      );
+    } else if (payload.type === 'tool_start') {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                toolCalls: [
+                  ...(m.toolCalls ?? []),
+                  {
+                    toolCallId: payload.toolCallId,
+                    toolName: payload.toolName,
+                    summary: payload.label,
+                    isError: false,
+                    running: true,
+                  },
+                ],
+              }
+            : m,
+        ),
+      );
+    } else if (payload.type === 'tool_end') {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                toolCalls: (m.toolCalls ?? []).map((tc) =>
+                  tc.toolCallId === payload.toolCallId
+                    ? {
+                        ...tc,
+                        summary: payload.summary,
+                        isError: payload.isError,
+                        running: false,
+                      }
+                    : tc,
+                ),
+              }
+            : m,
+        ),
+      );
+    } else if (payload.type === 'usage') {
+      setTotalTokens((prev) => prev + payload.inputTokens + payload.outputTokens);
+    } else if (payload.type === 'turn_completed') {
+      writeActiveTurnResume(null);
+      activeTurnIdRef.current = null;
+      setIsStreaming(false);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                text: payload.text || m.text,
+                thinking: payload.thinking || m.thinking,
+                status: 'completed',
+              }
+            : m,
+        ),
+      );
+    } else if (payload.type === 'turn_aborted') {
+      writeActiveTurnResume(null);
+      activeTurnIdRef.current = null;
+      setIsStreaming(false);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                tag: 'Pi 私教 · 已中止',
+                text: payload.partialText || m.text || '（已手动中止本次回复）',
+                status: 'aborted',
+              }
+            : m,
+        ),
+      );
+    } else if (payload.type === 'error') {
+      writeActiveTurnResume(null);
+      activeTurnIdRef.current = null;
+      setIsStreaming(false);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? {
+                ...m,
+                tag: 'Pi 私教 · 异常',
+                text: m.text
+                  ? `${m.text}\n\n[错误] ${payload.message}`
+                  : `[错误] ${payload.message}`,
+                status: 'error',
+              }
+            : m,
+        ),
+      );
+    }
+  }, []);
+
+  // 客户端初始化：恢复本地模型配置与可能中断的 SSE 断点重放
+  useEffect(() => {
+    const stored = readStoredModelConfig();
+    if (!stored) return;
+
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setModelConfig(stored);
+      setWorkbenchMode('live');
+
+      try {
+        const res = await fetch('/api/sessions');
+        if (!res.ok || cancelled) return;
+        const body = (await res.json()) as { sessions: unknown[] };
+        const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
+        if (cancelled) return;
+        setSessions(list);
+        const resume = readActiveTurnResume();
+        const targetSessionId = resume?.sessionId ?? list[0]?.id ?? null;
+        if (targetSessionId) {
+          await loadSessionDetail(targetSessionId);
+        }
+
+        if (resume && !cancelled) {
+          const assistantMsgId = `resume-${resume.turnId}`;
+          setIsStreaming(true);
+          activeTurnIdRef.current = resume.turnId;
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === resume.turnId)) return prev;
+            return [
+              ...prev,
+              {
+                id: assistantMsgId,
+                role: 'tutor',
+                tag: 'Pi 私教 · 断线重放中',
+                text: '',
+                status: 'streaming',
+                timestamp: '恢复中',
+              },
+            ];
+          });
+
+          const headers: Record<string, string> = {};
+          if (resume.lastEventId) {
+            headers['Last-Event-ID'] = resume.lastEventId;
+          }
+          const streamRes = await fetch(`/api/turns/${resume.turnId}/stream`, { headers });
+          if (streamRes.ok) {
+            await consumeSseResponse(streamRes, (env) => handleSseEnvelope(assistantMsgId, env));
+          }
+          writeActiveTurnResume(null);
+          setIsStreaming(false);
+        }
+      } catch {
+        // Offline backend in isolated tests; leave ready state cleanly.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [handleSseEnvelope, loadSessionDetail]);
+
+  const createNewSession = useCallback(async () => {
+    if (!modelConfig) return;
+    const res = await fetch('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: '新学习会话',
+        modelProvider: modelConfig.provider,
+        modelName: modelConfig.model,
+      }),
+    });
+    if (!res.ok) return;
+    const created = LearningSessionSchema.parse(await res.json());
+    setSessions((prev) => [created, ...prev]);
+    setActiveSessionId(created.id);
+    setBridge(INITIAL_BRIDGE);
+    setMessages([
+      {
+        id: `live-welcome-${created.id}`,
+        role: 'tutor',
+        tag: `Pi 实时私教 · ${modelConfig.provider}/${modelConfig.model}`,
+        text: '新会话已开启。提出任何算法、分布式系统或运行时问题，随时开始苏格拉底式深度探索。',
+        timestamp: '刚刚',
+      },
+    ]);
+  }, [modelConfig]);
+
+  const selectSession = useCallback(
+    async (sessionId: string) => {
+      await loadSessionDetail(sessionId);
+    },
+    [loadSessionDetail],
+  );
+
+  const saveModelConfig = useCallback(
+    async (config: ModelConfig) => {
+      try {
+        window.localStorage.setItem(MODEL_CONFIG_STORAGE_KEY, JSON.stringify(config));
+      } catch {
+        // Ignore storage write errors.
+      }
+      setModelConfig(config);
+      setWorkbenchMode('live');
+
+      try {
+        const listRes = await fetch('/api/sessions');
+        if (listRes.ok) {
+          const body = (await listRes.json()) as { sessions: unknown[] };
+          const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
+          setSessions(list);
+          if (list[0]) {
+            await loadSessionDetail(list[0].id);
+            return;
+          }
+        }
+        const createRes = await fetch('/api/sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: '新学习会话',
+            modelProvider: config.provider,
+            modelName: config.model,
+          }),
+        });
+        if (createRes.ok) {
+          const created = LearningSessionSchema.parse(await createRes.json());
+          setSessions([created]);
+          setActiveSessionId(created.id);
+        }
+      } catch {
+        // Fallback cleanly if backend isn't running yet.
+      }
+
+      setMessages([
+        {
+          id: `live-ready-${Date.now()}`,
+          role: 'tutor',
+          tag: `Pi 实时私教 · ${config.provider}/${config.model}`,
+          text: `已切换至实时私教模式（${config.provider} / ${config.model}）。输入任何编程或 CS 概念问题开始流式对话。`,
+          timestamp: '刚刚',
+        },
+      ]);
+    },
+    [loadSessionDetail],
+  );
+
+  const switchToDemoMode = useCallback(() => {
+    try {
+      window.localStorage.removeItem(MODEL_CONFIG_STORAGE_KEY);
+    } catch {
+      // Ignore storage removal errors.
+    }
+    setModelConfig(null);
+    setWorkbenchMode('demo');
+    setBridge(INITIAL_BRIDGE);
+    setMessages(buildInitialMessages(activeDemo));
+  }, [activeDemo]);
+
+  const setActiveDemo = useCallback((nextDemo: DemoId) => {
+    setActiveDemoState(nextDemo);
+    setBridge(INITIAL_BRIDGE);
+    setMessages(buildInitialMessages(nextDemo));
+  }, []);
+
   const appendMessage = useCallback((msg: Omit<ChatMessage, 'id' | 'timestamp'>) => {
     setMessages((prev) => [
       ...prev,
@@ -244,6 +641,124 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         timestamp: '刚刚',
       },
     ]);
+  }, []);
+
+  const sendMessage = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
+      if (workbenchMode === 'live' && modelConfig) {
+        const sessionId = await ensureLiveSession(modelConfig);
+        const userMsgId = `u-${Date.now()}`;
+        const assistantMsgId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+        setMessages((prev) => [
+          ...prev,
+          { id: userMsgId, role: 'user', text: trimmed, timestamp: '刚刚' },
+          {
+            id: assistantMsgId,
+            role: 'tutor',
+            tag: `Pi 私教 · ${modelConfig.model}`,
+            text: '',
+            status: 'streaming',
+            timestamp: '刚刚',
+          },
+        ]);
+
+        const controller = new AbortController();
+        streamAbortRef.current = controller;
+        setIsStreaming(true);
+
+        try {
+          const response = await fetch(`/api/sessions/${sessionId}/turns`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+            body: JSON.stringify({
+              message: trimmed,
+              modelConfig,
+              ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
+            }),
+            signal: controller.signal,
+          });
+
+          const headerTurnId = response.headers.get('x-turn-id');
+          if (headerTurnId) {
+            activeTurnIdRef.current = headerTurnId;
+            writeActiveTurnResume({ turnId: headerTurnId, sessionId, lastEventId: null });
+          }
+
+          if (!response.ok) {
+            const errJson = (await response.json().catch(() => ({}))) as { message?: string };
+            throw new Error(errJson.message || `请求失败（HTTP ${response.status}）`);
+          }
+
+          await consumeSseResponse(
+            response,
+            (env) => handleSseEnvelope(assistantMsgId, env),
+            controller.signal,
+          );
+        } catch (err) {
+          if (!(err instanceof DOMException && err.name === 'AbortError')) {
+            const msg = err instanceof Error ? err.message : '流式连接中断';
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, tag: 'Pi 私教 · 异常', text: `[错误] ${msg}`, status: 'error' }
+                  : m,
+              ),
+            );
+          }
+        } finally {
+          streamAbortRef.current = null;
+          setIsStreaming(false);
+          writeActiveTurnResume(null);
+        }
+        return;
+      }
+
+      appendMessage({ role: 'user', text: trimmed });
+      const snapshotHint = bridge.snapshot
+        ? `（已附带最新画布快照：${JSON.stringify(bridge.snapshot)}）`
+        : '';
+      appendMessage({
+        role: 'tutor',
+        tag: '免 Key 模拟回复',
+        text: `已收到你的问题「${trimmed}」${snapshotHint}。点击顶部「免 Key 演示 · 配置模型」填写 API Key 或选择本地 Ollama 后，即可切换至实时 Pi 私教流式对话。`,
+      });
+    },
+    [
+      appendMessage,
+      bridge.snapshot,
+      ensureLiveSession,
+      handleSseEnvelope,
+      modelConfig,
+      workbenchMode,
+    ],
+  );
+
+  const stopStreaming = useCallback(async () => {
+    const turnId = activeTurnIdRef.current;
+    if (turnId) {
+      await fetch(`/api/turns/${turnId}/abort`, { method: 'POST' }).catch(() => {});
+    }
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    activeTurnIdRef.current = null;
+    writeActiveTurnResume(null);
+    setIsStreaming(false);
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.status === 'streaming'
+          ? {
+              ...m,
+              tag: 'Pi 私教 · 已中止',
+              text: m.text || '（已手动中止本次回复）',
+              status: 'aborted',
+            }
+          : m,
+      ),
+    );
   }, []);
 
   const recordSyncState = useCallback((msg: SandboxSyncStateMessage) => {
@@ -288,14 +803,26 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         theme,
         toggleTheme,
         setTheme,
+        workbenchMode,
+        modelConfig,
+        saveModelConfig,
+        switchToDemoMode,
         activeDemo,
         setActiveDemo,
         health,
         healthError,
         healthLoading,
         refreshHealth,
+        sessions,
+        activeSessionId,
+        createNewSession,
+        selectSession,
         messages,
         appendMessage,
+        sendMessage,
+        isStreaming,
+        stopStreaming,
+        totalTokens,
         bridge,
         recordSyncState,
         recordMilestone,
@@ -310,7 +837,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * 读取工作台全局上下文（明暗主题、当前 Demo、后端健康状态、对话流与 TutorBridge 遥测）。
+ * 读取工作台全局上下文（主题、模型配置与实时模式、多会话流式对话与 TutorBridge 遥测）。
+ * @returns
  */
 export function useWorkbench(): WorkbenchContextValue {
   const ctx = useContext(WorkbenchContext);

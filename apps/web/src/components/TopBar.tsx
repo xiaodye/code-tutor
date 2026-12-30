@@ -1,6 +1,6 @@
 import { Button } from '@heroui/react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Activity, Coins, KeyRound, Moon, RefreshCw, Sun } from 'lucide-react';
+import { Activity, Coins, KeyRound, Moon, RefreshCw, Sparkles, Sun } from 'lucide-react';
 import { DEMO_LIST } from '../demos/registry';
 import { useWorkbench } from '../state/workbench-context';
 import { ModelSettingsModal } from './ModelSettingsModal';
@@ -9,11 +9,14 @@ export function TopBar() {
   const {
     theme,
     toggleTheme,
+    workbenchMode,
+    modelConfig,
     activeDemo,
     setActiveDemo,
     health,
     healthLoading,
     refreshHealth,
+    totalTokens,
     isSettingsOpen,
     openSettings,
     closeSettings,
@@ -47,10 +50,25 @@ export function TopBar() {
               variant="ghost"
               data-testid="demo-mode-settings-btn"
               onPress={openSettings}
-              className="h-6 gap-1 rounded-full border border-[var(--ct-teal)]/35 bg-[var(--ct-teal-soft)] px-2 text-[11px] font-medium text-[var(--ct-teal)]"
+              className={`h-6 gap-1 rounded-full border px-2 text-[11px] font-medium ${
+                workbenchMode === 'live'
+                  ? 'border-[var(--ct-accent)]/40 bg-[var(--ct-accent-soft)] text-[var(--ct-accent)]'
+                  : 'border-[var(--ct-teal)]/35 bg-[var(--ct-teal-soft)] text-[var(--ct-teal)]'
+              }`}
             >
-              <KeyRound className="h-3 w-3" />
-              <span>免 Key 演示 · 配置模型</span>
+              {workbenchMode === 'live' ? (
+                <>
+                  <Sparkles className="h-3 w-3" />
+                  <span>
+                    实时私教 · {modelConfig?.provider}/{modelConfig?.model}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <KeyRound className="h-3 w-3" />
+                  <span>免 Key 演示 · 配置模型</span>
+                </>
+              )}
             </Button>
           </div>
 
@@ -59,7 +77,7 @@ export function TopBar() {
             className="hidden items-center gap-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-0.5 md:flex"
           >
             {DEMO_LIST.map((item) => {
-              const active = activeDemo === item.id;
+              const active = workbenchMode === 'demo' && activeDemo === item.id;
               return (
                 <Button
                   key={item.id}
@@ -110,7 +128,7 @@ export function TopBar() {
             className="hidden items-center gap-1.5 rounded-full border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--ct-text-2)] lg:inline-flex"
           >
             <Coins className="h-3.5 w-3.5 text-[var(--ct-amber)]" />
-            <span>0 tokens</span>
+            <span>{totalTokens} tokens</span>
           </div>
 
           <Button

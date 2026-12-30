@@ -3,10 +3,15 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { DatabaseClient } from './db/client.js';
 import type { RedisClient } from './redis/client.js';
+import { createSseEventBus } from './redis/sse-bus.js';
+import { createMemoryRepository } from './repositories/memory.repository.js';
+import { createSessionRepository } from './repositories/session.repository.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createMemoryRoutes } from './routes/memory.js';
+import { createSessionRoutes } from './routes/sessions.js';
 import { createHealthService } from './services/health.service.js';
 import { createMemoryService } from './services/memory.service.js';
+import { createTutorService } from './services/tutor.service.js';
 
 /** 组装 Hono 应用实例所需的外部基础设施与最外层 LLM Seam 依赖 */
 export interface AppDependencies {
@@ -19,7 +24,9 @@ export interface AppDependencies {
 }
 
 /**
- * 组装完整的 CodeTutor 后端 Hono 应用（含 CORS、健康检查与 FSRS 知识图谱路由）。
+ * 组装完整的 CodeTutor 后端 Hono 应用（含健康检查、FSRS 图谱与 Pi 流式私教会话路由）。
+ * @param deps 基础设施客户端与测试接缝配置
+ * @returns
  */
 export function createApp(deps: AppDependencies) {
   const app = new Hono();
@@ -30,6 +37,7 @@ export function createApp(deps: AppDependencies) {
       origin: '*',
       allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Last-Event-ID', 'Authorization'],
+      exposeHeaders: ['X-Turn-Id'],
     }),
   );
 
@@ -37,10 +45,20 @@ export function createApp(deps: AppDependencies) {
     database: deps.database,
     redis: deps.redis,
   });
+  const memoryRepo = createMemoryRepository(deps.database);
   const memoryService = createMemoryService(deps.database);
+  const sessionRepo = createSessionRepository(deps.database);
+  const sseBus = createSseEventBus(deps.redis);
+  const tutorService = createTutorService({
+    sessionRepo,
+    memoryRepo,
+    sseBus,
+    llm: deps.llm,
+  });
 
   app.route('/api', createHealthRoutes(healthService));
   app.route('/api', createMemoryRoutes(memoryService));
+  app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
 
   return app;
 }
