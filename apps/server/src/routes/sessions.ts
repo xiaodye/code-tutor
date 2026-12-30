@@ -15,6 +15,21 @@ import type { TutorService } from '../services/tutor.service.js';
 
 const UuidParamSchema = z.string().uuid();
 
+const UpdateSessionPatchSchema = z.object({
+  title: z.string().min(1).max(120).optional(),
+  activeLabId: z.string().uuid().nullable().optional(),
+  activeWorkspaceId: z.string().uuid().nullable().optional(),
+});
+
+/**
+ * 构建基于 Redis Stream 的直接透传 SSE ReadableStream：
+ * 先按 `lastEventId` 补发历史事件，若回合仍在执行则持续订阅实时增量直至终态或客户端断开。
+ * @param sseBus Redis Stream SSE 事件总线
+ * @param turnId 目标回合 UUID
+ * @param lastEventId 断线重连携带的游标（首次流式读取时为空）
+ * @param requestSignal 客户端 HTTP 连接中止信号
+ * @returns
+ */
 function createTurnSseResponse(
   sseBus: SseEventBus,
   turnId: string,
@@ -62,6 +77,7 @@ function createTurnSseResponse(
         }
       };
 
+      // 先注册实时订阅避免重放期间漏收并发写入的事件
       unsubscribe = sseBus.subscribe(turnId, (env) => {
         if (!replayDone) {
           bufferedLive.push(env);
@@ -72,6 +88,7 @@ function createTurnSseResponse(
 
       requestSignal?.addEventListener('abort', closeStream, { once: true });
 
+      // 定时发送 SSE 注释心跳保活
       heartbeatTimer = setInterval(() => {
         if (closed) return;
         try {
@@ -87,12 +104,14 @@ function createTurnSseResponse(
           for (const env of missed) {
             emitEnvelope(env);
           }
+
           replayDone = true;
           for (const env of bufferedLive) {
             emitEnvelope(env);
           }
           bufferedLive.length = 0;
 
+          // 若重放已结束且回合不再活跃，直接优雅结束 SSE 流
           if (!closed && !sseBus.isActive(turnId)) {
             closeStream();
           }
@@ -133,7 +152,8 @@ export function createSessionRoutes(deps: {
   });
 
   router.post('/sessions', zValidator('json', CreateSessionInputSchema), async (c) => {
-    const session = await deps.sessionRepo.createSession(c.req.valid('json'));
+    const input = c.req.valid('json');
+    const session = await deps.sessionRepo.createSession(input);
     return c.json(session, 201);
   });
 
@@ -145,6 +165,22 @@ export function createSessionRoutes(deps: {
     try {
       const detail = await deps.sessionRepo.getSessionDetail(id);
       return c.json(detail, 200);
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) {
+        return c.json({ code: err.code, message: err.message }, 404);
+      }
+      throw err;
+    }
+  });
+
+  router.patch('/sessions/:id', zValidator('json', UpdateSessionPatchSchema), async (c) => {
+    const id = c.req.param('id');
+    if (!UuidParamSchema.safeParse(id).success) {
+      return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
+    }
+    try {
+      const updated = await deps.sessionRepo.updateSession(id, c.req.valid('json'));
+      return c.json(updated, 200);
     } catch (err) {
       if (err instanceof SessionNotFoundError) {
         return c.json({ code: err.code, message: err.message }, 404);
@@ -165,6 +201,7 @@ export function createSessionRoutes(deps: {
         400,
       );
     }
+
     try {
       const started = await deps.tutorService.startTurn(id, input);
       return createTurnSseResponse(deps.sseBus, started.turnId, null, c.req.raw.signal);
@@ -181,10 +218,12 @@ export function createSessionRoutes(deps: {
     if (!UuidParamSchema.safeParse(turnId).success) {
       return c.json({ code: 'INVALID_TURN_ID', message: '回合 ID 必须为合法 UUID。' }, 400);
     }
+
     const turn = await deps.sessionRepo.getTurnById(turnId);
     if (!turn) {
       return c.json({ code: 'TURN_NOT_FOUND', message: `未找到回合：${turnId}` }, 404);
     }
+
     const lastEventId = c.req.header('Last-Event-ID') ?? c.req.query('lastEventId') ?? null;
     return createTurnSseResponse(deps.sseBus, turnId, lastEventId, c.req.raw.signal);
   });
