@@ -27,7 +27,7 @@ CodeTutor 是一个面向编程与 CS 深度学习的 TypeScript Monorepo（前�
 提交 PR 前必须自检补齐，并在 `/code-review` 中作为硬性标准核查；注释以中文为主，关键技术术语保留英文，统一使用 TSDoc（`/** ... */`）：
 
 - **类型、Schema 与数据建模逐字段注释**：所有导出的 `interface` / `type`、领域模型、Drizzle 表列定义与 Zod Schema 字段均须逐字段写 TSDoc（作为类型推导的单一真相源）。业务字段交代含义、单位、取值范围或约束；`id` / `createdAt` 等通用字段交代格式或业务归属（如 `/** 概念节点主键（UUID） */`），禁止无信息量的变量名复读。
-- **业务函数与自定义 Hooks 写职责说明**：所有非 UI 业务函数与自定义 React Hooks（如 `useTutorBridge`、`useSseStream`）须写 TSDoc 说明核心职责；仅当参数或返回值存在单位、约束、副作用或空值语义不直观时补写 `@param` / `@returns`，不写复读参数名的冗余标签。
+- **业务函数与自定义 Hooks 写职责说明并保留 `@param` / `@returns` 标签**：所有非 UI 业务函数与自定义 React Hooks（如 `useTutorBridge`、`useSseStream`）须写顶部职责说明，并**始终列出每个参数的 `@param <name>` 与非 `void` 返回值的 `@returns` 标签**；标签后的说明文字按需填写——含义直观时留空（如 `@param id`、`@returns`，禁止复读变量名），仅当存在单位、约束、副作用或空值语义不直观时补写说明。
 - **豁免与行内注释**：React UI 组件及其 Props 类型、单行局部 helper、测试文件与测试 Fixture 豁免 TSDoc；行内注释按需仅在逻辑不直观时解释“为什么”。
 
 ## 按需查阅指针（Context Pointers）

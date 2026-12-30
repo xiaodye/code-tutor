@@ -1,12 +1,17 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
+import { ensureMemorySchema } from './db/bootstrap.js';
 import { createDatabaseClient } from './db/client.js';
 import { createRedisClient } from './redis/client.js';
 
 const env = loadEnv();
 const database = createDatabaseClient(env.DATABASE_URL);
 const redis = createRedisClient(env.REDIS_URL);
+
+await ensureMemorySchema(database.pool).catch((err: unknown) => {
+  console.error('[code-tutor/server] Failed to bootstrap PostgreSQL schema:', err);
+});
 
 const app = createApp({ database, redis });
 
