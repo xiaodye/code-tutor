@@ -158,8 +158,15 @@ export function createSessionRoutes(deps: {
     if (!UuidParamSchema.safeParse(id).success) {
       return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
     }
+    const input = c.req.valid('json');
+    if (!input.message?.trim() && !input.milestone) {
+      return c.json(
+        { code: 'EMPTY_TURN_INPUT', message: '提问消息与里程碑事件不能同时为空。' },
+        400,
+      );
+    }
     try {
-      const started = await deps.tutorService.startTurn(id, c.req.valid('json'));
+      const started = await deps.tutorService.startTurn(id, input);
       return createTurnSseResponse(deps.sseBus, started.turnId, null, c.req.raw.signal);
     } catch (err) {
       if (err instanceof SessionNotFoundError) {

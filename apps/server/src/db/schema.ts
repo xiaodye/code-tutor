@@ -98,12 +98,14 @@ export const learningEvidences = pgTable('learning_evidences', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-/** 学习会话表（支持多会话新建、切换与模型配置追踪） */
+/** 学习会话表（支持多会话新建、切换与激活交互课件） */
 export const learningSessions = pgTable('learning_sessions', {
   /** 会话主键（UUID） */
   id: uuid('id').defaultRandom().primaryKey(),
   /** 会话展示标题 */
   title: text('title').notNull().default('新学习会话'),
+  /** 当前激活展示的交互课件主键（UUID，可为空） */
+  activeLabId: uuid('active_lab_id'),
   /** 会话最近一次使用的模型提供商标识 */
   modelProvider: text('model_provider'),
   /** 会话最近一次使用的模型名称 */
@@ -151,5 +153,39 @@ export const learningTurns = pgTable('learning_turns', {
   /** 回合创建时间 */
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   /** 回合最近更新时间 */
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** 交互式 HTML/Canvas 课件表（独立于主对话持久化完整源码、画布快照与修复状态） */
+export const interactiveLabs = pgTable('interactive_labs', {
+  /** 交互课件主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属学习会话外键（级联删除） */
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => learningSessions.id, { onDelete: 'cascade' }),
+  /** 生成该课件的私教回合主键（UUID，可为空） */
+  turnId: uuid('turn_id'),
+  /** 课件展示标题 */
+  title: text('title').notNull(),
+  /** 课件核心教学目标摘要 */
+  objective: text('objective').notNull().default(''),
+  /** 原始课件生成需求 */
+  prompt: text('prompt').notNull().default(''),
+  /** 完整单文件 HTML/Canvas/SVG 课件源码 */
+  html: text('html').notNull(),
+  /** 最近一次经 TutorBridge syncState 静默同步的画布状态快照（JSONB） */
+  snapshot: jsonb('snapshot').$type<Record<string, unknown> | null>(),
+  /** 已自动修复次数 */
+  repairCount: integer('repair_count').notNull().default(0),
+  /** 单次流程最大允许自动修复次数（默认 2） */
+  maxRepairs: integer('max_repairs').notNull().default(2),
+  /** 当前课件状态（ready | healing | failed） */
+  status: text('status').notNull().default('ready'),
+  /** 最近一次沙箱运行时报错或修复失败原因 */
+  lastError: text('last_error'),
+  /** 课件创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** 课件最近更新时间 */
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

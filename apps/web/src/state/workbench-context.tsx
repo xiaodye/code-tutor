@@ -3,6 +3,7 @@ import {
   type DemoId,
   type HealthResponse,
   HealthResponseSchema,
+  type InteractiveLab,
   type LearningSession,
   LearningSessionSchema,
   type ModelConfig,
@@ -46,6 +47,8 @@ export interface ChatMessage {
   thinking?: string;
   /** 当前正在执行或已完成的工具状态摘要列表 */
   toolCalls?: Array<TurnToolCallRecord & { running?: boolean }>;
+  /** 本回合关联或新生成的交互课件 UUID */
+  labId?: string | null;
   /** 是否处于流式输出或被手动中断态 */
   status?: 'streaming' | 'completed' | 'aborted' | 'error';
   /** 面向 UI 展示的相对时间标签 */
@@ -88,6 +91,11 @@ interface WorkbenchContextValue {
   isStreaming: boolean;
   stopStreaming: () => Promise<void>;
   totalTokens: number;
+  sessionLabs: InteractiveLab[];
+  activeLab: InteractiveLab | null;
+  selectLab: (labId: string | null) => void;
+  lastAutoSwitchedLabId: string | null;
+  clearAutoSwitchSignal: () => void;
   bridge: BridgeTelemetry;
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
   recordMilestone: (msg: SandboxEmitMilestoneMessage) => void;
@@ -236,6 +244,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => buildInitialMessages('dijkstra'));
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [totalTokens, setTotalTokens] = useState<number>(0);
+  const [sessionLabs, setSessionLabs] = useState<InteractiveLab[]>([]);
+  const [activeLabId, setActiveLabId] = useState<string | null>(null);
+  const [lastAutoSwitchedLabId, setLastAutoSwitchedLabId] = useState<string | null>(null);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
@@ -279,19 +290,24 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     if (!res.ok) return;
     const detail = SessionDetailResponseSchema.parse(await res.json());
     setActiveSessionId(detail.session.id);
+    setSessionLabs(detail.labs);
+    setActiveLabId(detail.session.activeLabId ?? detail.labs[0]?.id ?? null);
 
     const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
       id: turn.id,
       role: turn.role === 'assistant' ? 'tutor' : turn.role,
       tag:
-        turn.role === 'assistant'
-          ? turn.status === 'aborted'
-            ? 'Pi 私教 · 已中止'
-            : 'Pi 私教'
-          : undefined,
+        turn.role === 'milestone'
+          ? `里程碑唤醒 · ${turn.milestoneKind ?? 'event'}`
+          : turn.role === 'assistant'
+            ? turn.status === 'aborted'
+              ? 'Pi 私教 · 已中止'
+              : 'Pi 私教'
+            : undefined,
       text: turn.content,
       thinking: turn.thinking || undefined,
       toolCalls: turn.toolCalls,
+      labId: turn.labId,
       status: turn.status,
       timestamp: new Date(turn.createdAt).toLocaleTimeString('zh-CN', {
         hour: '2-digit',
@@ -307,7 +323,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               id: `live-welcome-${detail.session.id}`,
               role: 'tutor',
               tag: 'Pi 实时私教已就绪',
-              text: '你好！告诉我你想深入理解的算法、分布式系统或运行时底层概念，我会通过苏格拉底式提问循序渐进引导你。',
+              text: '你好！告诉我你想深入理解的算法、分布式系统或运行时底层概念，我会通过苏格拉底式提问引导你，并在需要时自动生成交互实验课件。',
               timestamp: '刚刚',
             },
           ],
@@ -408,6 +424,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             : m,
         ),
       );
+    } else if (payload.type === 'lab_generated') {
+      const lab = payload.lab;
+      setSessionLabs((prev) => [lab, ...prev.filter((item) => item.id !== lab.id)]);
+      setActiveLabId(lab.id);
+      setLastAutoSwitchedLabId(lab.id);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: lab.id } : m)),
+      );
     } else if (payload.type === 'usage') {
       setTotalTokens((prev) => prev + payload.inputTokens + payload.outputTokens);
     } else if (payload.type === 'turn_completed') {
@@ -421,6 +445,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
                 ...m,
                 text: payload.text || m.text,
                 thinking: payload.thinking || m.thinking,
+                labId: payload.labId ?? m.labId,
                 status: 'completed',
               }
             : m,
@@ -463,7 +488,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // 客户端初始化：恢复本地模型配置与可能中断的 SSE 断点重放
   useEffect(() => {
     const stored = readStoredModelConfig();
     if (!stored) return;
@@ -543,13 +567,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     const created = LearningSessionSchema.parse(await res.json());
     setSessions((prev) => [created, ...prev]);
     setActiveSessionId(created.id);
+    setSessionLabs([]);
+    setActiveLabId(null);
     setBridge(INITIAL_BRIDGE);
     setMessages([
       {
         id: `live-welcome-${created.id}`,
         role: 'tutor',
         tag: `Pi 实时私教 · ${modelConfig.provider}/${modelConfig.model}`,
-        text: '新会话已开启。提出任何算法、分布式系统或运行时问题，随时开始苏格拉底式深度探索。',
+        text: '新会话已开启。提出任何算法、分布式系统或运行时问题，我可按需为你生成交互式实验课件。',
         timestamp: '刚刚',
       },
     ]);
@@ -606,7 +632,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           id: `live-ready-${Date.now()}`,
           role: 'tutor',
           tag: `Pi 实时私教 · ${config.provider}/${config.model}`,
-          text: `已切换至实时私教模式（${config.provider} / ${config.model}）。输入任何编程或 CS 概念问题开始流式对话。`,
+          text: `已切换至实时私教模式（${config.provider} / ${config.model}）。输入任何编程或 CS 概念问题开始流式对话，我也会按需生成交互课件。`,
           timestamp: '刚刚',
         },
       ]);
@@ -622,12 +648,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
     setModelConfig(null);
     setWorkbenchMode('demo');
+    setActiveLabId(null);
     setBridge(INITIAL_BRIDGE);
     setMessages(buildInitialMessages(activeDemo));
   }, [activeDemo]);
 
   const setActiveDemo = useCallback((nextDemo: DemoId) => {
     setActiveDemoState(nextDemo);
+    setActiveLabId(null);
     setBridge(INITIAL_BRIDGE);
     setMessages(buildInitialMessages(nextDemo));
   }, []);
@@ -643,77 +671,105 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     ]);
   }, []);
 
+  const runLiveTurn = useCallback(
+    async (options: {
+      userDisplayText: string;
+      message?: string;
+      milestone?: SandboxEmitMilestoneMessage;
+    }) => {
+      if (!modelConfig) return;
+      const sessionId = await ensureLiveSession(modelConfig);
+      const userMsgId = `u-${Date.now()}`;
+      const assistantMsgId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: userMsgId,
+          role: options.milestone ? 'milestone' : 'user',
+          tag: options.milestone ? `里程碑唤醒 · ${options.milestone.kind}` : undefined,
+          text: options.userDisplayText,
+          timestamp: '刚刚',
+        },
+        {
+          id: assistantMsgId,
+          role: 'tutor',
+          tag: `Pi 私教 · ${modelConfig.model}`,
+          text: '',
+          status: 'streaming',
+          timestamp: '刚刚',
+        },
+      ]);
+
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
+      setIsStreaming(true);
+
+      try {
+        const response = await fetch(`/api/sessions/${sessionId}/turns`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify({
+            ...(options.message ? { message: options.message } : {}),
+            modelConfig,
+            ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
+            ...(activeLabId ? { labId: activeLabId } : {}),
+            ...(options.milestone
+              ? {
+                  milestone: {
+                    kind: options.milestone.kind,
+                    summary: options.milestone.summary,
+                    snapshot: options.milestone.snapshot ?? bridge.snapshot ?? undefined,
+                  },
+                }
+              : {}),
+          }),
+          signal: controller.signal,
+        });
+
+        const headerTurnId = response.headers.get('x-turn-id');
+        if (headerTurnId) {
+          activeTurnIdRef.current = headerTurnId;
+          writeActiveTurnResume({ turnId: headerTurnId, sessionId, lastEventId: null });
+        }
+
+        if (!response.ok) {
+          const errJson = (await response.json().catch(() => ({}))) as { message?: string };
+          throw new Error(errJson.message || `请求失败（HTTP ${response.status}）`);
+        }
+
+        await consumeSseResponse(
+          response,
+          (env) => handleSseEnvelope(assistantMsgId, env),
+          controller.signal,
+        );
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === 'AbortError')) {
+          const msg = err instanceof Error ? err.message : '流式连接中断';
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? { ...m, tag: 'Pi 私教 · 异常', text: `[错误] ${msg}`, status: 'error' }
+                : m,
+            ),
+          );
+        }
+      } finally {
+        streamAbortRef.current = null;
+        setIsStreaming(false);
+        writeActiveTurnResume(null);
+      }
+    },
+    [activeLabId, bridge.snapshot, ensureLiveSession, handleSseEnvelope, modelConfig],
+  );
+
   const sendMessage = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
 
       if (workbenchMode === 'live' && modelConfig) {
-        const sessionId = await ensureLiveSession(modelConfig);
-        const userMsgId = `u-${Date.now()}`;
-        const assistantMsgId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
-        setMessages((prev) => [
-          ...prev,
-          { id: userMsgId, role: 'user', text: trimmed, timestamp: '刚刚' },
-          {
-            id: assistantMsgId,
-            role: 'tutor',
-            tag: `Pi 私教 · ${modelConfig.model}`,
-            text: '',
-            status: 'streaming',
-            timestamp: '刚刚',
-          },
-        ]);
-
-        const controller = new AbortController();
-        streamAbortRef.current = controller;
-        setIsStreaming(true);
-
-        try {
-          const response = await fetch(`/api/sessions/${sessionId}/turns`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-            body: JSON.stringify({
-              message: trimmed,
-              modelConfig,
-              ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
-            }),
-            signal: controller.signal,
-          });
-
-          const headerTurnId = response.headers.get('x-turn-id');
-          if (headerTurnId) {
-            activeTurnIdRef.current = headerTurnId;
-            writeActiveTurnResume({ turnId: headerTurnId, sessionId, lastEventId: null });
-          }
-
-          if (!response.ok) {
-            const errJson = (await response.json().catch(() => ({}))) as { message?: string };
-            throw new Error(errJson.message || `请求失败（HTTP ${response.status}）`);
-          }
-
-          await consumeSseResponse(
-            response,
-            (env) => handleSseEnvelope(assistantMsgId, env),
-            controller.signal,
-          );
-        } catch (err) {
-          if (!(err instanceof DOMException && err.name === 'AbortError')) {
-            const msg = err instanceof Error ? err.message : '流式连接中断';
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantMsgId
-                  ? { ...m, tag: 'Pi 私教 · 异常', text: `[错误] ${msg}`, status: 'error' }
-                  : m,
-              ),
-            );
-          }
-        } finally {
-          streamAbortRef.current = null;
-          setIsStreaming(false);
-          writeActiveTurnResume(null);
-        }
+        await runLiveTurn({ userDisplayText: trimmed, message: trimmed });
         return;
       }
 
@@ -727,14 +783,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         text: `已收到你的问题「${trimmed}」${snapshotHint}。点击顶部「免 Key 演示 · 配置模型」填写 API Key 或选择本地 Ollama 后，即可切换至实时 Pi 私教流式对话。`,
       });
     },
-    [
-      appendMessage,
-      bridge.snapshot,
-      ensureLiveSession,
-      handleSseEnvelope,
-      modelConfig,
-      workbenchMode,
-    ],
+    [appendMessage, bridge.snapshot, modelConfig, runLiveTurn, workbenchMode],
   );
 
   const stopStreaming = useCallback(async () => {
@@ -761,14 +810,29 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const recordSyncState = useCallback((msg: SandboxSyncStateMessage) => {
-    setBridge((prev) => ({
-      ...prev,
-      syncCount: prev.syncCount + 1,
-      lastReason: msg.reason ?? 'sync',
-      snapshot: msg.snapshot,
-    }));
-  }, []);
+  const recordSyncState = useCallback(
+    (msg: SandboxSyncStateMessage) => {
+      setBridge((prev) => ({
+        ...prev,
+        syncCount: prev.syncCount + 1,
+        lastReason: msg.reason ?? 'sync',
+        snapshot: msg.snapshot,
+      }));
+
+      // 实时模式下将防抖后的画布快照静默持久化到后端课件记录（绝不触发 LLM）
+      if (workbenchMode === 'live' && activeLabId) {
+        void fetch(`/api/labs/${activeLabId}/snapshot`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            snapshot: msg.snapshot,
+            reason: msg.reason,
+          }),
+        }).catch(() => {});
+      }
+    },
+    [activeLabId, workbenchMode],
+  );
 
   const recordMilestone = useCallback(
     (msg: SandboxEmitMilestoneMessage) => {
@@ -778,6 +842,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         lastReason: `milestone:${msg.kind}`,
         snapshot: msg.snapshot ?? prev.snapshot,
       }));
+
+      if (workbenchMode === 'live' && modelConfig) {
+        void runLiveTurn({
+          userDisplayText: msg.summary,
+          milestone: msg,
+        });
+        return;
+      }
 
       const reply = buildDemoMilestoneReply(activeDemo, msg);
       setMessages((prev) => [
@@ -791,11 +863,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         },
       ]);
     },
-    [activeDemo],
+    [activeDemo, modelConfig, runLiveTurn, workbenchMode],
   );
 
+  const selectLab = useCallback((labId: string | null) => setActiveLabId(labId), []);
+  const clearAutoSwitchSignal = useCallback(() => setLastAutoSwitchedLabId(null), []);
   const openSettings = useCallback(() => setIsSettingsOpen(true), []);
   const closeSettings = useCallback(() => setIsSettingsOpen(false), []);
+
+  const activeLab = sessionLabs.find((lab) => lab.id === activeLabId) ?? null;
 
   return (
     <WorkbenchContext.Provider
@@ -823,6 +899,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         isStreaming,
         stopStreaming,
         totalTokens,
+        sessionLabs,
+        activeLab,
+        selectLab,
+        lastAutoSwitchedLabId,
+        clearAutoSwitchSignal,
         bridge,
         recordSyncState,
         recordMilestone,
@@ -837,7 +918,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * 读取工作台全局上下文（主题、模型配置与实时模式、多会话流式对话与 TutorBridge 遥测）。
+ * 读取工作台全局上下文（主题、模型配置与实时模式、历史课件、多会话流式对话与 TutorBridge 遥测）。
  * @returns
  */
 export function useWorkbench(): WorkbenchContextValue {
