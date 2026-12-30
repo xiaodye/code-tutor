@@ -1,0 +1,32 @@
+import { serve } from '@hono/node-server';
+import { createApp } from './app.js';
+import { loadEnv } from './config/env.js';
+import { createDatabaseClient } from './db/client.js';
+import { createRedisClient } from './redis/client.js';
+
+const env = loadEnv();
+const database = createDatabaseClient(env.DATABASE_URL);
+const redis = createRedisClient(env.REDIS_URL);
+
+const app = createApp({ database, redis });
+
+const server = serve(
+  {
+    fetch: app.fetch,
+    hostname: env.SERVER_HOST,
+    port: env.SERVER_PORT,
+  },
+  (info) => {
+    console.log(`[code-tutor/server] listening on http://${info.address}:${info.port}`);
+  },
+);
+
+async function shutdown(signal: string) {
+  console.log(`[code-tutor/server] received ${signal}, shutting down...`);
+  server.close();
+  await Promise.allSettled([database.close(), redis.close()]);
+  process.exit(0);
+}
+
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Monorepo 结构划分为前端应用（TanStack Start + React + HeroUI v3 + Tailwind CSS v4）、独立后端服务（Hono + Drizzle ORM）与共享契约包（Zod + TypeScript），且无多余 BFF 转发层
-- [ ] 根目录容器编排可一键启动 PostgreSQL 与 Redis，后端健康检查端点经开发代理透传后返回数据库与 Redis 的实时连通状态
-- [ ] 双栏工作台（左 40% 对话流、右 60% 动态舞台三 Tab）在 SSR 与客户端渲染下均无 Hydration 警告，HeroUI 导航桥接 TanStack Router 实现无整页刷新切换
-- [ ] Tailwind CSS v4 正确扫描 HeroUI v3 样式并按正确 CSS 层级顺序加载基础样式，生产构建下界面样式无丢失，明暗主题可一键切换
-- [ ] 后端 Vitest 集成测试与前端 Playwright 浏览器端到端测试基线均能独立跑通
+- [x] Monorepo 结构划分为前端应用（TanStack Start + React + HeroUI v3 + Tailwind CSS v4）、独立后端服务（Hono + Drizzle ORM）与共享契约包（Zod + TypeScript），且无多余 BFF 转发层
+- [x] 根目录容器编排可一键启动 PostgreSQL 与 Redis，后端健康检查端点经开发代理透传后返回数据库与 Redis 的实时连通状态
+- [x] 双栏工作台（左 40% 对话流、右 60% 动态舞台三 Tab）在 SSR 与客户端渲染下均无 Hydration 警告，HeroUI 导航桥接 TanStack Router 实现无整页刷新切换
+- [x] Tailwind CSS v4 正确扫描 HeroUI v3 样式并按正确 CSS 层级顺序加载基础样式，生产构建下界面样式无丢失，明暗主题可一键切换
+- [x] 后端 Vitest 集成测试与前端 Playwright 浏览器端到端测试基线均能独立跑通
 
 ## Comments
 
