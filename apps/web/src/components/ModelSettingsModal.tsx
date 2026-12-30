@@ -7,23 +7,81 @@ interface ModelSettingsModalProps {
   onClose: () => void;
 }
 
+const MODEL_DRAFT_STORAGE_KEY = 'codetutor.modelDraft';
+
 const PROVIDERS = [
-  { id: 'openai', label: 'OpenAI', placeholder: 'gpt-4.1 / o3-mini' },
-  { id: 'anthropic', label: 'Anthropic', placeholder: 'claude-sonnet-4-5' },
-  { id: 'gemini', label: 'Gemini', placeholder: 'gemini-2.5-pro' },
-  { id: 'deepseek', label: 'DeepSeek', placeholder: 'deepseek-reasoner' },
-  { id: 'ollama', label: 'Ollama (本地)', placeholder: 'qwen2.5-coder:14b' },
+  { id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4.1', placeholder: 'gpt-4.1 / o3-mini' },
+  {
+    id: 'anthropic',
+    label: 'Anthropic',
+    defaultModel: 'claude-sonnet-4-5',
+    placeholder: 'claude-sonnet-4-5',
+  },
+  {
+    id: 'gemini',
+    label: 'Gemini',
+    defaultModel: 'gemini-2.5-pro',
+    placeholder: 'gemini-2.5-pro',
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    defaultModel: 'deepseek-reasoner',
+    placeholder: 'deepseek-reasoner',
+  },
+  {
+    id: 'ollama',
+    label: 'Ollama (本地)',
+    defaultModel: 'qwen2.5-coder:14b',
+    placeholder: 'qwen2.5-coder:14b',
+  },
 ] as const;
 
+type ProviderId = (typeof PROVIDERS)[number]['id'];
+
+/**
+ * 读取本地暂存的模型草稿配置，避免关闭弹窗后丢失用户输入。
+ */
+function readSavedModelDraft(): { provider: ProviderId; modelName: string } {
+  if (typeof window === 'undefined') {
+    return { provider: 'openai', modelName: 'gpt-4.1' };
+  }
+  try {
+    const raw = window.localStorage.getItem(MODEL_DRAFT_STORAGE_KEY);
+    if (!raw) return { provider: 'openai', modelName: 'gpt-4.1' };
+    const parsed = JSON.parse(raw) as { provider?: string; modelName?: string };
+    const matched = PROVIDERS.find((p) => p.id === parsed.provider);
+    if (matched) {
+      return { provider: matched.id, modelName: parsed.modelName || matched.defaultModel };
+    }
+  } catch {
+    // Ignore corrupted local draft entries.
+  }
+  return { provider: 'openai', modelName: 'gpt-4.1' };
+}
+
 export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps) {
-  const [provider, setProvider] = useState<(typeof PROVIDERS)[number]['id']>('openai');
-  const [modelName, setModelName] = useState('gpt-4.1');
+  const initialDraft = readSavedModelDraft();
+  const [provider, setProvider] = useState<ProviderId>(initialDraft.provider);
+  const [modelName, setModelName] = useState(initialDraft.modelName);
   const [apiKey, setApiKey] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
   if (!isOpen) return null;
 
   const activeProvider = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0];
+
+  const handleSave = () => {
+    try {
+      window.localStorage.setItem(
+        MODEL_DRAFT_STORAGE_KEY,
+        JSON.stringify({ provider, modelName: modelName.trim() || activeProvider.defaultModel }),
+      );
+    } catch {
+      // Ignore storage write errors in restricted environments.
+    }
+    setSavedNotice(true);
+  };
 
   return (
     <div
@@ -70,7 +128,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
                   variant={provider === item.id ? 'primary' : 'outline'}
                   onPress={() => {
                     setProvider(item.id);
-                    setModelName(item.placeholder.split(' / ')[0] ?? '');
+                    setModelName(item.defaultModel);
                     setSavedNotice(false);
                   }}
                   className="h-7 rounded-lg px-2.5 text-xs"
@@ -127,8 +185,8 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
             data-testid="settings-saved-notice"
             className="mt-3 rounded-lg border border-[var(--ct-teal)]/30 bg-[var(--ct-teal-soft)] px-3 py-2 text-xs text-[var(--ct-teal)]"
           >
-            已暂存本地配置（{activeProvider.label} · {modelName || '默认模型'}）。实时 Pi
-            流式对话引擎将在 Milestone 2 激活。
+            已暂存本地配置（{activeProvider.label} · {modelName || activeProvider.defaultModel}
+            ）。实时 Pi 流式对话引擎将在 Milestone 2 激活。
           </p>
         ) : null}
 
@@ -136,13 +194,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
           <Button size="sm" variant="ghost" onPress={onClose}>
             继续免 Key 体验
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onPress={() => {
-              setSavedNotice(true);
-            }}
-          >
+          <Button size="sm" variant="primary" onPress={handleSave}>
             暂存配置
           </Button>
         </div>

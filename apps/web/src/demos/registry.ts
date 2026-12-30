@@ -21,6 +21,9 @@ export interface DemoDefinition {
   html: string;
 }
 
+/**
+ * 为尚未交付的后续切片演示生成主题自适应占位 HTML。
+ */
 function buildComingSoonHtml(title: string, description: string): string {
   return `<!DOCTYPE html>
 <html lang="zh-CN">

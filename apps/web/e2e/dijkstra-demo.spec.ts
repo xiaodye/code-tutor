@@ -88,9 +88,19 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     // 5. Clicking "这里卡住了" triggers emitMilestone -> structured Socratic reply in left chat
     await frame.locator('#btn-stuck').click();
     await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
-    await expect(page.getByTestId('chat-message-milestone')).toContainText('边松弛日志');
+    await expect(page.getByTestId('chat-message-milestone').first()).toContainText('边松弛日志');
 
-    // 6. Theme toggle syncs cleanly into Dijkstra iframe without overflow or console errors
+    // 6. Move start near goal, max out speed, and auto-play to reach goal (lab_complete milestone)
+    await frame.locator('#tool-start').click();
+    await frame.locator('.cell[data-key="10,4"]').click();
+    await expect(frame.locator('.cell[data-key="10,4"]')).toHaveClass(/start/);
+    await frame.locator('#speed-slider').fill('10');
+    await frame.locator('#btn-play').click();
+    await expect(frame.locator('#m-status')).toContainText('长度 2');
+    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('2 milestones');
+    await expect(page.getByTestId('chat-message-milestone').last()).toContainText('实验通关');
+
+    // 7. Theme toggle syncs cleanly into Dijkstra iframe without overflow or console errors
     await page.getByTestId('theme-toggle').click();
     const bgLight = await frame
       .locator('body')

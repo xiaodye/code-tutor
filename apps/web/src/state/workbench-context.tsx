@@ -104,6 +104,9 @@ function applyThemeToDocument(mode: ThemeMode) {
   root.dataset.theme = mode;
 }
 
+/**
+ * 根据当前选中的免 Key Demo 生成初始苏格拉底引导消息列表。
+ */
 function buildInitialMessages(demoId: DemoId): ChatMessage[] {
   const demo = getDemoDefinition(demoId);
   return [
@@ -117,6 +120,9 @@ function buildInitialMessages(demoId: DemoId): ChatMessage[] {
   ];
 }
 
+/**
+ * 在免 Key 演示模式下将沙箱里程碑事件转换为结构化苏格拉底引导回复。
+ */
 function buildDemoMilestoneReply(
   demoId: DemoId,
   msg: SandboxEmitMilestoneMessage,
@@ -124,36 +130,28 @@ function buildDemoMilestoneReply(
   const demo = getDemoDefinition(demoId);
   const customReply = demo.milestoneReplies[msg.kind];
 
-  switch (msg.kind) {
-    case 'stuck':
-      return {
+  const metaByKind: Record<SandboxEmitMilestoneMessage['kind'], { tag: string; fallback: string }> =
+    {
+      stuck: {
         tag: '里程碑点拨 · 卡壳求助',
-        text:
-          customReply ??
-          `我看到你在实验中发起了求助：「${msg.summary}」。先别急着看结论——试着对比当前画布状态里的关键变量，想想如果只改动其中一个条件，下一步会发生什么变化？`,
-      };
-    case 'repeated_mistake':
-      return {
+        fallback: `我看到你在实验中发起了求助：「${msg.summary}」。先别急着看结论——试着对比当前画布状态里的关键变量，想想如果只改动其中一个条件，下一步会发生什么变化？`,
+      },
+      repeated_mistake: {
         tag: '里程碑点拨 · 错因诊断',
-        text:
-          customReply ??
-          `注意到这里连续出现了偏差：「${msg.summary}」。让我们放慢节奏，回到这一步的前置不变量重新检查一次。`,
-      };
-    case 'lab_complete':
-      return {
+        fallback: `注意到这里连续出现了偏差：「${msg.summary}」。让我们放慢节奏，回到这一步的前置不变量重新检查一次。`,
+      },
+      lab_complete: {
         tag: '里程碑复盘 · 实验通关',
-        text:
-          customReply ??
-          `干得漂亮！「${msg.summary}」。你可以试着改变初始参数再推演一轮，用自己的话总结一下刚才观察到的核心规律。`,
-      };
-    case 'checkpoint':
-      return {
+        fallback: `干得漂亮！「${msg.summary}」。你可以试着改变初始参数再推演一轮，用自己的话总结一下刚才观察到的核心规律。`,
+      },
+      checkpoint: {
         tag: '里程碑记录 · 检查点',
-        text:
-          customReply ??
-          `已记录关键实验节点：「${msg.summary}」。欢迎继续探索，有疑问随时在左侧向我发问。`,
-      };
-  }
+        fallback: `已记录关键实验节点：「${msg.summary}」。欢迎继续探索，有疑问随时在左侧向我发问。`,
+      },
+    };
+
+  const meta = metaByKind[msg.kind];
+  return { tag: meta.tag, text: customReply ?? meta.fallback };
 }
 
 const INITIAL_BRIDGE: BridgeTelemetry = {

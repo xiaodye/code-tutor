@@ -126,15 +126,15 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
+    overflow: auto;
   }
 
   .grid {
     display: grid;
     grid-template-columns: repeat(14, minmax(0, 1fr));
     gap: 3px;
-    width: 100%;
-    max-width: 560px;
+    width: min(100%, 560px, calc((100vh - 200px) * 14 / 9));
+    max-height: 100%;
     aspect-ratio: 14 / 9;
     user-select: none;
     touch-action: none;
@@ -406,6 +406,14 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
         btnPlay.textContent = '自动播放';
       }
 
+      function startPlay() {
+        stopPlay();
+        state.playing = true;
+        btnPlay.textContent = '暂停播放';
+        var intervalMs = Math.max(25, Math.round(320 / state.speed));
+        playTimer = setInterval(stepOnce, intervalMs);
+      }
+
       function resetSearch(reason) {
         stopPlay();
         var sk = keyOf(state.start[0], state.start[1]);
@@ -532,13 +540,13 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
         var ek = keyOf(state.end[0], state.end[1]);
 
         if (pointerMode === 'drag-start') {
-          if (k === ek || state.walls.has(k)) return;
+          if (k === sk || k === ek || state.walls.has(k)) return;
           state.start = [x, y];
           resetSearch('move_start');
           return;
         }
         if (pointerMode === 'drag-end') {
-          if (k === sk || state.walls.has(k)) return;
+          if (k === ek || k === sk || state.walls.has(k)) return;
           state.end = [x, y];
           resetSearch('move_end');
           return;
@@ -662,9 +670,10 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
         applyCellInteraction(x, y);
       });
 
-      gridEl.addEventListener('pointerover', function (e) {
+      gridEl.addEventListener('pointermove', function (e) {
         if (!pointerMode) return;
-        var target = e.target.closest('.cell');
+        var el = document.elementFromPoint(e.clientX, e.clientY);
+        var target = el && el.closest ? el.closest('.cell') : null;
         if (!target) return;
         applyCellInteraction(Number(target.dataset.x), Number(target.dataset.y));
       });
@@ -703,10 +712,7 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
         if (state.status === 'found' || state.status === 'blocked') {
           resetSearch('replay');
         }
-        state.playing = true;
-        btnPlay.textContent = '暂停播放';
-        var intervalMs = Math.max(25, Math.round(320 / state.speed));
-        playTimer = setInterval(stepOnce, intervalMs);
+        startPlay();
       });
 
       document.getElementById('btn-reset').addEventListener('click', function () {
@@ -722,10 +728,7 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
         state.speed = Number(speedSlider.value);
         speedVal.textContent = state.speed + 'x';
         if (state.playing) {
-          stopPlay();
-          state.playing = true;
-          btnPlay.textContent = '暂停播放';
-          playTimer = setInterval(stepOnce, Math.max(25, Math.round(320 / state.speed)));
+          startPlay();
         }
         sync('speed_change');
       });
