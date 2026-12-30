@@ -1,86 +1,90 @@
+import type { ModelConfig, ModelProvider } from '@code-tutor/shared';
 import { Button } from '@heroui/react';
-import { KeyRound, X } from 'lucide-react';
+import { KeyRound, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
+import { useWorkbench } from '../state/workbench-context';
 
 interface ModelSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const MODEL_DRAFT_STORAGE_KEY = 'codetutor.modelDraft';
-
-const PROVIDERS = [
-  { id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4.1', placeholder: 'gpt-4.1 / o3-mini' },
+const PROVIDERS: Array<{
+  id: ModelProvider;
+  label: string;
+  defaultModel: string;
+  placeholder: string;
+  requiresKey: boolean;
+}> = [
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    defaultModel: 'gpt-4.1',
+    placeholder: 'gpt-4.1 / o3-mini',
+    requiresKey: true,
+  },
   {
     id: 'anthropic',
     label: 'Anthropic',
     defaultModel: 'claude-sonnet-4-5',
     placeholder: 'claude-sonnet-4-5',
+    requiresKey: true,
   },
   {
     id: 'gemini',
     label: 'Gemini',
     defaultModel: 'gemini-2.5-pro',
     placeholder: 'gemini-2.5-pro',
+    requiresKey: true,
   },
   {
     id: 'deepseek',
     label: 'DeepSeek',
     defaultModel: 'deepseek-reasoner',
     placeholder: 'deepseek-reasoner',
+    requiresKey: true,
   },
   {
     id: 'ollama',
     label: 'Ollama (本地)',
     defaultModel: 'qwen2.5-coder:14b',
     placeholder: 'qwen2.5-coder:14b',
+    requiresKey: false,
   },
-] as const;
-
-type ProviderId = (typeof PROVIDERS)[number]['id'];
-
-/**
- * 读取本地暂存的模型草稿配置，避免关闭弹窗后丢失用户输入。
- */
-function readSavedModelDraft(): { provider: ProviderId; modelName: string } {
-  if (typeof window === 'undefined') {
-    return { provider: 'openai', modelName: 'gpt-4.1' };
-  }
-  try {
-    const raw = window.localStorage.getItem(MODEL_DRAFT_STORAGE_KEY);
-    if (!raw) return { provider: 'openai', modelName: 'gpt-4.1' };
-    const parsed = JSON.parse(raw) as { provider?: string; modelName?: string };
-    const matched = PROVIDERS.find((p) => p.id === parsed.provider);
-    if (matched) {
-      return { provider: matched.id, modelName: parsed.modelName || matched.defaultModel };
-    }
-  } catch {
-    // Ignore corrupted local draft entries.
-  }
-  return { provider: 'openai', modelName: 'gpt-4.1' };
-}
+];
 
 export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps) {
-  const initialDraft = readSavedModelDraft();
-  const [provider, setProvider] = useState<ProviderId>(initialDraft.provider);
-  const [modelName, setModelName] = useState(initialDraft.modelName);
-  const [apiKey, setApiKey] = useState('');
+  const { modelConfig, workbenchMode, saveModelConfig, switchToDemoMode } = useWorkbench();
+  const [provider, setProvider] = useState<ModelProvider>(modelConfig?.provider ?? 'openai');
+  const [modelName, setModelName] = useState(modelConfig?.model ?? 'gpt-4.1');
+  const [apiKey, setApiKey] = useState(modelConfig?.apiKey ?? '');
+  const [baseUrl, setBaseUrl] = useState(modelConfig?.baseUrl ?? '');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
 
   if (!isOpen) return null;
 
   const activeProvider = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0];
 
-  const handleSave = () => {
-    try {
-      window.localStorage.setItem(
-        MODEL_DRAFT_STORAGE_KEY,
-        JSON.stringify({ provider, modelName: modelName.trim() || activeProvider.defaultModel }),
-      );
-    } catch {
-      // Ignore storage write errors in restricted environments.
+  const handleEnableLive = async () => {
+    setErrorMsg(null);
+    const trimmedModel = modelName.trim() || activeProvider.defaultModel;
+    const trimmedKey = apiKey.trim();
+    if (activeProvider.requiresKey && !trimmedKey) {
+      setErrorMsg(`请填写 ${activeProvider.label} API Key，或选择本地 Ollama 模式。`);
+      return;
     }
+
+    const nextConfig: ModelConfig = {
+      provider,
+      model: trimmedModel,
+      ...(trimmedKey ? { apiKey: trimmedKey } : {}),
+      ...(baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}),
+    };
+
+    await saveModelConfig(nextConfig);
     setSavedNotice(true);
+    onClose();
   };
 
   return (
@@ -110,9 +114,17 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
         </div>
 
         <p className="mt-2 text-xs leading-relaxed text-[var(--ct-text-2)]">
-          当前处于 <strong>免 API Key 演示模式</strong>
-          ，无需填写 Key 即可完整体验 3 套精选 CS 交互实验与预置记忆图谱。配置任意模型后可在
-          Milestone 2 无缝切换至实时 Pi 私教。
+          {workbenchMode === 'live' ? (
+            <>
+              当前已启用 <strong>实时 Pi 私教模式</strong>，支持苏格拉底流式对话、按需交互课件生成与
+              Self-Healing 自修复。
+            </>
+          ) : (
+            <>
+              当前处于 <strong>免 API Key 演示模式</strong>
+              ，配置任意主流模型提供商或本地 Ollama 即可无缝切换至实时 Pi 私教。
+            </>
+          )}
         </p>
 
         <div className="mt-4 space-y-3">
@@ -125,10 +137,12 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
                 <Button
                   key={item.id}
                   size="sm"
+                  data-testid={`provider-btn-${item.id}`}
                   variant={provider === item.id ? 'primary' : 'outline'}
                   onPress={() => {
                     setProvider(item.id);
                     setModelName(item.defaultModel);
+                    setErrorMsg(null);
                     setSavedNotice(false);
                   }}
                   className="h-7 rounded-lg px-2.5 text-xs"
@@ -148,10 +162,12 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
             </label>
             <input
               id="model-name-input"
+              data-testid="model-name-input"
               type="text"
               value={modelName}
               onChange={(e) => {
                 setModelName(e.target.value);
+                setErrorMsg(null);
                 setSavedNotice(false);
               }}
               placeholder={activeProvider.placeholder}
@@ -168,34 +184,86 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
             </label>
             <input
               id="api-key-input"
+              data-testid="api-key-input"
               type="password"
               value={apiKey}
               onChange={(e) => {
                 setApiKey(e.target.value);
+                setErrorMsg(null);
                 setSavedNotice(false);
               }}
-              placeholder="sk-..."
+              placeholder={activeProvider.requiresKey ? 'sk-...' : '本地 Ollama 无需填写'}
+              className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-xs text-[var(--ct-text)] focus:border-[var(--ct-accent)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="base-url-input"
+              className="mb-1 block text-xs font-medium text-[var(--ct-text-2)]"
+            >
+              自定义 Base URL（可选）
+            </label>
+            <input
+              id="base-url-input"
+              data-testid="base-url-input"
+              type="url"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder={
+                provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : '留空使用官方默认端点'
+              }
               className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-xs text-[var(--ct-text)] focus:border-[var(--ct-accent)] focus:outline-none"
             />
           </div>
         </div>
+
+        {errorMsg ? (
+          <p
+            data-testid="settings-error-notice"
+            className="mt-3 rounded-lg border border-[var(--ct-red)]/35 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
+          >
+            {errorMsg}
+          </p>
+        ) : null}
 
         {savedNotice ? (
           <p
             data-testid="settings-saved-notice"
             className="mt-3 rounded-lg border border-[var(--ct-teal)]/30 bg-[var(--ct-teal-soft)] px-3 py-2 text-xs text-[var(--ct-teal)]"
           >
-            已暂存本地配置（{activeProvider.label} · {modelName || activeProvider.defaultModel}
-            ）。实时 Pi 流式对话引擎将在 Milestone 2 激活。
+            已激活实时 Pi 私教（{activeProvider.label} · {modelName || activeProvider.defaultModel}
+            ）。
           </p>
         ) : null}
 
-        <div className="mt-4 flex items-center justify-end gap-2">
-          <Button size="sm" variant="ghost" onPress={onClose}>
-            继续免 Key 体验
-          </Button>
-          <Button size="sm" variant="primary" onPress={handleSave}>
-            暂存配置
+        <div className="mt-4 flex items-center justify-between gap-2">
+          {workbenchMode === 'live' ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="switch-to-demo-btn"
+              onPress={() => {
+                switchToDemoMode();
+                onClose();
+              }}
+            >
+              切回免 Key 演示
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" onPress={onClose}>
+              继续免 Key 体验
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="primary"
+            data-testid="save-model-settings-btn"
+            onPress={() => void handleEnableLive()}
+            className="gap-1.5"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>启用实时私教</span>
           </Button>
         </div>
       </div>

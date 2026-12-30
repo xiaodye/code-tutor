@@ -45,11 +45,47 @@ CREATE TABLE IF NOT EXISTS learning_evidences (
   payload JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS learning_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL DEFAULT '新学习会话',
+  model_provider TEXT,
+  model_name TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS learning_turns (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id UUID NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  thinking TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'completed',
+  tool_calls JSONB NOT NULL DEFAULT '[]'::jsonb,
+  lab_id UUID,
+  milestone_kind TEXT,
+  snapshot JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS learning_turns_session_created_idx
+  ON learning_turns (session_id, created_at);
 `;
 
 /**
- * 幂等初始化 PostgreSQL 知识图谱相关数据表与索引，确保本地启动与 CI 集成测试零手工迁移阻塞。
+ * 幂等初始化 PostgreSQL 全部业务数据表与索引，确保本地启动与 CI 集成测试零手工迁移阻塞。
+ * @param pool PostgreSQL 连接池实例
+ */
+export async function ensureSchema(pool: Pool): Promise<void> {
+  await pool.query(BOOTSTRAP_SQL);
+}
+
+/**
+ * 兼容旧入口的 Schema 幂等初始化别名。
+ * @param pool PostgreSQL 连接池实例
  */
 export async function ensureMemorySchema(pool: Pool): Promise<void> {
-  await pool.query(BOOTSTRAP_SQL);
+  await ensureSchema(pool);
 }

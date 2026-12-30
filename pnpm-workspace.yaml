@@ -3,8 +3,11 @@ packages:
   - 'packages/*'
 
 allowBuilds:
+  '@google/genai': false
   esbuild: true
   lightningcss: true
+  msgpackr-extract: false
+  protobufjs: false
 
 minimumReleaseAgeExclude:
   - hono@5.0.7
