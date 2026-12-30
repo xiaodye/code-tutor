@@ -64,12 +64,17 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
     );
     expect(spaPreserved).toBe(true);
 
-    // Dark / Light theme toggle updates root document class and data-theme
+    // Dark / Light theme toggle updates root document class, data-theme, and computed CSS styles
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'dark');
+    const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(darkBg).toBe('rgb(12, 13, 16)');
+
     await page.getByTestId('theme-toggle').click();
     await expect(html).toHaveAttribute('data-theme', 'light');
     await expect(html).toHaveClass(/light/);
+    const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(lightBg).toBe('rgb(246, 247, 249)');
 
     // Zero runtime or React hydration errors
     expect(pageErrors).toEqual([]);

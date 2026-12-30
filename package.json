@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "concurrently -n server,web -c cyan,magenta \"pnpm --filter @code-tutor/server dev\" \"pnpm --filter @code-tutor/web dev\"",
-    "dev:infra": "docker compose up -d",
-    "dev:all": "docker compose up -d && pnpm dev",
+    "dev:infra": "docker compose up -d --wait",
+    "dev:all": "docker compose up -d --wait && pnpm dev",
     "build": "pnpm --filter @code-tutor/shared build && pnpm --filter @code-tutor/server build && pnpm --filter @code-tutor/web build",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint .",

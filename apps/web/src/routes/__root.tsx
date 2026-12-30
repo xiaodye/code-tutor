@@ -1,5 +1,6 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router';
+import { HeadContent, Scripts, createRootRoute, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { RouterProvider } from 'react-aria-components';
 import { WorkbenchLayout } from '../components/WorkbenchLayout';
 import { WorkbenchProvider } from '../state/workbench-context';
 import appCss from '../styles.css?url';
@@ -23,15 +24,24 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
+  const router = useRouter();
+
   return (
     <html lang="zh-CN" className="dark" data-theme="dark">
       <head>
         <HeadContent />
       </head>
       <body>
-        <WorkbenchProvider>
-          <WorkbenchLayout>{children}</WorkbenchLayout>
-        </WorkbenchProvider>
+        <RouterProvider
+          navigate={(to) => {
+            void router.navigate({ to });
+          }}
+          useHref={(to) => (to ? router.buildLocation({ to }).href : '')}
+        >
+          <WorkbenchProvider>
+            <WorkbenchLayout>{children}</WorkbenchLayout>
+          </WorkbenchProvider>
+        </RouterProvider>
         <Scripts />
       </body>
     </html>
