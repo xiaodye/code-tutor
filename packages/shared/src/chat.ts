@@ -25,6 +25,11 @@ export const TurnStatusSchema = z.enum(['streaming', 'completed', 'aborted', 'er
 /** 对话回合执行状态类型 */
 export type TurnStatus = z.infer<typeof TurnStatusSchema>;
 
+/** 交互课件当前运行状态枚举 */
+export const InteractiveLabStatusSchema = z.enum(['ready', 'healing', 'failed']);
+/** 交互课件运行状态类型 */
+export type InteractiveLabStatus = z.infer<typeof InteractiveLabStatusSchema>;
+
 /** 单次工具调用执行记录 Schema（持久化到回合记录中以便历史回看） */
 export const TurnToolCallRecordSchema = z.object({
   /** 工具调用唯一标识 */
@@ -38,6 +43,45 @@ export const TurnToolCallRecordSchema = z.object({
 });
 /** 单次工具调用记录 */
 export type TurnToolCallRecord = z.infer<typeof TurnToolCallRecordSchema>;
+
+/** 持久化在 PostgreSQL 中的交互式 HTML/Canvas 课件实体 Schema */
+export const InteractiveLabSchema = z.object({
+  /** 交互课件主键（UUID） */
+  id: z.string().uuid(),
+  /** 所属学习会话主键（UUID） */
+  sessionId: z.string().uuid(),
+  /** 生成该课件的私教回合主键（UUID，可选） */
+  turnId: z.string().uuid().nullable(),
+  /** 面向学习者展示的课件标题 */
+  title: z.string().min(1),
+  /** 课件对应的核心教学目标摘要 */
+  objective: z.string(),
+  /** 触发独立子调用生成该课件的原始需求说明 */
+  prompt: z.string(),
+  /** 单文件自包含 HTML/Canvas/SVG 课件源码 */
+  html: z.string(),
+  /** 最近一次经 TutorBridge syncState 持久化的画布状态快照 */
+  snapshot: BridgeSnapshotSchema.nullable(),
+  /** 当前已自动修复次数 */
+  repairCount: z.number().int().nonnegative(),
+  /** 单次生成流程允许的最大自动修复次数（默认为 2） */
+  maxRepairs: z.number().int().positive(),
+  /** 课件当前可用状态（ready / healing / failed） */
+  status: InteractiveLabStatusSchema,
+  /** 最近一次捕获到的沙箱运行时错误说明 */
+  lastError: z.string().nullable(),
+  /** 课件创建时间（ISO-8601 UTC 字符串） */
+  createdAt: z.string(),
+  /** 课件最近更新时间（ISO-8601 UTC 字符串） */
+  updatedAt: z.string(),
+});
+/** 持久化交互式课件实体 */
+export type InteractiveLab = z.infer<typeof InteractiveLabSchema>;
+
+/** 注入主对话或列表展示的精简交互课件元数据 Schema（严禁包含冗长 HTML） */
+export const InteractiveLabSummarySchema = InteractiveLabSchema.omit({ html: true });
+/** 精简交互课件元数据 */
+export type InteractiveLabSummary = z.infer<typeof InteractiveLabSummarySchema>;
 
 /** 学习会话单条回合消息记录 Schema */
 export const TurnRecordSchema = z.object({
@@ -55,7 +99,7 @@ export const TurnRecordSchema = z.object({
   status: TurnStatusSchema,
   /** 本回合触发的工具调用摘要清单 */
   toolCalls: z.array(TurnToolCallRecordSchema),
-  /** 本回合关联的交互课件 ID（后续切片扩展） */
+  /** 本回合关联或新生成的交互课件 ID */
   labId: z.string().uuid().nullable(),
   /** 若为里程碑唤醒回合，记录对应里程碑类型 */
   milestoneKind: MilestoneKindSchema.nullable(),
@@ -75,6 +119,8 @@ export const LearningSessionSchema = z.object({
   id: z.string().uuid(),
   /** 会话展示标题 */
   title: z.string().min(1),
+  /** 当前激活的交互课件主键（UUID，无则为 null） */
+  activeLabId: z.string().uuid().nullable(),
   /** 会话最近使用的模型提供商标识 */
   modelProvider: ModelProviderSchema.nullable(),
   /** 会话最近使用的模型名称 */
@@ -99,27 +145,55 @@ export const CreateSessionInputSchema = z.object({
 /** 创建新学习会话入参 */
 export type CreateSessionInput = z.infer<typeof CreateSessionInputSchema>;
 
-/** 单个学习会话详情响应 Schema（含按时间正序排列的历史回合） */
+/** 单个学习会话详情响应 Schema（含按时间正序排列的历史回合与历史生成课件） */
 export const SessionDetailResponseSchema = z.object({
   /** 会话基础元数据 */
   session: LearningSessionSchema,
   /** 按时间正序排列的历史回合消息列表 */
   turns: z.array(TurnRecordSchema),
+  /** 该会话历史上生成的所有交互课件列表（含 HTML 供随时重开） */
+  labs: z.array(InteractiveLabSchema),
 });
 /** 学习会话详情响应 */
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>;
 
-/** 发起一轮实时私教对话请求入参 Schema */
+/** 里程碑主动唤醒载荷 Schema（由 TutorBridge emitMilestone 触发） */
+export const TurnMilestoneInputSchema = z.object({
+  /** 里程碑分类（lab_complete / stuck / repeated_mistake / checkpoint） */
+  kind: MilestoneKindSchema,
+  /** 面向私教的结构化事件摘要 */
+  summary: z.string().min(1).max(1000),
+  /** 里程碑触发瞬间附带的画布状态快照 */
+  snapshot: BridgeSnapshotSchema.optional(),
+});
+/** 里程碑唤醒入参 */
+export type TurnMilestoneInput = z.infer<typeof TurnMilestoneInputSchema>;
+
+/** 发起一轮实时私教对话（或里程碑点拨）请求入参 Schema */
 export const CreateTurnInputSchema = z.object({
-  /** 学习者本轮提问文本 */
-  message: z.string().min(1).max(8000),
+  /** 学习者本轮提问文本（里程碑触发时可省略，由系统自动组装） */
+  message: z.string().max(8000).optional(),
   /** 本轮推理使用的模型配置 */
   modelConfig: ModelConfigSchema,
-  /** 前端最近一次静默同步的交互课件画布状态快照（可选） */
+  /** 前端最近一次静默同步的交互课件画布状态快照 */
   snapshot: BridgeSnapshotSchema.optional(),
+  /** 当前关联的交互课件 UUID */
+  labId: z.string().uuid().optional(),
+  /** 若由沙箱里程碑主动唤醒，携带结构化里程碑载荷 */
+  milestone: TurnMilestoneInputSchema.optional(),
 });
 /** 发起对话回合入参 */
 export type CreateTurnInput = z.infer<typeof CreateTurnInputSchema>;
+
+/** 同步交互课件静默画布快照入参 Schema */
+export const SyncLabSnapshotInputSchema = z.object({
+  /** 最新画布参数与实验状态快照 */
+  snapshot: BridgeSnapshotSchema,
+  /** 触发本次同步的简短操作标签 */
+  reason: z.string().max(120).optional(),
+});
+/** 同步课件快照入参 */
+export type SyncLabSnapshotInput = z.infer<typeof SyncLabSnapshotInputSchema>;
 
 /** 结构化 SSE 流式事件载荷联合 Schema */
 export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
@@ -130,7 +204,7 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     turnId: z.string().uuid(),
     /** 所属会话 UUID */
     sessionId: z.string().uuid(),
-    /** 关联的用户输入回合 UUID */
+    /** 关联的用户或里程碑输入回合 UUID */
     userTurnId: z.string().uuid(),
   }),
   z.object({
@@ -168,6 +242,12 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     isError: z.boolean(),
   }),
   z.object({
+    /** 独立子调用成功生成交互课件事件 */
+    type: z.literal('lab_generated'),
+    /** 完整持久化后的交互课件对象（前端收到后自动切换至交互课件舞台） */
+    lab: InteractiveLabSchema,
+  }),
+  z.object({
     /** Token 用量上报事件 */
     type: z.literal('usage'),
     /** 输入 Token 数量 */
@@ -184,6 +264,8 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     text: z.string(),
     /** 最终完整思考文本 */
     thinking: z.string(),
+    /** 本回合生成或关联的交互课件 UUID */
+    labId: z.string().uuid().nullable(),
   }),
   z.object({
     /** 回合被用户点击“停止”优雅中断事件 */

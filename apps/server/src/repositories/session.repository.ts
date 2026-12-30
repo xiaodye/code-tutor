@@ -1,6 +1,8 @@
 import type {
   BridgeSnapshot,
   CreateSessionInput,
+  InteractiveLab,
+  InteractiveLabStatus,
   LearningSession,
   MilestoneKind,
   ModelProvider,
@@ -11,7 +13,7 @@ import type {
 } from '@code-tutor/shared';
 import { asc, desc, eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
-import { learningSessions, learningTurns } from '../db/schema.js';
+import { interactiveLabs, learningSessions, learningTurns } from '../db/schema.js';
 
 /** 当目标学习会话不存在时抛出的领域异常 */
 export class SessionNotFoundError extends Error {
@@ -21,6 +23,17 @@ export class SessionNotFoundError extends Error {
   constructor(id: string) {
     super(`未找到学习会话：${id}`);
     this.name = 'SessionNotFoundError';
+  }
+}
+
+/** 当目标交互课件不存在时抛出的领域异常 */
+export class LabNotFoundError extends Error {
+  /** 机器可读错误码 */
+  readonly code = 'LAB_NOT_FOUND';
+
+  constructor(id: string) {
+    super(`未找到交互课件：${id}`);
+    this.name = 'LabNotFoundError';
   }
 }
 
@@ -61,10 +74,16 @@ function toMilestoneKind(raw: string | null): MilestoneKind | null {
   return null;
 }
 
+function toLabStatus(raw: string): InteractiveLabStatus {
+  if (raw === 'ready' || raw === 'healing' || raw === 'failed') return raw;
+  return 'ready';
+}
+
 function mapSessionRow(row: typeof learningSessions.$inferSelect): LearningSession {
   return {
     id: row.id,
     title: row.title,
+    activeLabId: row.activeLabId ?? null,
     modelProvider: toProvider(row.modelProvider),
     modelName: row.modelName ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -89,8 +108,27 @@ function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
   };
 }
 
+function mapLabRow(row: typeof interactiveLabs.$inferSelect): InteractiveLab {
+  return {
+    id: row.id,
+    sessionId: row.sessionId,
+    turnId: row.turnId ?? null,
+    title: row.title,
+    objective: row.objective,
+    prompt: row.prompt,
+    html: row.html,
+    snapshot: row.snapshot ?? null,
+    repairCount: row.repairCount,
+    maxRepairs: row.maxRepairs,
+    status: toLabStatus(row.status),
+    lastError: row.lastError ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
 /**
- * 创建基于 PostgreSQL + Drizzle ORM 的学习会话与回合消息仓储。
+ * 创建基于 PostgreSQL + Drizzle ORM 的学习会话、回合消息与交互课件仓储。
  * @param database PostgreSQL 客户端实例
  * @returns
  */
@@ -144,7 +182,7 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 读取会话详情（含按时间正序排列的全部历史回合）。
+     * 读取会话详情（含按时间正序排列的全部历史回合与全部历史交互课件）。
      * @param id 会话 UUID
      * @returns
      */
@@ -152,20 +190,28 @@ export function createSessionRepository(database: DatabaseClient) {
       const session = await this.getSessionById(id);
       if (!session) throw new SessionNotFoundError(id);
 
-      const turnRows = await db
-        .select()
-        .from(learningTurns)
-        .where(eq(learningTurns.sessionId, id))
-        .orderBy(asc(learningTurns.createdAt));
+      const [turnRows, labRows] = await Promise.all([
+        db
+          .select()
+          .from(learningTurns)
+          .where(eq(learningTurns.sessionId, id))
+          .orderBy(asc(learningTurns.createdAt)),
+        db
+          .select()
+          .from(interactiveLabs)
+          .where(eq(interactiveLabs.sessionId, id))
+          .orderBy(desc(interactiveLabs.createdAt)),
+      ]);
 
       return {
         session,
         turns: turnRows.map(mapTurnRow),
+        labs: labRows.map(mapLabRow),
       };
     },
 
     /**
-     * 更新会话标题或最近使用的模型信息。
+     * 更新会话标题、激活课件或最近使用的模型信息。
      * @param id 会话 UUID
      * @param patch 待更新字段子集
      * @returns
@@ -174,6 +220,7 @@ export function createSessionRepository(database: DatabaseClient) {
       id: string,
       patch: {
         title?: string;
+        activeLabId?: string | null;
         modelProvider?: ModelProvider | null;
         modelName?: string | null;
       },
@@ -223,7 +270,7 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 更新指定回合的正文、思考内容、工具调用明细及终态。
+     * 更新指定回合的正文、思考内容、工具调用明细、关联课件及终态。
      * @param turnId 回合 UUID
      * @param patch 待更新字段
      * @returns
@@ -263,8 +310,90 @@ export function createSessionRepository(database: DatabaseClient) {
       const row = rows[0];
       return row ? mapTurnRow(row) : null;
     },
+
+    /**
+     * 持久化一个新的交互式 HTML/Canvas 课件并自动设为会话当前激活课件。
+     * @param input 课件字段
+     * @returns
+     */
+    async createLab(input: {
+      sessionId: string;
+      turnId?: string | null;
+      title: string;
+      objective: string;
+      prompt: string;
+      html: string;
+      maxRepairs?: number;
+    }): Promise<InteractiveLab> {
+      return db.transaction(async (tx) => {
+        const [inserted] = await tx
+          .insert(interactiveLabs)
+          .values({
+            sessionId: input.sessionId,
+            turnId: input.turnId ?? null,
+            title: input.title,
+            objective: input.objective,
+            prompt: input.prompt,
+            html: input.html,
+            maxRepairs: input.maxRepairs ?? 2,
+            status: 'ready',
+          })
+          .returning();
+        if (!inserted) throw new Error('Failed to create interactive lab');
+
+        await tx
+          .update(learningSessions)
+          .set({ activeLabId: inserted.id, updatedAt: new Date() })
+          .where(eq(learningSessions.id, input.sessionId));
+
+        return mapLabRow(inserted);
+      });
+    },
+
+    /**
+     * 按 UUID 读取单个交互课件。
+     * @param labId 课件 UUID
+     * @returns
+     */
+    async getLabById(labId: string): Promise<InteractiveLab | null> {
+      const rows = await db
+        .select()
+        .from(interactiveLabs)
+        .where(eq(interactiveLabs.id, labId))
+        .limit(1);
+      const row = rows[0];
+      return row ? mapLabRow(row) : null;
+    },
+
+    /**
+     * 更新交互课件的 HTML、画布快照、修复计数或运行状态。
+     * @param labId 课件 UUID
+     * @param patch 待更新字段
+     * @returns
+     */
+    async updateLab(
+      labId: string,
+      patch: {
+        html?: string;
+        snapshot?: BridgeSnapshot | null;
+        repairCount?: number;
+        status?: InteractiveLabStatus;
+        lastError?: string | null;
+      },
+    ): Promise<InteractiveLab> {
+      const [updated] = await db
+        .update(interactiveLabs)
+        .set({
+          ...patch,
+          updatedAt: new Date(),
+        })
+        .where(eq(interactiveLabs.id, labId))
+        .returning();
+      if (!updated) throw new LabNotFoundError(labId);
+      return mapLabRow(updated);
+    },
   };
 }
 
-/** 学习会话与回合仓储实例类型 */
+/** 学习会话与交互课件仓储实例类型 */
 export type SessionRepository = ReturnType<typeof createSessionRepository>;

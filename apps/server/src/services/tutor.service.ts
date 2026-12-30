@@ -1,12 +1,13 @@
 import type {
   BridgeSnapshot,
   CreateTurnInput,
+  InteractiveLab,
   LlmStreamPort,
   TurnRecord,
   TurnToolCallRecord,
 } from '@code-tutor/shared';
-import { Agent } from '@mariozechner/pi-agent-core';
-import type { Message, TextContent } from '@mariozechner/pi-ai';
+import { Agent, type AgentTool } from '@mariozechner/pi-agent-core';
+import { Type, type Message, type TextContent } from '@mariozechner/pi-ai';
 import { resolvePiModel } from '../agent/pi-model-factory.js';
 import { createPiStreamFn } from '../agent/pi-stream-adapter.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
@@ -15,12 +16,17 @@ import {
   SessionNotFoundError,
   type SessionRepository,
 } from '../repositories/session.repository.js';
+import type { LabService } from './lab.service.js';
 
 const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 苏格拉底式计算机科学深度学习私教。
 教学原则：
 1. 先诊断学习者当前的理解盲区，循序渐进通过反问、类比与关键不变量引导思考，避免一上来直接剧透完整答案。
-2. 回答保持精炼、结构清晰，鼓励学习者用自己的语言推导结论。
-3. 若上下文附带了历史薄弱概念或画布状态快照，请结合这些信息给出个性化引导。`;
+2. 讲解抽象算法、分布式协议或运行时机制时，优先调用 generate_interactive_lab 工具生成可调节参数、可单步推演的交互课件。
+3. 若上下文附带了交互课件的最新画布状态快照或里程碑事件，请直接结合快照中的具体参数与实验现象给出精准点拨。`;
+
+const TOOL_LABELS: Record<string, string> = {
+  generate_interactive_lab: '正在生成交互式实验课件...',
+};
 
 /** 创建 Pi 私教流式对话编排服务所需依赖 */
 export interface TutorServiceDependencies {
@@ -28,6 +34,8 @@ export interface TutorServiceDependencies {
   sessionRepo: SessionRepository;
   /** 知识图谱仓储（用于在 convertToLlm 钩子中召回薄弱概念上下文） */
   memoryRepo: ReturnType<typeof createMemoryRepository>;
+  /** 独立交互课件生成与状态快照服务 */
+  labService: LabService;
   /** 基于 Redis Stream 的 SSE 事件总线 */
   sseBus: SseEventBus;
   /** 可选最外层 LLM 测试接缝 */
@@ -37,6 +45,16 @@ export interface TutorServiceDependencies {
 interface ActiveTurnHandle {
   abort: () => void;
   sessionId: string;
+}
+
+function formatMilestonePrompt(input: NonNullable<CreateTurnInput['milestone']>): string {
+  const kindLabel: Record<typeof input.kind, string> = {
+    stuck: '卡壳求助',
+    repeated_mistake: '连续答错',
+    lab_complete: '实验通关',
+    checkpoint: '关键检查点',
+  };
+  return `[交互课件里程碑 · ${kindLabel[input.kind]}] ${input.summary}`;
 }
 
 function hydrateHistoryToPiMessages(turns: TurnRecord[]): Message[] {
@@ -71,8 +89,8 @@ function hydrateHistoryToPiMessages(turns: TurnRecord[]): Message[] {
 
 /**
  * 创建单主 Pi Agent 私教编排服务：
- * 负责苏格拉底式对话、多模型路由、Redis Stream SSE 推送与优雅中断。
- * @param deps 仓储、SSE 总线与最外层 LLM 接缝
+ * 负责苏格拉底式对话、独立课件子调用工具、`convertToLlm` 快照注入、里程碑主动点拨与 Redis Stream SSE 推送。
+ * @param deps 仓储、课件服务、SSE 总线与最外层 LLM 接缝
  * @returns
  */
 export function createTutorService(deps: TutorServiceDependencies) {
@@ -80,9 +98,9 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
   return {
     /**
-     * 启动一轮实时私教流式对话：立即在 PostgreSQL 创建用户与流式助手回合，并异步驱动 Pi Agent 写入 Redis Stream。
+     * 启动一轮实时私教流式对话（或课件里程碑主动点拨）。
      * @param sessionId 目标学习会话 UUID
-     * @param input 用户提问、模型配置与可选画布快照
+     * @param input 用户提问或里程碑载荷、模型配置与画布快照
      * @returns
      */
     async startTurn(
@@ -92,7 +110,26 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const detail = await deps.sessionRepo.getSessionDetail(sessionId);
       if (!detail) throw new SessionNotFoundError(sessionId);
 
-      const userContent = input.message.trim();
+      const effectiveLabId = input.labId ?? detail.session.activeLabId ?? null;
+
+      let latestSnapshot: BridgeSnapshot | null =
+        input.milestone?.snapshot ?? input.snapshot ?? null;
+      if (!latestSnapshot && effectiveLabId) {
+        const currentLab = await deps.sessionRepo.getLabById(effectiveLabId);
+        if (currentLab?.snapshot) {
+          latestSnapshot = currentLab.snapshot;
+        }
+      } else if (latestSnapshot && effectiveLabId) {
+        await deps.labService.syncSnapshot(effectiveLabId, latestSnapshot).catch(() => {});
+      }
+
+      const userContent = input.milestone
+        ? input.message?.trim() || formatMilestonePrompt(input.milestone)
+        : (input.message?.trim() ?? '');
+      if (!userContent) {
+        throw new Error('提问内容与里程碑事件不能同时为空');
+      }
+
       const nextTitle =
         detail.turns.length === 0 && detail.session.title === '新学习会话'
           ? userContent.slice(0, 36)
@@ -105,10 +142,12 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       const userTurn = await deps.sessionRepo.createTurn({
         sessionId,
-        role: 'user',
+        role: input.milestone ? 'milestone' : 'user',
         content: userContent,
         status: 'completed',
-        snapshot: input.snapshot ?? null,
+        labId: effectiveLabId,
+        milestoneKind: input.milestone?.kind ?? null,
+        snapshot: latestSnapshot,
       });
 
       const assistantTurn = await deps.sessionRepo.createTurn({
@@ -117,6 +156,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         content: '',
         thinking: '',
         status: 'streaming',
+        labId: effectiveLabId,
       });
 
       const turnId = assistantTurn.id;
@@ -129,7 +169,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
         historyTurns: detail.turns,
         userContent,
         input,
-        latestSnapshot: input.snapshot ?? null,
+        latestSnapshot,
+        effectiveLabId,
       });
 
       return { turnId, userTurnId: userTurn.id, sessionId };
@@ -164,7 +205,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
     },
 
     /**
-     * 内部执行单主 Pi Agent 回合并将结构化增量写入 Redis Stream。
+     * 内部执行单主 Pi Agent 回合：挂载独立课件生成工具与 `convertToLlm` 动态上下文注入。
      * @param ctx 回合执行上下文
      */
     async executeAgentTurn(ctx: {
@@ -175,15 +216,61 @@ export function createTutorService(deps: TutorServiceDependencies) {
       userContent: string;
       input: CreateTurnInput;
       latestSnapshot: BridgeSnapshot | null;
+      effectiveLabId: string | null;
     }): Promise<void> {
       const { sessionId, turnId, userTurnId, input } = ctx;
       let accumulatedText = '';
       let accumulatedThinking = '';
+      const labState: { current: InteractiveLab | null } = { current: null };
       const toolCalls: TurnToolCallRecord[] = [];
       let abortedByUser = false;
 
       const model = resolvePiModel(input.modelConfig);
       const streamFn = createPiStreamFn(deps.llm, 'tutor');
+
+      const generateLabParams = Type.Object({
+        title: Type.String({ description: '课件标题' }),
+        objective: Type.String({ description: '核心教学目标' }),
+        prompt: Type.String({ description: '交互参数、步进控制与可视化细节要求' }),
+      });
+
+      const generateLabTool: AgentTool<typeof generateLabParams> = {
+        name: 'generate_interactive_lab',
+        label: '生成交互式实验课件',
+        description:
+          '通过独立模型子调用生成单文件自包含交互式 HTML/Canvas/SVG 实验课件，仅返回精简元数据。',
+        parameters: generateLabParams,
+        async execute(_toolCallId, params, signal) {
+          const lab = await deps.labService.generateLab({
+            sessionId,
+            turnId,
+            title: params.title,
+            objective: params.objective,
+            prompt: params.prompt,
+            modelConfig: input.modelConfig,
+            signal,
+          });
+          labState.current = lab;
+
+          await deps.sseBus.publish(turnId, sessionId, {
+            type: 'lab_generated',
+            lab,
+          });
+
+          // 架构不变量：严禁将完整 HTML 写入主对话历史，只回传精简元数据
+          const compactMetadata = {
+            labId: lab.id,
+            title: lab.title,
+            objective: lab.objective,
+            status: lab.status,
+            note: '交互课件已生成并自动呈现在右侧动态舞台，请围绕该实验引导学习者操作。',
+          };
+          return {
+            content: [{ type: 'text', text: JSON.stringify(compactMetadata) }],
+            details: { labId: lab.id, title: lab.title },
+          };
+        },
+      };
 
       const weakConceptSummary = await deps.memoryRepo
         .listGraph()
@@ -205,7 +292,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           systemPrompt: SOCRATIC_SYSTEM_PROMPT,
           model,
           thinkingLevel: 'low',
-          tools: [],
+          tools: [generateLabTool],
           messages: hydrateHistoryToPiMessages(ctx.historyTurns),
         },
         convertToLlm: (agentMessages) => {
@@ -218,6 +305,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
           if (ctx.latestSnapshot) {
             contextLines.push(
               `[最新交互课件画布快照 syncState] ${JSON.stringify(ctx.latestSnapshot)}`,
+            );
+          }
+          if (input.milestone) {
+            contextLines.push(
+              `[里程碑唤醒事件] kind=${input.milestone.kind}, summary=${input.milestone.summary}`,
             );
           }
           if (weakConceptSummary.length > 0) {
@@ -276,12 +368,15 @@ export function createTutorService(deps: TutorServiceDependencies) {
             type: 'tool_start',
             toolCallId: event.toolCallId,
             toolName: event.toolName,
-            label: `正在调用工具 ${event.toolName}...`,
+            label: TOOL_LABELS[event.toolName] ?? `正在调用工具 ${event.toolName}...`,
           });
         } else if (event.type === 'tool_execution_end') {
-          const summary = event.isError
-            ? `工具 ${event.toolName} 执行失败`
-            : `已完成 ${event.toolName}`;
+          const summary =
+            event.toolName === 'generate_interactive_lab' && labState.current
+              ? `已生成交互课件「${labState.current.title}」`
+              : event.isError
+                ? `工具 ${event.toolName} 执行失败`
+                : `已完成 ${event.toolName}`;
           toolCalls.push({
             toolCallId: event.toolCallId,
             toolName: event.toolName,
@@ -326,6 +421,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
             thinking: accumulatedThinking,
             status: 'aborted',
             toolCalls,
+            labId: labState.current?.id ?? ctx.effectiveLabId,
           });
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'turn_aborted',
@@ -345,6 +441,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
             thinking: accumulatedThinking,
             status: 'error',
             toolCalls,
+            labId: labState.current?.id ?? ctx.effectiveLabId,
           });
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'error',
@@ -365,11 +462,13 @@ export function createTutorService(deps: TutorServiceDependencies) {
           }
         }
 
+        const finalLabId = labState.current?.id ?? ctx.effectiveLabId;
         await deps.sessionRepo.updateTurn(turnId, {
           content: accumulatedText,
           thinking: accumulatedThinking,
           status: 'completed',
           toolCalls,
+          labId: finalLabId,
         });
 
         await deps.sseBus.publish(turnId, sessionId, {
@@ -377,6 +476,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           turnId,
           text: accumulatedText,
           thinking: accumulatedThinking,
+          labId: finalLabId,
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -385,6 +485,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           thinking: accumulatedThinking,
           status: abortedByUser ? 'aborted' : 'error',
           toolCalls,
+          labId: labState.current?.id ?? ctx.effectiveLabId,
         });
 
         if (abortedByUser) {

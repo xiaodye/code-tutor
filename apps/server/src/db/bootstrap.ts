@@ -49,11 +49,14 @@ CREATE TABLE IF NOT EXISTS learning_evidences (
 CREATE TABLE IF NOT EXISTS learning_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   title TEXT NOT NULL DEFAULT '新学习会话',
+  active_lab_id UUID,
   model_provider TEXT,
   model_name TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE learning_sessions ADD COLUMN IF NOT EXISTS active_lab_id UUID;
 
 CREATE TABLE IF NOT EXISTS learning_turns (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -72,6 +75,26 @@ CREATE TABLE IF NOT EXISTS learning_turns (
 
 CREATE INDEX IF NOT EXISTS learning_turns_session_created_idx
   ON learning_turns (session_id, created_at);
+
+CREATE TABLE IF NOT EXISTS interactive_labs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id UUID NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
+  turn_id UUID,
+  title TEXT NOT NULL,
+  objective TEXT NOT NULL DEFAULT '',
+  prompt TEXT NOT NULL DEFAULT '',
+  html TEXT NOT NULL,
+  snapshot JSONB,
+  repair_count INTEGER NOT NULL DEFAULT 0,
+  max_repairs INTEGER NOT NULL DEFAULT 2,
+  status TEXT NOT NULL DEFAULT 'ready',
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS interactive_labs_session_created_idx
+  ON interactive_labs (session_id, created_at DESC);
 `;
 
 /**

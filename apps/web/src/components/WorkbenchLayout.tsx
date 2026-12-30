@@ -1,8 +1,9 @@
 import type { StageTab } from '@code-tutor/shared';
 import { Tabs } from '@heroui/react';
-import { useRouterState } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Code2, FlaskConical, Network } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useWorkbench } from '../state/workbench-context';
 import { ChatPanel } from './ChatPanel';
 import { TopBar } from './TopBar';
 
@@ -28,6 +29,17 @@ function pathnameToTab(pathname: string): StageTab {
 export function WorkbenchLayout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeTab = pathnameToTab(pathname);
+  const navigate = useNavigate();
+  const { lastAutoSwitchedLabId, clearAutoSwitchSignal } = useWorkbench();
+
+  // 收到后端 SSE lab_generated 事件时，自动将右侧舞台平滑切换至「交互课件」标签页
+  useEffect(() => {
+    if (!lastAutoSwitchedLabId) return;
+    clearAutoSwitchSignal();
+    if (pathname !== '/') {
+      void navigate({ to: '/' });
+    }
+  }, [clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
 
   return (
     <div

@@ -7,9 +7,11 @@ import { createSseEventBus } from './redis/sse-bus.js';
 import { createMemoryRepository } from './repositories/memory.repository.js';
 import { createSessionRepository } from './repositories/session.repository.js';
 import { createHealthRoutes } from './routes/health.js';
+import { createLabRoutes } from './routes/labs.js';
 import { createMemoryRoutes } from './routes/memory.js';
 import { createSessionRoutes } from './routes/sessions.js';
 import { createHealthService } from './services/health.service.js';
+import { createLabService } from './services/lab.service.js';
 import { createMemoryService } from './services/memory.service.js';
 import { createTutorService } from './services/tutor.service.js';
 
@@ -49,9 +51,14 @@ export function createApp(deps: AppDependencies) {
   const memoryService = createMemoryService(deps.database);
   const sessionRepo = createSessionRepository(deps.database);
   const sseBus = createSseEventBus(deps.redis);
+  const labService = createLabService({
+    sessionRepo,
+    llm: deps.llm,
+  });
   const tutorService = createTutorService({
     sessionRepo,
     memoryRepo,
+    labService,
     sseBus,
     llm: deps.llm,
   });
@@ -59,6 +66,7 @@ export function createApp(deps: AppDependencies) {
   app.route('/api', createHealthRoutes(healthService));
   app.route('/api', createMemoryRoutes(memoryService));
   app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
+  app.route('/api', createLabRoutes(labService));
 
   return app;
 }

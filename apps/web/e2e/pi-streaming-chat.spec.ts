@@ -63,6 +63,7 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
         body: JSON.stringify({
           id: SESSION_ID,
           title: '新学习会话',
+          activeLabId: null,
           modelProvider: 'deepseek',
           modelName: 'deepseek-reasoner',
           createdAt: '2026-12-31T00:00:00.000Z',
@@ -104,6 +105,7 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
             turnId: TURN_ID,
             text: '先别急着背结论：如果图里存在负权边，出队节点的距离还有可能被缩短吗？',
             thinking: '先诊断学习者对非负权边贪心性质的理解。',
+            labId: null,
           },
         },
       ]);

@@ -1,5 +1,6 @@
 import { Button } from '@heroui/react';
-import { Brain, Plus, Radio, Send, Sparkles, Square, Wrench } from 'lucide-react';
+import { useNavigate } from '@tanstack/react-router';
+import { Brain, FlaskConical, Plus, Radio, Send, Sparkles, Square, Wrench } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useWorkbench } from '../state/workbench-context';
 
@@ -15,9 +16,11 @@ export function ChatPanel() {
     isStreaming,
     stopStreaming,
     activeDemo,
+    selectLab,
     bridge,
   } = useWorkbench();
   const [draft, setDraft] = useState('');
+  const navigate = useNavigate();
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -134,6 +137,24 @@ export function ChatPanel() {
             <p className="whitespace-pre-wrap">
               {msg.text || (msg.status === 'streaming' ? '思考与生成中...' : '')}
             </p>
+
+            {msg.labId ? (
+              <div className="mt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-testid="reopen-message-lab-btn"
+                  onPress={() => {
+                    selectLab(msg.labId ?? null);
+                    void navigate({ to: '/' });
+                  }}
+                  className="h-6 gap-1 rounded-md px-2 text-[11px]"
+                >
+                  <FlaskConical className="h-3 w-3 text-[var(--ct-accent)]" />
+                  <span>在右侧舞台打开此课件</span>
+                </Button>
+              </div>
+            ) : null}
           </article>
         ))}
       </div>
