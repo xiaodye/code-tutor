@@ -306,8 +306,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     readStoredThemePreference,
     () => 'system',
   );
+  // 仅在偏好为「跟随系统」时订阅 prefers-color-scheme 变化，切换手动主题时立即清理监听
+  const subscribeActiveSystemTheme = useCallback(
+    (listener: () => void) =>
+      themePreference === 'system' ? subscribeSystemTheme(listener) : () => {},
+    [themePreference],
+  );
   const systemTheme = useSyncExternalStore<ThemeMode>(
-    subscribeSystemTheme,
+    subscribeActiveSystemTheme,
     readSystemTheme,
     () => 'dark',
   );

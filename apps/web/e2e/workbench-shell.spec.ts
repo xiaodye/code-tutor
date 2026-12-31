@@ -80,11 +80,24 @@ test.describe('Workbench shell redesign', () => {
     await expect(page.getByTestId('settings-tab-model')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('provider-btn-openai')).toBeVisible();
 
-    // Switch to Appearance tab -> verify system is selected, then lock to light
+    // Switch to Appearance tab -> verify system is selected, test light, dark, return to system, then lock to light
     await page.getByTestId('settings-tab-appearance').click();
     await expect(page.getByTestId('theme-option-system')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('theme-resolved-indicator')).toContainText('浅色');
 
+    await page.getByTestId('theme-option-dark').click();
+    await expect(page.getByTestId('theme-option-dark')).toHaveAttribute('aria-pressed', 'true');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect
+      .poll(() => frame.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor))
+      .toBe('rgb(19, 20, 23)');
+
+    // Return to system -> immediately resumes following current OS light appearance
+    await page.getByTestId('theme-option-system').click();
+    await expect(page.getByTestId('theme-option-system')).toHaveAttribute('aria-pressed', 'true');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+
+    // Lock explicitly to light before testing anti-FOUC reload under dark OS
     await page.getByTestId('theme-option-light').click();
     await expect(page.getByTestId('theme-option-light')).toHaveAttribute('aria-pressed', 'true');
     await expect(html).toHaveAttribute('data-theme', 'light');

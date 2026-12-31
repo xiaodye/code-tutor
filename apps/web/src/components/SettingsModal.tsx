@@ -106,30 +106,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 }
 
 function SettingsModalDialog({ onClose }: { onClose: () => void }) {
-  const {
-    modelConfig,
-    hasModelConfig,
-    saveModelConfig,
-    clearModelConfig,
-    theme,
-    themePreference,
-    setThemePreference,
-    health,
-    healthError,
-    healthLoading,
-    isHealthDegraded,
-    refreshHealth,
-    totalTokens,
-    settingsTab,
-    setSettingsTab,
-  } = useWorkbench();
-
-  const [provider, setProvider] = useState<ModelProvider>(modelConfig?.provider ?? 'openai');
-  const [modelName, setModelName] = useState(modelConfig?.model ?? 'gpt-4.1');
-  const [apiKey, setApiKey] = useState(modelConfig?.apiKey ?? '');
-  const [baseUrl, setBaseUrl] = useState(modelConfig?.baseUrl ?? '');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const { isHealthDegraded, settingsTab, setSettingsTab } = useWorkbench();
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -142,37 +119,6 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [onClose]);
-
-  const activeProvider = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0];
-
-  const handleEnableLive = async () => {
-    setErrorMsg(null);
-    const trimmedModel = modelName.trim() || activeProvider.defaultModel;
-    const trimmedKey = apiKey.trim();
-    if (activeProvider.requiresKey && !trimmedKey) {
-      setErrorMsg(`请填写 ${activeProvider.label} API Key，或选择本地 Ollama 模式`);
-      return;
-    }
-
-    const nextConfig: ModelConfig = {
-      provider,
-      model: trimmedModel,
-      ...(trimmedKey ? { apiKey: trimmedKey } : {}),
-      ...(baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}),
-    };
-
-    await saveModelConfig(nextConfig);
-    setSavedNotice(true);
-    onClose();
-  };
-
-  const pgOk = health?.services.postgres.ok ?? false;
-  const redisOk = health?.services.redis.ok ?? false;
-  const overallStatusText = healthLoading
-    ? '正在检测后端服务...'
-    : isHealthDegraded
-      ? healthError || '后端服务处于降级状态'
-      : 'PG + Redis 就绪';
 
   return (
     <div
@@ -243,328 +189,382 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          {settingsTab === 'model' ? (
-            <div data-testid="settings-panel-model">
-              <p className="text-xs leading-relaxed text-[var(--ct-text-2)]">
-                {hasModelConfig
-                  ? '已配置实时 Pi 私教模型，可创建多轮个人会话，也可随时在左侧体验只读内置示例。'
-                  : '配置主流模型提供商或本地 Ollama 后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
-              </p>
-
-              <div className="mt-4 space-y-4">
-                <div>
-                  <label className="mb-2 block text-xs font-medium text-[var(--ct-text-2)]">
-                    模型提供商
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {PROVIDERS.map((item) => (
-                      <Button
-                        key={item.id}
-                        size="sm"
-                        data-testid={`provider-btn-${item.id}`}
-                        variant={provider === item.id ? 'primary' : 'outline'}
-                        onPress={() => {
-                          setProvider(item.id);
-                          setModelName(item.defaultModel);
-                          setErrorMsg(null);
-                          setSavedNotice(false);
-                        }}
-                        className="h-8 rounded-lg px-3 text-xs font-medium"
-                      >
-                        {item.label}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="model-name-input"
-                    className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
-                  >
-                    模型名称
-                  </label>
-                  <input
-                    id="model-name-input"
-                    data-testid="model-name-input"
-                    type="text"
-                    value={modelName}
-                    onChange={(e) => {
-                      setModelName(e.target.value);
-                      setErrorMsg(null);
-                      setSavedNotice(false);
-                    }}
-                    placeholder={activeProvider.placeholder}
-                    className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="api-key-input"
-                    className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
-                  >
-                    API Key（本地 Ollama 可留空）
-                  </label>
-                  <input
-                    id="api-key-input"
-                    data-testid="api-key-input"
-                    type="password"
-                    value={apiKey}
-                    onChange={(e) => {
-                      setApiKey(e.target.value);
-                      setErrorMsg(null);
-                      setSavedNotice(false);
-                    }}
-                    placeholder={activeProvider.requiresKey ? 'sk-...' : '本地 Ollama 无需填写'}
-                    className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="base-url-input"
-                    className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
-                  >
-                    自定义 Base URL（可选）
-                  </label>
-                  <input
-                    id="base-url-input"
-                    data-testid="base-url-input"
-                    type="url"
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder={
-                      provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : '留空使用官方默认端点'
-                    }
-                    className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {errorMsg ? (
-                <p
-                  data-testid="settings-error-notice"
-                  className="mt-4 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
-                >
-                  {errorMsg}
-                </p>
-              ) : null}
-
-              {savedNotice ? (
-                <p
-                  data-testid="settings-saved-notice"
-                  className="mt-4 rounded-lg border border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] px-3 py-2 text-xs text-[var(--ct-green)]"
-                >
-                  已保存实时 Pi 私教配置（{activeProvider.label} ·{' '}
-                  {modelName || activeProvider.defaultModel}）
-                </p>
-              ) : null}
-
-              <div className="mt-6 flex items-center justify-between gap-2">
-                {hasModelConfig ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    data-testid="switch-to-demo-btn"
-                    onPress={() => {
-                      clearModelConfig();
-                      onClose();
-                    }}
-                    className="h-9 rounded-lg px-3 text-xs font-medium"
-                  >
-                    清除模型配置
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onPress={onClose}
-                    className="h-9 rounded-lg px-3 text-xs font-medium"
-                  >
-                    先看内置示例
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="primary"
-                  data-testid="save-model-settings-btn"
-                  onPress={() => void handleEnableLive()}
-                  className="h-9 rounded-lg px-4 text-xs font-medium"
-                >
-                  启用实时私教
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {settingsTab === 'appearance' ? (
-            <div data-testid="settings-panel-appearance" className="space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs leading-relaxed text-[var(--ct-text-2)]">
-                  选择工作台与交互课件沙箱的明暗主题模式，切换即刻同步并持久保存。
-                </p>
-                <span
-                  data-testid="theme-resolved-indicator"
-                  className="shrink-0 rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--ct-text-2)]"
-                >
-                  当前生效：{theme === 'dark' ? '深色' : '浅色'}
-                </span>
-              </div>
-
-              <div
-                role="group"
-                aria-label="外观主题选择"
-                className="grid grid-cols-1 gap-2 sm:grid-cols-3"
-              >
-                {THEME_OPTIONS.map((option) => {
-                  const Icon = option.icon;
-                  const active = themePreference === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      data-testid={`theme-option-${option.id}`}
-                      aria-pressed={active}
-                      onClick={() => setThemePreference(option.id)}
-                      className={`flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-colors ${
-                        active
-                          ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)] text-[var(--ct-text)]'
-                          : 'border-[var(--ct-border)] bg-[var(--ct-surface-2)]/60 text-[var(--ct-text-2)] hover:border-[var(--ct-border-strong)] hover:text-[var(--ct-text)]'
-                      }`}
-                    >
-                      <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
-                          active
-                            ? 'border-[var(--ct-accent)]/40 bg-[var(--ct-surface)] text-[var(--ct-accent-ink)]'
-                            : 'border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-text-2)]'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" strokeWidth={1.5} />
-                      </span>
-                      <div>
-                        <div className="text-xs font-medium text-[var(--ct-text)]">
-                          {option.label}
-                        </div>
-                        <p className="mt-0.5 text-[11px] leading-snug text-[var(--ct-text-3)]">
-                          {option.description}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          {settingsTab === 'status' ? (
-            <div data-testid="settings-panel-status" className="space-y-4">
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface-2)]/60 px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      healthLoading
-                        ? 'bg-[var(--ct-text-3)]'
-                        : isHealthDegraded
-                          ? 'bg-[var(--ct-red)]'
-                          : 'bg-[var(--ct-green)]'
-                    }`}
-                  />
-                  <div className="min-w-0">
-                    <p
-                      data-testid="health-status-summary"
-                      className="text-xs font-medium text-[var(--ct-text)]"
-                    >
-                      {overallStatusText}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
-                      用于持久化学习会话、交互课件与异步记忆图谱任务
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  data-testid="refresh-health-btn"
-                  aria-label="重新检测后端状态"
-                  isDisabled={healthLoading}
-                  onPress={() => void refreshHealth()}
-                  className="h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${healthLoading ? 'animate-spin' : ''}`}
-                    strokeWidth={1.5}
-                  />
-                  <span>重新检测</span>
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div
-                  data-testid="health-postgres-status"
-                  className="rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--ct-text)]">PostgreSQL</span>
-                    <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        healthLoading
-                          ? 'text-[var(--ct-text-3)]'
-                          : pgOk
-                            ? 'text-[var(--ct-green)]'
-                            : 'text-[var(--ct-red)]'
-                      }`}
-                    >
-                      {healthLoading ? '检测中' : pgOk ? '正常' : '异常'}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-[var(--ct-text-2)]">
-                    {health ? `${health.services.postgres.latencyMs}ms` : '--'}
-                  </p>
-                </div>
-
-                <div
-                  data-testid="health-redis-status"
-                  className="rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--ct-text)]">Redis</span>
-                    <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        healthLoading
-                          ? 'text-[var(--ct-text-3)]'
-                          : redisOk
-                            ? 'text-[var(--ct-green)]'
-                            : 'text-[var(--ct-red)]'
-                      }`}
-                    >
-                      {healthLoading ? '检测中' : redisOk ? '正常' : '异常'}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-[var(--ct-text-2)]">
-                    {health ? `${health.services.redis.latencyMs}ms` : '--'}
-                  </p>
-                </div>
-              </div>
-
-              <div
-                data-testid="token-usage-stat"
-                className="flex items-center justify-between rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
-              >
-                <div>
-                  <p className="text-xs font-medium text-[var(--ct-text)]">累计 Token 用量</p>
-                  <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
-                    本次打开工作台以来实时私教对话累计消耗
-                  </p>
-                </div>
-                <span className="font-mono text-sm font-medium tabular-nums text-[var(--ct-text)]">
-                  {totalTokens} tokens
-                </span>
-              </div>
-            </div>
-          ) : null}
+          {settingsTab === 'model' ? <ModelSettingsTab onClose={onClose} /> : null}
+          {settingsTab === 'appearance' ? <AppearanceSettingsTab /> : null}
+          {settingsTab === 'status' ? <SystemStatusTab /> : null}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ModelSettingsTab({ onClose }: { onClose: () => void }) {
+  const { modelConfig, hasModelConfig, saveModelConfig, clearModelConfig } = useWorkbench();
+  const [provider, setProvider] = useState<ModelProvider>(modelConfig?.provider ?? 'openai');
+  const [modelName, setModelName] = useState(modelConfig?.model ?? 'gpt-4.1');
+  const [apiKey, setApiKey] = useState(modelConfig?.apiKey ?? '');
+  const [baseUrl, setBaseUrl] = useState(modelConfig?.baseUrl ?? '');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  const activeProvider = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0];
+
+  const handleEnableLive = async () => {
+    setErrorMsg(null);
+    const trimmedModel = modelName.trim() || activeProvider.defaultModel;
+    const trimmedKey = apiKey.trim();
+    if (activeProvider.requiresKey && !trimmedKey) {
+      setErrorMsg(`请填写 ${activeProvider.label} API Key，或选择本地 Ollama 模式`);
+      return;
+    }
+
+    const nextConfig: ModelConfig = {
+      provider,
+      model: trimmedModel,
+      ...(trimmedKey ? { apiKey: trimmedKey } : {}),
+      ...(baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}),
+    };
+
+    await saveModelConfig(nextConfig);
+    setSavedNotice(true);
+    onClose();
+  };
+
+  return (
+    <div data-testid="settings-panel-model">
+      <p className="text-xs leading-relaxed text-[var(--ct-text-2)]">
+        {hasModelConfig
+          ? '已配置实时 Pi 私教模型，可创建多轮个人会话，也可随时在左侧体验只读内置示例。'
+          : '配置主流模型提供商或本地 Ollama 后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
+      </p>
+
+      <div className="mt-4 space-y-4">
+        <div>
+          <label className="mb-2 block text-xs font-medium text-[var(--ct-text-2)]">
+            模型提供商
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {PROVIDERS.map((item) => (
+              <Button
+                key={item.id}
+                size="sm"
+                data-testid={`provider-btn-${item.id}`}
+                variant={provider === item.id ? 'primary' : 'outline'}
+                onPress={() => {
+                  setProvider(item.id);
+                  setModelName(item.defaultModel);
+                  setErrorMsg(null);
+                  setSavedNotice(false);
+                }}
+                className="h-8 rounded-lg px-3 text-xs font-medium"
+              >
+                {item.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="model-name-input"
+            className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
+          >
+            模型名称
+          </label>
+          <input
+            id="model-name-input"
+            data-testid="model-name-input"
+            type="text"
+            value={modelName}
+            onChange={(e) => {
+              setModelName(e.target.value);
+              setErrorMsg(null);
+              setSavedNotice(false);
+            }}
+            placeholder={activeProvider.placeholder}
+            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="api-key-input"
+            className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
+          >
+            API Key（本地 Ollama 可留空）
+          </label>
+          <input
+            id="api-key-input"
+            data-testid="api-key-input"
+            type="password"
+            value={apiKey}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+              setErrorMsg(null);
+              setSavedNotice(false);
+            }}
+            placeholder={activeProvider.requiresKey ? 'sk-...' : '本地 Ollama 无需填写'}
+            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="base-url-input"
+            className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
+          >
+            自定义 Base URL（可选）
+          </label>
+          <input
+            id="base-url-input"
+            data-testid="base-url-input"
+            type="url"
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+            placeholder={
+              provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : '留空使用官方默认端点'
+            }
+            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {errorMsg ? (
+        <p
+          data-testid="settings-error-notice"
+          className="mt-4 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
+        >
+          {errorMsg}
+        </p>
+      ) : null}
+
+      {savedNotice ? (
+        <p
+          data-testid="settings-saved-notice"
+          className="mt-4 rounded-lg border border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] px-3 py-2 text-xs text-[var(--ct-green)]"
+        >
+          已保存实时 Pi 私教配置（{activeProvider.label} ·{' '}
+          {modelName || activeProvider.defaultModel}）
+        </p>
+      ) : null}
+
+      <div className="mt-6 flex items-center justify-between gap-2">
+        {hasModelConfig ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="switch-to-demo-btn"
+            onPress={() => {
+              clearModelConfig();
+              onClose();
+            }}
+            className="h-9 rounded-lg px-3 text-xs font-medium"
+          >
+            清除模型配置
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            onPress={onClose}
+            className="h-9 rounded-lg px-3 text-xs font-medium"
+          >
+            先看内置示例
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="primary"
+          data-testid="save-model-settings-btn"
+          onPress={() => void handleEnableLive()}
+          className="h-9 rounded-lg px-4 text-xs font-medium"
+        >
+          启用实时私教
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function AppearanceSettingsTab() {
+  const { theme, themePreference, setThemePreference } = useWorkbench();
+
+  return (
+    <div data-testid="settings-panel-appearance" className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs leading-relaxed text-[var(--ct-text-2)]">
+          选择工作台与交互课件沙箱的明暗主题模式，切换即刻同步并持久保存。
+        </p>
+        <span
+          data-testid="theme-resolved-indicator"
+          className="shrink-0 rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--ct-text-2)]"
+        >
+          当前生效：{theme === 'dark' ? '深色' : '浅色'}
+        </span>
+      </div>
+
+      <div role="group" aria-label="外观主题选择" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {THEME_OPTIONS.map((option) => {
+          const Icon = option.icon;
+          const active = themePreference === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              data-testid={`theme-option-${option.id}`}
+              aria-pressed={active}
+              onClick={() => setThemePreference(option.id)}
+              className={`flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-colors ${
+                active
+                  ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)] text-[var(--ct-text)]'
+                  : 'border-[var(--ct-border)] bg-[var(--ct-surface-2)]/60 text-[var(--ct-text-2)] hover:border-[var(--ct-border-strong)] hover:text-[var(--ct-text)]'
+              }`}
+            >
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
+                  active
+                    ? 'border-[var(--ct-accent)]/40 bg-[var(--ct-surface)] text-[var(--ct-accent-ink)]'
+                    : 'border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-text-2)]'
+                }`}
+              >
+                <Icon className="h-4 w-4" strokeWidth={1.5} />
+              </span>
+              <div>
+                <div className="text-xs font-medium text-[var(--ct-text)]">{option.label}</div>
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ct-text-3)]">
+                  {option.description}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ServiceStatusCard({
+  testId,
+  name,
+  ok,
+  latencyMs,
+  loading,
+}: {
+  testId: string;
+  name: string;
+  ok: boolean;
+  latencyMs: number | null;
+  loading: boolean;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className="rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
+    >
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-[var(--ct-text)]">{name}</span>
+        <span
+          className={`font-mono text-[11px] tabular-nums ${
+            loading
+              ? 'text-[var(--ct-text-3)]'
+              : ok
+                ? 'text-[var(--ct-green)]'
+                : 'text-[var(--ct-red)]'
+          }`}
+        >
+          {loading ? '检测中' : ok ? '正常' : '异常'}
+        </span>
+      </div>
+      <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-[var(--ct-text-2)]">
+        {latencyMs !== null ? `${latencyMs}ms` : '--'}
+      </p>
+    </div>
+  );
+}
+
+function SystemStatusTab() {
+  const { health, healthError, healthLoading, isHealthDegraded, refreshHealth, totalTokens } =
+    useWorkbench();
+
+  const overallStatusText = healthLoading
+    ? '正在检测后端服务...'
+    : isHealthDegraded
+      ? healthError || '后端服务处于降级状态'
+      : 'PG + Redis 就绪';
+
+  return (
+    <div data-testid="settings-panel-status" className="space-y-4">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface-2)]/60 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 shrink-0 rounded-full ${
+              healthLoading
+                ? 'bg-[var(--ct-text-3)]'
+                : isHealthDegraded
+                  ? 'bg-[var(--ct-red)]'
+                  : 'bg-[var(--ct-green)]'
+            }`}
+          />
+          <div className="min-w-0">
+            <p
+              data-testid="health-status-summary"
+              className="text-xs font-medium text-[var(--ct-text)]"
+            >
+              {overallStatusText}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
+              用于持久化学习会话、交互课件与异步记忆图谱任务
+            </p>
+          </div>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          data-testid="refresh-health-btn"
+          aria-label="重新检测后端状态"
+          isDisabled={healthLoading}
+          onPress={() => void refreshHealth()}
+          className="h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${healthLoading ? 'animate-spin' : ''}`}
+            strokeWidth={1.5}
+          />
+          <span>重新检测</span>
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ServiceStatusCard
+          testId="health-postgres-status"
+          name="PostgreSQL"
+          ok={health?.services.postgres.ok ?? false}
+          latencyMs={health ? health.services.postgres.latencyMs : null}
+          loading={healthLoading}
+        />
+        <ServiceStatusCard
+          testId="health-redis-status"
+          name="Redis"
+          ok={health?.services.redis.ok ?? false}
+          latencyMs={health ? health.services.redis.latencyMs : null}
+          loading={healthLoading}
+        />
+      </div>
+
+      <div
+        data-testid="token-usage-stat"
+        className="flex items-center justify-between rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
+      >
+        <div>
+          <p className="text-xs font-medium text-[var(--ct-text)]">累计 Token 用量</p>
+          <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
+            本次打开工作台以来实时私教对话累计消耗
+          </p>
+        </div>
+        <span className="font-mono text-sm font-medium tabular-nums text-[var(--ct-text)]">
+          {totalTokens} tokens
+        </span>
       </div>
     </div>
   );

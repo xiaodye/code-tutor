@@ -22,11 +22,15 @@ export const MIN_CHAT_WIDTH_PX = 300;
 /** 桌面端双栏拖拽时右侧学习舞台的最小像素宽度硬边界 */
 export const MIN_STAGE_WIDTH_PX = 360;
 
-/** 持久化层允许保存的对话区比例安全下限（在容器宽度未知时用于反序列化兜底） */
-const STORED_MIN_RATIO = 0.15;
+/** 持久化层允许保存的宽屏安全比例下限（避免超宽屏 300px 下限在松手时被回弹裁切） */
+const STORED_MIN_RATIO = 0.05;
 
-/** 持久化层允许保存的对话区比例安全上限（在容器宽度未知时用于反序列化兜底） */
-const STORED_MAX_RATIO = 0.85;
+/** 持久化层允许保存的宽屏安全比例上限（避免超宽屏 360px 下限在松手时被回弹裁切） */
+const STORED_MAX_RATIO = 0.95;
+
+/** 容器宽度尚未测量时的保守默认夹紧区间 */
+const FALLBACK_MIN_RATIO = 0.2;
+const FALLBACK_MAX_RATIO = 0.8;
 
 /** 桌面端默认三区布局状态（会话栏、对话区与学习舞台均展开，40/60 分屏） */
 export const DEFAULT_PANEL_LAYOUT: PanelLayoutState = {
@@ -49,7 +53,7 @@ export const COMPACT_VIEWPORT_BREAKPOINT_PX = 768;
 export function clampChatWidthRatio(ratio: number, containerWidthPx: number): number {
   const safeRatio = Number.isFinite(ratio) ? ratio : DEFAULT_CHAT_WIDTH_RATIO;
   if (!Number.isFinite(containerWidthPx) || containerWidthPx <= 0) {
-    return Math.min(Math.max(safeRatio, STORED_MIN_RATIO), STORED_MAX_RATIO);
+    return Math.min(Math.max(safeRatio, FALLBACK_MIN_RATIO), FALLBACK_MAX_RATIO);
   }
 
   const combinedMinPx = MIN_CHAT_WIDTH_PX + MIN_STAGE_WIDTH_PX;
@@ -115,23 +119,6 @@ export function subscribeCompactViewport(listener: () => void): () => void {
   return () => {
     mql.removeEventListener('change', onChange);
   };
-}
-
-/**
- * 从 localStorage 读取持久化的面板布局状态；无记录或解析失败时返回 null。
- * @returns 已保存的布局状态或 null
- */
-export function readStoredPanelLayout(): PanelLayoutState | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PanelLayoutState>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    return sanitizePanelLayout(parsed, isCompactViewport());
-  } catch {
-    return null;
-  }
 }
 
 const layoutListeners = new Set<() => void>();

@@ -2,14 +2,8 @@ import type { StageTab } from '@code-tutor/shared';
 import { Button, Tabs } from '@heroui/react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { FlaskConical, Network, PanelLeft, PanelLeftOpen, PanelRightClose } from 'lucide-react';
-import {
-  useEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from 'react';
-import { clampChatWidthRatio } from '../state/layout-storage';
+import { useEffect, type ReactNode } from 'react';
+import { useSplitResizer } from '../state/use-split-resizer';
 import { useWorkbench } from '../state/workbench-context';
 import { ChatPanel } from './ChatPanel';
 import { SessionSidebar } from './SessionSidebar';
@@ -53,12 +47,6 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     closeSettings,
   } = useWorkbench();
 
-  const workspaceRef = useRef<HTMLDivElement | null>(null);
-  const [containerWidth, setContainerWidth] = useState<number>(0);
-  const [isDraggingSplit, setIsDraggingSplit] = useState<boolean>(false);
-  const [dragRatio, setDragRatio] = useState<number | null>(null);
-  const dragRatioRef = useRef<number | null>(null);
-
   // 收到后端 SSE lab_generated 事件时，自动将右侧舞台平滑切换至「交互课件」标签页
   useEffect(() => {
     if (!lastAutoSwitchedLabId) return;
@@ -68,76 +56,13 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     }
   }, [clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
 
-  // 持续追踪主工作区容器真实像素宽度，确保分栏比例始终尊重 300px / 360px 硬下限
-  useEffect(() => {
-    const el = workspaceRef.current;
-    if (!el) return;
-
-    const updateWidth = () => {
-      setContainerWidth(el.clientWidth);
-    };
-    updateWidth();
-
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) {
-        setContainerWidth(entry.contentRect.width);
-      }
-    });
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
   const isDesktopDualSplit = !isCompact && layout.chatOpen && layout.stageOpen;
-  const activeRatio = dragRatio ?? layout.chatWidthRatio;
-  const clampedChatRatio = clampChatWidthRatio(activeRatio, containerWidth);
-
-  const handleResizerPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !isDesktopDualSplit) return;
-    const container = workspaceRef.current;
-    if (!container) return;
-
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setIsDraggingSplit(true);
-    const rect = container.getBoundingClientRect();
-    const initial = clampChatWidthRatio((event.clientX - rect.left) / rect.width, rect.width);
-    dragRatioRef.current = initial;
-    setDragRatio(initial);
-  };
-
-  const handleResizerPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!isDraggingSplit) return;
-    const container = workspaceRef.current;
-    if (!container) return;
-
-    const rect = container.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const next = clampChatWidthRatio((event.clientX - rect.left) / rect.width, rect.width);
-    dragRatioRef.current = next;
-    setDragRatio(next);
-  };
-
-  const finishResizerDrag = () => {
-    if (!isDraggingSplit) return;
-    const finalRatio = dragRatioRef.current;
-    setIsDraggingSplit(false);
-    setDragRatio(null);
-    dragRatioRef.current = null;
-    if (finalRatio !== null) {
-      setChatWidthRatio(finalRatio);
-    }
-  };
-
-  const handleResizerDoubleClick = () => {
-    setIsDraggingSplit(false);
-    setDragRatio(null);
-    dragRatioRef.current = null;
-    resetChatWidthRatio();
-  };
+  const { containerRef, clampedChatRatio, isDragging, resizerHandlers } = useSplitResizer({
+    enabled: isDesktopDualSplit,
+    ratio: layout.chatWidthRatio,
+    onCommitRatio: setChatWidthRatio,
+    onResetRatio: resetChatWidthRatio,
+  });
 
   return (
     <div
@@ -147,12 +72,12 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
       <SessionSidebar />
 
       <main
-        ref={workspaceRef}
+        ref={containerRef}
         data-testid="workspace-split-container"
-        data-dragging={isDraggingSplit ? 'true' : 'false'}
+        data-dragging={isDragging ? 'true' : 'false'}
         className={`relative flex min-h-0 min-w-0 flex-1 overflow-hidden ${
           isCompact ? 'flex-col' : 'flex-row'
-        } ${isDraggingSplit ? 'select-none' : ''}`}
+        } ${isDragging ? 'select-none' : ''}`}
       >
         {layout.chatOpen ? (
           <ChatPanel
@@ -168,19 +93,14 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
             aria-orientation="vertical"
             aria-label="调整对话区与学习舞台宽度"
             data-testid="split-resizer"
-            onPointerDown={handleResizerPointerDown}
-            onPointerMove={handleResizerPointerMove}
-            onPointerUp={finishResizerDrag}
-            onPointerCancel={finishResizerDrag}
-            onLostPointerCapture={finishResizerDrag}
-            onDoubleClick={handleResizerDoubleClick}
             title="拖动调整宽度，双击恢复默认比例"
             className="group relative z-20 -mx-1 flex w-2 shrink-0 cursor-col-resize items-stretch justify-center select-none touch-none"
+            {...resizerHandlers}
           >
             <span
               aria-hidden="true"
               className={`h-full transition-colors ${
-                isDraggingSplit
+                isDragging
                   ? 'w-0.5 bg-[var(--ct-accent)]'
                   : 'w-px bg-[var(--ct-border)] group-hover:w-0.5 group-hover:bg-[var(--ct-accent)]'
               }`}
@@ -274,7 +194,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
             </div>
 
             <div
-              className={`min-h-0 flex-1 overflow-hidden ${isDraggingSplit ? 'pointer-events-none' : ''}`}
+              className={`min-h-0 flex-1 overflow-hidden ${isDragging ? 'pointer-events-none' : ''}`}
             >
               {children}
             </div>

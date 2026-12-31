@@ -19,6 +19,35 @@ import { useWorkbench } from '../state/workbench-context';
 import { BrandMark } from './BrandMark';
 import { DeleteSessionModal } from './DeleteSessionModal';
 
+function SettingsTriggerButton({
+  isHealthDegraded,
+  onPress,
+}: {
+  isHealthDegraded: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Button
+      isIconOnly
+      size="sm"
+      variant="ghost"
+      data-testid="open-settings-btn"
+      aria-label="打开设置"
+      onPress={onPress}
+      className="relative h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+    >
+      <Settings className="h-4 w-4" strokeWidth={1.5} />
+      {isHealthDegraded ? (
+        <span
+          data-testid="settings-health-dot"
+          aria-label="后端服务异常"
+          className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--ct-red)]"
+        />
+      ) : null}
+    </Button>
+  );
+}
+
 export function SessionSidebar() {
   const {
     hasModelConfig,
@@ -141,24 +170,10 @@ export function SessionSidebar() {
         </div>
 
         <div className="flex w-full shrink-0 flex-col items-center border-t border-[var(--ct-border)] py-2">
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            data-testid="open-settings-btn"
-            aria-label="打开设置"
+          <SettingsTriggerButton
+            isHealthDegraded={isHealthDegraded}
             onPress={() => openSettings(isHealthDegraded ? 'status' : 'model')}
-            className="relative h-8 w-8 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
-          >
-            <Settings className="h-4 w-4" strokeWidth={1.5} />
-            {isHealthDegraded ? (
-              <span
-                data-testid="settings-health-dot"
-                aria-label="后端服务异常"
-                className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--ct-red)]"
-              />
-            ) : null}
-          </Button>
+          />
         </div>
       </aside>
     );
@@ -450,27 +465,13 @@ export function SessionSidebar() {
             </span>
           </button>
 
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            data-testid="open-settings-btn"
-            aria-label="打开设置"
+          <SettingsTriggerButton
+            isHealthDegraded={isHealthDegraded}
             onPress={() => {
               openSettings(isHealthDegraded ? 'status' : 'model');
               closeCompactDrawer();
             }}
-            className="relative h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
-          >
-            <Settings className="h-4 w-4" strokeWidth={1.5} />
-            {isHealthDegraded ? (
-              <span
-                data-testid="settings-health-dot"
-                aria-label="后端服务异常"
-                className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--ct-red)]"
-              />
-            ) : null}
-          </Button>
+          />
         </div>
       </aside>
 
