@@ -1,4 +1,5 @@
 import { AuthResponseSchema, type AuthUser } from '@code-tutor/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -58,6 +59,7 @@ async function parseErrorMessage(response: Response, fallback: string): Promise<
  * @returns
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -122,49 +124,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const register = useCallback(async (email: string, password: string): Promise<AuthUser> => {
-    setIsSubmitting(true);
-    try {
-      const response = await fetch('/api/auth/register', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      if (!response.ok) {
-        throw new Error(await parseErrorMessage(response, '注册失败，请检查输入信息'));
+  const register = useCallback(
+    async (email: string, password: string): Promise<AuthUser> => {
+      setIsSubmitting(true);
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        if (!response.ok) {
+          throw new Error(await parseErrorMessage(response, '注册失败，请检查输入信息'));
+        }
+        const parsed = AuthResponseSchema.parse(await response.json());
+        // 身份切换前清空上一会话的查询与变更缓存，避免跨账号闪现旧数据
+        queryClient.clear();
+        setUser(parsed.user);
+        setAuthReady(true);
+        setAuthModalOpen(false);
+        return parsed.user;
+      } finally {
+        setIsSubmitting(false);
       }
-      const parsed = AuthResponseSchema.parse(await response.json());
-      setUser(parsed.user);
-      setAuthReady(true);
-      setAuthModalOpen(false);
-      return parsed.user;
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, []);
+    },
+    [queryClient],
+  );
 
-  const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
-    setIsSubmitting(true);
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      if (!response.ok) {
-        throw new Error(await parseErrorMessage(response, '邮箱或密码错误'));
+  const login = useCallback(
+    async (email: string, password: string): Promise<AuthUser> => {
+      setIsSubmitting(true);
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        if (!response.ok) {
+          throw new Error(await parseErrorMessage(response, '邮箱或密码错误'));
+        }
+        const parsed = AuthResponseSchema.parse(await response.json());
+        // 身份切换前清空上一会话的查询与变更缓存，避免跨账号闪现旧数据
+        queryClient.clear();
+        setUser(parsed.user);
+        setAuthReady(true);
+        setAuthModalOpen(false);
+        return parsed.user;
+      } finally {
+        setIsSubmitting(false);
       }
-      const parsed = AuthResponseSchema.parse(await response.json());
-      setUser(parsed.user);
-      setAuthReady(true);
-      setAuthModalOpen(false);
-      return parsed.user;
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, []);
+    },
+    [queryClient],
+  );
 
   const logout = useCallback(async (): Promise<void> => {
     setIsSubmitting(true);
@@ -174,11 +186,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         credentials: 'include',
       });
     } finally {
+      queryClient.clear();
       setUser(null);
       setAuthReady(true);
       setIsSubmitting(false);
     }
-  }, []);
+  }, [queryClient]);
 
   const openAuthModal = useCallback((mode: AuthModalMode = 'login') => {
     setAuthModalMode(mode);

@@ -2,18 +2,15 @@ import {
   type BridgeSnapshot,
   type DemoId,
   type HealthResponse,
-  HealthResponseSchema,
   type InteractiveLab,
   InteractiveLabSchema,
   type LearningSession,
-  LearningSessionSchema,
   type LessonChangeCard,
   type LessonChangeKind,
   type LessonDocument,
   type LessonSelectionQuote,
   type LessonStageMode,
   type MilestoneKind,
-  ModelConfigResponseSchema,
   type PublicModelConfig,
   type ResearchStepRecord,
   type SandboxEmitMilestoneMessage,
@@ -25,6 +22,7 @@ import {
   type TurnToolCallRecord,
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -44,6 +42,17 @@ import {
 import { getDemoDefinition } from '../demos/registry';
 import { PREBUILT_DEMO_MEMORY_GRAPH } from '../memory/demo-seed';
 import { countDueReviewConcepts, subscribeMemoryGraphChanged } from '../memory/useMemoryGraph';
+import {
+  clearModelConfig as clearModelConfigRequest,
+  createSession as createSessionRequest,
+  deleteSession as deleteSessionRequest,
+  fetchHealthStatus,
+  fetchModelConfig,
+  fetchSessions,
+  renameSession as renameSessionRequest,
+  saveModelConfig as saveModelConfigRequest,
+} from '../query/api';
+import { queryKeys } from '../query/query-keys';
 import {
   DEFAULT_CHAT_WIDTH_RATIO,
   DEFAULT_PANEL_LAYOUT,
@@ -65,6 +74,7 @@ import {
   type ThemePreference,
   writeStoredThemePreference,
 } from './theme-storage';
+import { useIsClient } from './use-is-client';
 
 /** 统一设置弹窗内部的一级分区标签 */
 export type SettingsTab = 'model' | 'appearance' | 'status';
@@ -332,27 +342,8 @@ const INITIAL_HEALING: LabHealingState = {
 
 const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
-async function fetchHealthStatus(): Promise<{
-  health: HealthResponse | null;
-  error: string | null;
-}> {
-  try {
-    const response = await fetch('/api/health', {
-      headers: { Accept: 'application/json' },
-    });
-    const json: unknown = await response.json();
-    const parsed = HealthResponseSchema.safeParse(json);
-    if (parsed.success) {
-      return { health: parsed.data, error: null };
-    }
-    return { health: null, error: '健康检查响应格式异常' };
-  } catch (err) {
-    return {
-      health: null,
-      error: err instanceof Error ? err.message : '无法连接后端服务',
-    };
-  }
-}
+/** 未登录或列表为空时复用的稳定空数组，避免派生状态每次渲染产生新引用 */
+const EMPTY_SESSIONS: LearningSession[] = [];
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const themePreference = useSyncExternalStore<ThemePreference>(
@@ -378,8 +369,94 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     () => false,
   );
   const { user, authReady } = useAuth();
+  const queryClient = useQueryClient();
+  const isClient = useIsClient();
+  const userId = user?.id ?? null;
+
+  const healthQuery = useQuery({
+    queryKey: queryKeys.health,
+    queryFn: ({ signal }) => fetchHealthStatus(signal),
+    // 仅在浏览器端取数，SSR 阶段保持既有初始 loading 语义且不发请求
+    enabled: isClient,
+    staleTime: 0,
+    // 保持健康检查刷新后产出新对象的既有语义，设置弹窗仍据此联动账本刷新
+    structuralSharing: false,
+  });
+  const health = healthQuery.data?.health ?? null;
+  const healthError = healthQuery.data?.error ?? (healthQuery.isError ? '无法连接后端服务' : null);
+  const healthLoading = healthQuery.isPending || healthQuery.isFetching;
+
+  const modelConfigQuery = useQuery({
+    queryKey: queryKeys.modelConfig(userId),
+    queryFn: ({ signal }) => fetchModelConfig(signal),
+    enabled: isClient && authReady && userId !== null,
+    staleTime: 5 * 60 * 1000,
+  });
+  const modelConfig = user ? (modelConfigQuery.data ?? null) : null;
+
+  const sessionsQuery = useQuery({
+    queryKey: queryKeys.sessions(userId),
+    queryFn: ({ signal }) => fetchSessions(signal),
+    enabled: isClient && authReady && userId !== null,
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
+  });
+  const sessions = user ? (sessionsQuery.data ?? EMPTY_SESSIONS) : EMPTY_SESSIONS;
+  const sessionsLoaded = Boolean(user) && (sessionsQuery.isSuccess || sessionsQuery.isError);
+
+  const updateSessionsCache = useCallback(
+    (updater: (previous: LearningSession[]) => LearningSession[]) => {
+      if (!userId) return;
+      const key = queryKeys.sessions(userId);
+      queryClient.setQueryData<LearningSession[]>(key, (previous) =>
+        updater(previous ?? EMPTY_SESSIONS),
+      );
+      // 以服务器返回的列表与排序为准
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+    [queryClient, userId],
+  );
+
+  const { mutateAsync: createSessionMutate } = useMutation({
+    mutationFn: createSessionRequest,
+    onSuccess: (created) => {
+      updateSessionsCache((previous) => [
+        created,
+        ...previous.filter((item) => item.id !== created.id),
+      ]);
+    },
+  });
+
+  const { mutateAsync: renameSessionMutate } = useMutation({
+    mutationFn: (input: { sessionId: string; title: string }) =>
+      renameSessionRequest(input.sessionId, input.title),
+    onSuccess: (updated) => {
+      updateSessionsCache((previous) =>
+        previous.map((item) => (item.id === updated.id ? updated : item)),
+      );
+    },
+  });
+
+  const { mutateAsync: deleteSessionMutate } = useMutation({
+    mutationFn: deleteSessionRequest,
+    onSuccess: (_result, sessionId) => {
+      updateSessionsCache((previous) => previous.filter((item) => item.id !== sessionId));
+    },
+  });
+
+  const { mutateAsync: saveModelConfigMutate } = useMutation({
+    mutationFn: saveModelConfigRequest,
+    onSuccess: (saved) => {
+      if (!userId) return;
+      queryClient.setQueryData(queryKeys.modelConfig(userId), saved);
+    },
+  });
+
+  const { mutateAsync: clearModelConfigMutate } = useMutation({
+    mutationFn: clearModelConfigRequest,
+  });
+
   const [compactDrawerOpen, setCompactDrawerOpen] = useState<boolean>(false);
-  const [modelConfig, setModelConfig] = useState<PublicModelConfig | null>(null);
   const [activeSessionKind, setActiveSessionKind] = useState<ActiveSessionKind>('demo');
   const [activeDemo, setActiveDemoState] = useState<DemoId>('dijkstra');
   const [isDemoViewConfirmed, setIsDemoViewConfirmed] = useState<boolean>(false);
@@ -389,11 +466,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [dueReviewCount, setDueReviewCount] = useState<number>(() =>
     countDueReviewConcepts(PREBUILT_DEMO_MEMORY_GRAPH.nodes),
   );
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [healthLoading, setHealthLoading] = useState<boolean>(true);
-  const [sessions, setSessions] = useState<LearningSession[]>([]);
-  const [sessionsLoaded, setSessionsLoaded] = useState<boolean>(false);
   const [sessionLoadError, setSessionLoadError] = useState<'not_found' | 'error' | null>(null);
   const suppressAutoRedirectRef = useRef<boolean>(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -430,7 +502,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const autoHealAttemptsForLabRef = useRef<Map<string, number>>(new Map());
   const placeholderLabIdsRef = useRef<Set<string>>(new Set());
   const chatOpenRef = useRef<boolean>(DEFAULT_PANEL_LAYOUT.chatOpen);
-  const sessionsRef = useRef<LearningSession[]>([]);
+  const resumeAttemptedForUserRef = useRef<string | null>(null);
   const sessionLabsRef = useRef<InteractiveLab[]>([]);
   const activeViewRef = useRef<{ kind: ActiveSessionKind; sessionId: string | null }>({
     kind: 'demo',
@@ -440,10 +512,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     chatOpenRef.current = layout.chatOpen;
   }, [layout.chatOpen]);
-
-  useEffect(() => {
-    sessionsRef.current = sessions;
-  }, [sessions]);
 
   useEffect(() => {
     sessionLabsRef.current = sessionLabs;
@@ -521,26 +589,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshHealth = useCallback(async () => {
-    setHealthLoading(true);
-    setHealthError(null);
-    const result = await fetchHealthStatus();
-    setHealth(result.health);
-    setHealthError(result.error);
-    setHealthLoading(false);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    void fetchHealthStatus().then((result) => {
-      if (!active) return;
-      setHealth(result.health);
-      setHealthError(result.error);
-      setHealthLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    await queryClient.refetchQueries({ queryKey: queryKeys.health });
+  }, [queryClient]);
 
   // 初始化并实时同步左侧全局「记忆图谱」导航入口的到期复习角标
   useEffect(() => {
@@ -569,17 +619,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshSessionsList = useCallback(async (): Promise<LearningSession[]> => {
+    if (!userId) return EMPTY_SESSIONS;
+    const key = queryKeys.sessions(userId);
     try {
-      const res = await fetch('/api/sessions');
-      if (!res.ok) return sessionsRef.current;
-      const body = (await res.json()) as { sessions: unknown[] };
-      const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
-      setSessions(list);
-      return list;
+      await queryClient.invalidateQueries({ queryKey: key });
+      return queryClient.getQueryData<LearningSession[]>(key) ?? EMPTY_SESSIONS;
     } catch {
-      return sessionsRef.current;
+      return queryClient.getQueryData<LearningSession[]>(key) ?? EMPTY_SESSIONS;
     }
-  }, []);
+  }, [queryClient, userId]);
 
   const loadSessionDetail = useCallback(
     async (sessionId: string): Promise<'ok' | 'not_found' | 'error'> => {
@@ -653,23 +701,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const ensureLiveSession = useCallback(
     async (cfg: PublicModelConfig): Promise<string> => {
       if (activeSessionId) return activeSessionId;
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: '新学习会话',
-          modelProvider: cfg.provider,
-          modelName: cfg.model,
-        }),
+      const created = await createSessionMutate({
+        title: '新学习会话',
+        modelProvider: cfg.provider,
+        modelName: cfg.model,
       });
-      if (!res.ok) throw new Error('创建学习会话失败');
-      const created = LearningSessionSchema.parse(await res.json());
-      setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
       setActiveSessionKind('live');
       setActiveSessionId(created.id);
       return created.id;
     },
-    [activeSessionId],
+    [activeSessionId, createSessionMutate],
   );
 
   const handleSseEnvelope = useCallback(
@@ -965,17 +1006,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [openStagePanel],
   );
 
-  // 客户端初始化与登录态同步：仅从服务端拉取脱敏模型配置，登出时立即清空内存态
+  // 登录态变化时的客户端重置：未登录时清理会话现场并回到只读示例态；登录后确认示例激活态
   useEffect(() => {
     if (!authReady) return;
-    if (!user) {
-      let cancelled = false;
-      void Promise.resolve().then(() => {
-        if (cancelled) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (!user) {
         cleanupLocalStream();
-        setModelConfig(null);
-        setSessions([]);
-        setSessionsLoaded(false);
         setSessionLoadError(null);
         // 未登录且不在会话路由时，默认内置示例才是真实的当前视图；会话路由则等待登录回跳
         setIsDemoViewConfirmed(!window.location.pathname.startsWith('/sessions/'));
@@ -990,86 +1028,74 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           setBridge(INITIAL_BRIDGE);
           setMessages(buildInitialMessages('dijkstra'));
         }
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    let cancelled = false;
-    void (async () => {
-      // 显式携带 ?demo= 时保留示例激活态；否则在会话定位完成前不要误高亮默认示例
-      setIsDemoViewConfirmed(new URLSearchParams(window.location.search).has('demo'));
-      try {
-        const configRes = await fetch('/api/model-config', { credentials: 'include' });
-        if (cancelled) return;
-        let remoteConfig: PublicModelConfig | null = null;
-        if (configRes.ok) {
-          const parsed = ModelConfigResponseSchema.safeParse(await configRes.json());
-          if (parsed.success && parsed.data.configured) {
-            remoteConfig = parsed.data.config;
-          }
-        }
-        if (cancelled) return;
-        setModelConfig(remoteConfig);
-
-        const res = await fetch('/api/sessions', { credentials: 'include' });
-        if (!res.ok || cancelled) {
-          if (!cancelled) setSessionsLoaded(true);
-          return;
-        }
-        const body = (await res.json()) as { sessions: unknown[] };
-        const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
-        if (cancelled) return;
-        setSessions(list);
-        setSessionsLoaded(true);
-        const resume = readActiveTurnResume();
-        if (resume && list.some((s) => s.id === resume.sessionId)) {
-          await loadSessionDetail(resume.sessionId);
-        } else if (resume) {
-          writeActiveTurnResume(null);
-        }
-
-        if (resume && !cancelled) {
-          const assistantMsgId = `resume-${resume.turnId}`;
-          setIsStreaming(true);
-          activeTurnIdRef.current = resume.turnId;
-          streamingSessionIdRef.current = resume.sessionId;
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === resume.turnId)) return prev;
-            return [
-              ...prev,
-              {
-                id: assistantMsgId,
-                role: 'tutor',
-                tag: 'Pi 私教 · 断线重放中',
-                text: '',
-                status: 'streaming',
-                timestamp: '恢复中',
-              },
-            ];
-          });
-
-          const headers: Record<string, string> = {};
-          if (resume.lastEventId) {
-            headers['Last-Event-ID'] = resume.lastEventId;
-          }
-          const streamRes = await fetch(`/api/turns/${resume.turnId}/stream`, { headers });
-          if (streamRes.ok) {
-            await consumeSseResponse(streamRes, (env) => handleSseEnvelope(assistantMsgId, env));
-          }
-          writeActiveTurnResume(null);
-          setIsStreaming(false);
-        }
-      } catch {
-        // Offline backend in isolated tests; leave ready state cleanly.
+        return;
       }
-    })();
-
+      // 显式携带 ?demo= 时保留示例激活态；否则由会话定位流程决定是否高亮默认示例
+      setIsDemoViewConfirmed(new URLSearchParams(window.location.search).has('demo'));
+    });
     return () => {
       cancelled = true;
     };
-  }, [authReady, cleanupLocalStream, handleSseEnvelope, loadSessionDetail, user]);
+  }, [authReady, cleanupLocalStream, user]);
+
+  // 会话列表成功返回后处理一次断线续传；列表因聚焦或失效重新获取时不得重复触发
+  useEffect(() => {
+    if (!authReady || !user) {
+      resumeAttemptedForUserRef.current = null;
+      return;
+    }
+    if (!isClient || !sessionsQuery.isSuccess) return;
+    if (resumeAttemptedForUserRef.current === user.id) return;
+    resumeAttemptedForUserRef.current = user.id;
+
+    const resume = readActiveTurnResume();
+    if (!resume) return;
+    if (!sessions.some((item) => item.id === resume.sessionId)) {
+      writeActiveTurnResume(null);
+      return;
+    }
+
+    void (async () => {
+      await loadSessionDetail(resume.sessionId);
+      const assistantMsgId = `resume-${resume.turnId}`;
+      setIsStreaming(true);
+      activeTurnIdRef.current = resume.turnId;
+      streamingSessionIdRef.current = resume.sessionId;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === resume.turnId)) return prev;
+        return [
+          ...prev,
+          {
+            id: assistantMsgId,
+            role: 'tutor',
+            tag: 'Pi 私教 · 断线重放中',
+            text: '',
+            status: 'streaming',
+            timestamp: '恢复中',
+          },
+        ];
+      });
+
+      const headers: Record<string, string> = {};
+      if (resume.lastEventId) {
+        headers['Last-Event-ID'] = resume.lastEventId;
+      }
+      const streamRes = await fetch(`/api/turns/${resume.turnId}/stream`, { headers });
+      if (streamRes.ok) {
+        await consumeSseResponse(streamRes, (env) => handleSseEnvelope(assistantMsgId, env));
+      }
+      writeActiveTurnResume(null);
+      setIsStreaming(false);
+    })();
+  }, [
+    authReady,
+    handleSseEnvelope,
+    isClient,
+    loadSessionDetail,
+    sessions,
+    sessionsQuery.isSuccess,
+    user,
+  ]);
 
   const createNewSession = useCallback(async (): Promise<LearningSession | null> => {
     if (!modelConfig) {
@@ -1077,20 +1103,17 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setIsSettingsOpen(true);
       return null;
     }
-    const res = await fetch('/api/sessions', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    let created: LearningSession;
+    try {
+      created = await createSessionMutate({
         title: '新学习会话',
         modelProvider: modelConfig.provider,
         modelName: modelConfig.model,
-      }),
-    });
-    if (!res.ok) return null;
-    const created = LearningSessionSchema.parse(await res.json());
+      });
+    } catch {
+      return null;
+    }
     setSessionLoadError(null);
-    setSessions((prev) => [created, ...prev]);
     setActiveSessionKind('live');
     setActiveSessionId(created.id);
     setSessionLabs([]);
@@ -1103,7 +1126,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setBridge(INITIAL_BRIDGE);
     setMessages(buildLiveWelcomeMessages(modelConfig, created.id));
     return created;
-  }, [modelConfig]);
+  }, [createSessionMutate, modelConfig]);
 
   const selectSession = useCallback(
     async (sessionId: string): Promise<'ok' | 'not_found' | 'error'> => {
@@ -1149,26 +1172,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     );
   }, [modelConfig]);
 
-  const renameSession = useCallback(async (sessionId: string, nextTitle: string) => {
-    const trimmed = nextTitle.trim();
-    if (!trimmed) return;
-
-    const res = await fetch(`/api/sessions/${sessionId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: trimmed }),
-    });
-    if (!res.ok) {
-      const errJson = (await res.json().catch(() => ({}))) as { message?: string };
-      throw new Error(errJson.message || '重命名会话失败');
-    }
-    const updated = LearningSessionSchema.parse(await res.json());
-    setSessions((prev) =>
-      prev
-        .map((item) => (item.id === updated.id ? updated : item))
-        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
-    );
-  }, []);
+  const renameSession = useCallback(
+    async (sessionId: string, nextTitle: string) => {
+      const trimmed = nextTitle.trim();
+      if (!trimmed) return;
+      await renameSessionMutate({ sessionId, title: trimmed });
+    },
+    [renameSessionMutate],
+  );
 
   const deleteSession = useCallback(
     async (sessionId: string): Promise<{ deletedActive: boolean }> => {
@@ -1179,17 +1190,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         cleanupLocalStream();
       }
 
-      const res = await fetch(`/api/sessions/${sessionId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const errJson = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(errJson.message || '删除学习会话失败');
-      }
-
-      const remaining = sessionsRef.current.filter((item) => item.id !== sessionId);
-      setSessions(remaining);
+      await deleteSessionMutate(sessionId);
 
       if (!deletingActiveLive) {
         return { deletedActive: false };
@@ -1200,55 +1201,41 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       enterEmptyLiveState();
       return { deletedActive: true };
     },
-    [cleanupLocalStream, enterEmptyLiveState],
+    [cleanupLocalStream, deleteSessionMutate, enterEmptyLiveState],
   );
 
   const saveModelConfig = useCallback(
     async (input: SaveModelConfigInput): Promise<PublicModelConfig> => {
-      const saveRes = await fetch('/api/model-config', {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!saveRes.ok) {
-        const errBody = (await saveRes.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(errBody?.message ?? '保存模型配置失败');
-      }
-      const parsed = ModelConfigResponseSchema.parse(await saveRes.json());
-      if (!parsed.configured) {
-        throw new Error('保存模型配置失败');
-      }
-      const saved = parsed.config;
-      setModelConfig(saved);
+      const saved = await saveModelConfigMutate(input);
       setActiveSessionKind('live');
 
+      let list: LearningSession[] | null = null;
+      if (userId) {
+        try {
+          list = await queryClient.fetchQuery({
+            queryKey: queryKeys.sessions(userId),
+            queryFn: ({ signal }) => fetchSessions(signal),
+            staleTime: 0,
+          });
+        } catch {
+          // 列表读取失败时仍按既有行为尝试新建会话，下面统一兜底
+        }
+      }
+      if (list?.[0]) {
+        try {
+          await loadSessionDetail(list[0].id);
+          return saved;
+        } catch {
+          // 详情读取失败时继续走下方兜底
+        }
+      }
       try {
-        const listRes = await fetch('/api/sessions', { credentials: 'include' });
-        if (listRes.ok) {
-          const body = (await listRes.json()) as { sessions: unknown[] };
-          const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
-          setSessions(list);
-          if (list[0]) {
-            await loadSessionDetail(list[0].id);
-            return saved;
-          }
-        }
-        const createRes = await fetch('/api/sessions', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: '新学习会话',
-            modelProvider: saved.provider,
-            modelName: saved.model,
-          }),
+        const created = await createSessionMutate({
+          title: '新学习会话',
+          modelProvider: saved.provider,
+          modelName: saved.model,
         });
-        if (createRes.ok) {
-          const created = LearningSessionSchema.parse(await createRes.json());
-          setSessions([created]);
-          setActiveSessionId(created.id);
-        }
+        setActiveSessionId(created.id);
       } catch {
         // Fallback cleanly if session endpoints are unavailable.
       }
@@ -1260,7 +1247,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setMessages(buildLiveWelcomeMessages(saved, `${Date.now()}`));
       return saved;
     },
-    [loadSessionDetail],
+    [createSessionMutate, loadSessionDetail, queryClient, saveModelConfigMutate, userId],
   );
 
   const selectDemoSession = useCallback((nextDemo: DemoId) => {
@@ -1301,15 +1288,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearModelConfig = useCallback(async () => {
-    await fetch('/api/model-config', {
-      method: 'DELETE',
-      credentials: 'include',
-    }).catch(() => {
-      // 网络失败仍清空本地内存态，避免界面卡在已配置状态
-    });
+    try {
+      await clearModelConfigMutate();
+    } catch {
+      // 清除失败时不修改查询缓存与本地会话现场，保持服务器与界面一致
+      return;
+    }
+    if (userId) queryClient.setQueryData(queryKeys.modelConfig(userId), null);
     cleanupLocalStream();
-    setModelConfig(null);
-    setSessions([]);
     setActiveSessionId(null);
     setSessionLabs([]);
     setActiveLabId(null);
@@ -1323,7 +1309,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setBridge(INITIAL_BRIDGE);
       setMessages(buildInitialMessages('dijkstra'));
     }
-  }, [cleanupLocalStream]);
+  }, [cleanupLocalStream, clearModelConfigMutate, queryClient, userId]);
 
   const appendMessage = useCallback((msg: Omit<ChatMessage, 'id' | 'timestamp'>) => {
     setMessages((prev) => [
@@ -1347,7 +1333,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       if (!modelConfig) return;
       const sessionId = options.sessionIdOverride ?? (await ensureLiveSession(modelConfig));
       activeViewRef.current = { kind: 'live', sessionId };
-      const existingSession = sessionsRef.current.find((s) => s.id === sessionId);
+      const existingSession = sessions.find((s) => s.id === sessionId);
       const shouldSyncTitle =
         !options.sessionIdOverride && (!existingSession || existingSession.title === '新学习会话');
 
@@ -1465,6 +1451,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       handleSseEnvelope,
       modelConfig,
       refreshSessionsList,
+      sessions,
     ],
   );
 
@@ -1521,19 +1508,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       }
 
       const sessionTitle = `复习：${input.title}`.slice(0, 120);
-      const res = await fetch('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      let created: LearningSession;
+      try {
+        created = await createSessionMutate({
           title: sessionTitle,
           modelProvider: modelConfig.provider,
           modelName: modelConfig.model,
-        }),
-      });
-      if (!res.ok) return false;
-
-      const created = LearningSessionSchema.parse(await res.json());
-      setSessions((prev) => [created, ...prev]);
+        });
+      } catch {
+        return false;
+      }
       setActiveSessionKind('live');
       setActiveSessionId(created.id);
       activeViewRef.current = { kind: 'live', sessionId: created.id };
@@ -1563,7 +1547,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       });
       return true;
     },
-    [modelConfig, runLiveTurn, updateLayout],
+    [createSessionMutate, modelConfig, runLiveTurn, updateLayout],
   );
 
   const stopStreaming = useCallback(async () => {
