@@ -53,6 +53,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     activeSessionKind,
     activeDemo,
     activeLab,
+    sessionLesson,
     stageMode,
     setStageMode,
     lessonTocOpen,
@@ -74,10 +75,13 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     isCompact && stageMode === 'split' ? 'reading' : stageMode;
   const hasAvailableLab = activeSessionKind === 'demo' || Boolean(activeLab);
   const demoLesson = getDemoLesson(activeDemo);
-  const activeLabSectionId = activeSessionKind === 'demo' ? demoLesson.labSectionId : null;
-  const activeLabSectionIndex = activeLabSectionId
-    ? demoLesson.document.sections.findIndex((s) => s.sectionId === activeLabSectionId)
-    : -1;
+  const activeLesson = activeSessionKind === 'demo' ? demoLesson.document : sessionLesson;
+  const activeLabSectionId =
+    activeSessionKind === 'demo' ? demoLesson.labSectionId : (activeLab?.sectionId ?? null);
+  const activeLabSectionIndex =
+    activeLabSectionId && activeLesson
+      ? activeLesson.sections.findIndex((s) => s.sectionId === activeLabSectionId)
+      : -1;
 
   const isDesktopDualSplit = !isCompact && layout.chatOpen && layout.stageOpen;
   const { containerRef, clampedChatRatio, isDragging, resizerHandlers } = useSplitResizer({

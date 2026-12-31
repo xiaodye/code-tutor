@@ -13,14 +13,15 @@ import { LabNotFoundError, type SessionRepository } from '../repositories/sessio
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
 export const MAX_AUTO_LAB_REPAIRS = 2;
 
-const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互式 CS 教学实验课件生成器。
+const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 全学科交互实验课件生成器（覆盖编程/CS、数学、物理、化学、生物、金融/经济与人文社科）。
 请仅输出一份完整、可直接放入 iframe srcDoc 运行的单文件 HTML（包含内联 <style> 与 <script>）。
 要求：
 1. 严禁引用任何外部 CDN 资源；离线全局对象 window.katex、window.mermaid、window.Chart 与宿主主题 CSS 变量（--ct-bg, --ct-surface, --ct-text, --ct-accent, --ct-teal, --ct-border）已由沙箱自动注入。
-2. 所有参数调节、步进或滑块变化请调用 window.TutorBridge?.syncState(snapshot, reason) 静默同步状态。
-3. 在通关、连续答错或用户点击“这里卡住了”按钮时调用 window.TutorBridge?.emitMilestone(kind, summary, snapshot)。
-4. 讲解算法步骤、状态机流转或运行时调度机制时，按需在可视化画布旁内置精简的伪代码或核心代码面板，并随单步推演同步高亮当前执行行，帮助学习者将动画直觉与代码逻辑一一对应。
-5. 保持代码健壮，避免未定义变量或 DOM 空指针。仅输出 HTML 代码，不要附带多余解释文字。`;
+2. 按教学目标选择最贴切的交互形态：模拟器、动态图表、原理机制演示、时间线/因果推演或交互随堂测验。
+3. 所有参数调节、步进或滑块变化请调用 window.TutorBridge?.syncState(snapshot, reason) 静默同步状态。
+4. 在通关、连续答错或用户点击“这里卡住了”按钮时调用 window.TutorBridge?.emitMilestone(kind, summary, snapshot)。
+5. 讲解算法步骤、状态机流转或运行时调度机制时，按需在可视化画布旁内置精简的伪代码或核心代码面板，并随单步推演同步高亮当前执行行，帮助学习者将动画直觉与代码逻辑一一对应。
+6. 保持代码健壮，避免未定义变量或 DOM 空指针。仅输出 HTML 代码，不要附带多余解释文字。`;
 
 const LAB_HEALER_SYSTEM_PROMPT = `你是 CodeTutor 交互课件 Self-Healing 修复专家。
 你会收到一份课件原始教学需求、当前存在运行时错误的完整 HTML 源码，以及浏览器沙箱捕获的异常消息与堆栈。
@@ -58,6 +59,83 @@ export function createLabService(deps: LabServiceDependencies) {
 
   return {
     /**
+     * 先在数据库中创建处于 `generating` 状态的轻量占位交互课件记录（用于正文骨架卡即时渲染）。
+     * @param input 占位课件元信息与所属活教材章节 ID
+     * @returns
+     */
+    async createLabPlaceholder(input: {
+      sessionId: string;
+      turnId?: string | null;
+      sectionId: string;
+      title: string;
+      objective: string;
+      prompt: string;
+    }): Promise<InteractiveLab> {
+      return deps.sessionRepo.createLab({
+        sessionId: input.sessionId,
+        turnId: input.turnId ?? null,
+        sectionId: input.sectionId,
+        title: input.title,
+        objective: input.objective,
+        prompt: input.prompt,
+        html: '',
+        status: 'generating',
+        version: 1,
+        maxRepairs: MAX_AUTO_LAB_REPAIRS,
+      });
+    },
+
+    /**
+     * 在后台通过独立 `pi-ai` 子调用生成单文件 HTML，并更新已创建的占位课件记录为就绪态。
+     * @param labId 占位课件 UUID
+     * @param input 生成需求、模型配置与可级联中止的 AbortSignal
+     * @returns
+     */
+    async populateLabPlaceholder(
+      labId: string,
+      input: {
+        title: string;
+        objective: string;
+        prompt: string;
+        modelConfig: ModelConfig;
+        signal?: AbortSignal;
+      },
+    ): Promise<InteractiveLab> {
+      try {
+        const subcall = await runIndependentPiSubcall({
+          llm: deps.llm,
+          modelConfig: input.modelConfig,
+          purpose: 'lab_generate',
+          systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
+          prompt: [
+            `课件标题：${input.title}`,
+            `教学目标：${input.objective}`,
+            `交互与可视化要求：${input.prompt}`,
+          ].join('\n'),
+          signal: input.signal,
+          timeoutMs: Math.max(healTimeoutMs, 30_000),
+        });
+
+        const html = extractHtmlDocument(subcall.text);
+        if (!html || html.length < 16) {
+          throw new Error('独立课件子调用未返回有效的 HTML 源码');
+        }
+
+        return await deps.sessionRepo.updateLab(labId, {
+          html,
+          status: 'ready',
+          lastError: null,
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        await deps.sessionRepo
+          .updateLab(labId, { status: 'failed', lastError: reason })
+          .catch(() => null);
+        throw err;
+      }
+    },
+
+    /**
      * 通过与主对话完全隔离的独立 `pi-ai` 子调用生成单文件交互课件并持久化到 PostgreSQL。
      * @param input 课件生成请求上下文与教学目标
      * @returns
@@ -65,6 +143,7 @@ export function createLabService(deps: LabServiceDependencies) {
     async generateLab(input: {
       sessionId: string;
       turnId?: string | null;
+      sectionId?: string;
       title: string;
       objective: string;
       prompt: string;
@@ -93,6 +172,7 @@ export function createLabService(deps: LabServiceDependencies) {
       return deps.sessionRepo.createLab({
         sessionId: input.sessionId,
         turnId: input.turnId ?? null,
+        sectionId: input.sectionId ?? 'lab',
         title: input.title,
         objective: input.objective,
         prompt: input.prompt,

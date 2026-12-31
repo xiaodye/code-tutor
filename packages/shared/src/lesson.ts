@@ -78,3 +78,79 @@ export interface LessonAnchoredLab {
   /** 实验单文件 HTML 源码（仅打开分屏或沉浸实验时传入沙箱） */
   html: string;
 }
+
+/** 活教材或交互课件变更类型枚举 */
+export const LessonChangeKindSchema = z.enum([
+  'created',
+  'updated',
+  'appended',
+  'inserted',
+  'removed',
+  'undone',
+]);
+/** 活教材或交互课件变更类型 */
+export type LessonChangeKind = z.infer<typeof LessonChangeKindSchema>;
+
+/** 左侧对话流渲染的可点击「变更定位卡」Schema */
+export const LessonChangeCardSchema = z.object({
+  /** 变更卡片唯一标识 */
+  cardId: z.string().min(1),
+  /** 变更目标类型（活教材章节或交互实验） */
+  targetType: z.enum(['lesson', 'lab']),
+  /** 目标章节标识（活教材变更或实验所属章节） */
+  sectionId: z.string().min(1).optional(),
+  /** 目标章节标题（可选展示） */
+  sectionTitle: z.string().optional(),
+  /** 目标交互课件 UUID（实验变更时携带） */
+  labId: z.string().uuid().optional(),
+  /** 变更后的文档或课件版本号 */
+  version: z.number().int().nonnegative().optional(),
+  /** 面向学习者的简短变更摘要 */
+  summary: z.string().min(1),
+  /** 变更动作类型 */
+  changeKind: LessonChangeKindSchema,
+});
+/** 活教材或交互课件变更定位卡 */
+export type LessonChangeCard = z.infer<typeof LessonChangeCardSchema>;
+
+/** 活教材修订历史摘要条目 Schema（供撤销与版本回溯展示） */
+export const LessonRevisionSummarySchema = z.object({
+  /** 修订快照主键（UUID） */
+  id: z.string().uuid(),
+  /** 对应的活教材版本号 */
+  version: z.number().int().positive(),
+  /** 变更说明摘要 */
+  summary: z.string(),
+  /** 本次修订受影响的章节 sectionId 列表 */
+  affectedSectionIds: z.array(z.string()),
+  /** 变更类型 */
+  changeKind: LessonChangeKindSchema,
+  /** 触发该修订的助手回合 UUID（可为空） */
+  turnId: z.string().uuid().nullable(),
+  /** 快照创建时间（ISO-8601 UTC 字符串） */
+  createdAt: z.string(),
+});
+/** 活教材修订历史摘要 */
+export type LessonRevisionSummary = z.infer<typeof LessonRevisionSummarySchema>;
+
+/** 首轮生成活教材时声明的流式增量事件负载 Schema */
+export const LessonStreamDeltaSchema = z.object({
+  /** 可选文档标题 */
+  title: z.string().optional(),
+  /** 可选学科分类 */
+  discipline: z.string().optional(),
+  /** 可选副标题 */
+  subtitle: z.string().optional(),
+  /** 当前流式写入的章节序号（从 0 起） */
+  sectionIndex: z.number().int().nonnegative().optional(),
+  /** 当前流式写入的章节 ID */
+  sectionId: z.string().min(1).optional(),
+  /** 当前流式写入的章节标题 */
+  sectionTitle: z.string().optional(),
+  /** 当前流式写入的章节 Markdown 正文片段 */
+  markdownDelta: z.string().optional(),
+  /** 当前活教材生成状态 */
+  status: LessonStatusSchema.optional(),
+});
+/** 活教材流式增量负载 */
+export type LessonStreamDelta = z.infer<typeof LessonStreamDeltaSchema>;

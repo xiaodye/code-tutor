@@ -6,6 +6,9 @@ import {
   type InteractiveLab,
   type LearningSession,
   LearningSessionSchema,
+  type LessonChangeCard,
+  type LessonDocument,
+  type LessonRevisionSummary,
   type LessonStageMode,
   type ModelConfig,
   ModelConfigSchema,
@@ -80,6 +83,8 @@ export interface ChatMessage {
   toolCalls?: Array<TurnToolCallRecord & { running?: boolean }>;
   /** 本回合自主联网调研轨迹记录列表 */
   researchSteps?: ResearchStepRecord[];
+  /** 本回合产生的活教材或实验变更定位卡列表 */
+  changeCards?: LessonChangeCard[];
   /** 本回合关联或生成的交互课件 UUID */
   labId?: string | null;
   /** 是否处于流式输出或被手动中断态 */
@@ -172,6 +177,8 @@ interface WorkbenchContextValue {
   totalTokens: number;
   sessionLabs: InteractiveLab[];
   activeLab: InteractiveLab | null;
+  sessionLesson: LessonDocument | null;
+  lessonRevisions: LessonRevisionSummary[];
   selectLab: (labId: string | null) => void;
   lastAutoSwitchedLabId: string | null;
   clearAutoSwitchSignal: () => void;
@@ -364,6 +371,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [totalTokens, setTotalTokens] = useState<number>(0);
   const [sessionLabs, setSessionLabs] = useState<InteractiveLab[]>([]);
   const [activeLabId, setActiveLabId] = useState<string | null>(null);
+  const [sessionLesson, setSessionLesson] = useState<LessonDocument | null>(null);
+  const [lessonRevisions, setLessonRevisions] = useState<LessonRevisionSummary[]>([]);
   const [lastAutoSwitchedLabId, setLastAutoSwitchedLabId] = useState<string | null>(null);
   const [healing, setHealing] = useState<LabHealingState>(INITIAL_HEALING);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
@@ -375,6 +384,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const streamAbortRef = useRef<AbortController | null>(null);
   const healInFlightRef = useRef<boolean>(false);
   const autoHealAttemptsForLabRef = useRef<Map<string, number>>(new Map());
+  const placeholderLabIdsRef = useRef<Set<string>>(new Set());
   const chatOpenRef = useRef<boolean>(DEFAULT_PANEL_LAYOUT.chatOpen);
   const sessionsRef = useRef<LearningSession[]>([]);
   const activeViewRef = useRef<{ kind: ActiveSessionKind; sessionId: string | null }>({
@@ -529,9 +539,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionKind('live');
     setActiveSessionId(detail.session.id);
     setSessionLabs(detail.labs);
+    setSessionLesson(detail.lesson ?? null);
+    setLessonRevisions(detail.lessonRevisions ?? []);
     const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
     setActiveLabId(nextLabId);
-    setStageModeState(nextLabId ? 'lab' : 'reading');
+    setStageModeState(detail.lesson ? 'reading' : nextLabId ? 'lab' : 'reading');
     setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
 
@@ -550,6 +562,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       thinking: turn.thinking || undefined,
       toolCalls: turn.toolCalls,
       researchSteps: turn.researchSteps ?? [],
+      changeCards: turn.changeCards ?? [],
       labId: turn.labId,
       status: turn.status,
       timestamp: new Date(turn.createdAt).toLocaleTimeString('zh-CN', {
@@ -699,13 +712,93 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             return { ...m, researchSteps: updatedSteps };
           }),
         );
+      } else if (payload.type === 'lesson_stream_delta') {
+        const d = payload.delta;
+        openStagePanel();
+        setStageModeState((prev) => (prev === 'lab' ? 'reading' : prev));
+        setSessionLesson((prev) => {
+          const base: LessonDocument = prev ?? {
+            id: `streaming-${envelope.sessionId}`,
+            sessionId: envelope.sessionId,
+            title: d.title ?? '正在生成活教材...',
+            subtitle: d.subtitle,
+            discipline: d.discipline,
+            sections: [],
+            citations: [],
+            version: 0,
+            status: 'streaming',
+            updatedAt: envelope.timestamp,
+          };
+          const nextSections = [...base.sections];
+          if (d.sectionId && d.markdownDelta !== undefined) {
+            const idx = nextSections.findIndex((s) => s.sectionId === d.sectionId);
+            if (idx >= 0) {
+              const existing = nextSections[idx]!;
+              nextSections[idx] = {
+                ...existing,
+                title: d.sectionTitle ?? existing.title,
+                markdown: `${existing.markdown}${d.markdownDelta}`,
+              };
+            } else {
+              nextSections.push({
+                sectionId: d.sectionId,
+                title: d.sectionTitle ?? d.sectionId,
+                level: 2,
+                markdown: d.markdownDelta,
+              });
+            }
+          }
+          return {
+            ...base,
+            title: d.title ?? base.title,
+            subtitle: d.subtitle ?? base.subtitle,
+            discipline: d.discipline ?? base.discipline,
+            sections: nextSections,
+            status: d.status ?? 'streaming',
+            updatedAt: envelope.timestamp,
+          };
+        });
+      } else if (payload.type === 'lesson_updated') {
+        setSessionLesson(payload.lesson);
+        openStagePanel();
+        setStageModeState((prev) => (prev === 'lab' ? 'reading' : prev));
+      } else if (payload.type === 'lesson_change_card') {
+        const card = payload.card;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? {
+                  ...m,
+                  changeCards: [
+                    ...(m.changeCards ?? []).filter((c) => c.cardId !== card.cardId),
+                    card,
+                  ],
+                }
+              : m,
+          ),
+        );
+      } else if (payload.type === 'lab_placeholder_created') {
+        const placeholder = payload.lab;
+        placeholderLabIdsRef.current.add(placeholder.id);
+        setSessionLabs((prev) => [
+          placeholder,
+          ...prev.filter((item) => item.id !== placeholder.id),
+        ]);
+        setActiveLabId(placeholder.id);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: placeholder.id } : m)),
+        );
       } else if (payload.type === 'lab_generated') {
         const lab = payload.lab;
+        const replacedPlaceholder = placeholderLabIdsRef.current.delete(lab.id);
         setSessionLabs((prev) => [lab, ...prev.filter((item) => item.id !== lab.id)]);
         setActiveLabId(lab.id);
-        setLastAutoSwitchedLabId(lab.id);
-        setStageModeState('lab');
-        openStagePanel();
+        if (!replacedPlaceholder) {
+          // 传统直接调用 generate_interactive_lab（非活教材占位）时自动切入实验舞台
+          setLastAutoSwitchedLabId(lab.id);
+          setStageModeState('lab');
+          openStagePanel();
+        }
         setHealing(INITIAL_HEALING);
         autoHealAttemptsForLabRef.current.delete(lab.id);
         setMessages((prev) =>
@@ -868,6 +961,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionId(created.id);
     setSessionLabs([]);
     setActiveLabId(null);
+    setSessionLesson(null);
+    setLessonRevisions([]);
+    setStageModeState('reading');
     setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
     setMessages(buildLiveWelcomeMessages(modelConfig, created.id));
@@ -941,6 +1037,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setActiveSessionId(null);
       setSessionLabs([]);
       setActiveLabId(null);
+      setSessionLesson(null);
+      setLessonRevisions([]);
       setHealing(INITIAL_HEALING);
       setBridge(INITIAL_BRIDGE);
       setMessages(
@@ -1058,6 +1156,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionId(null);
     setSessionLabs([]);
     setActiveLabId(null);
+    setSessionLesson(null);
+    setLessonRevisions([]);
 
     if (activeViewRef.current.kind === 'live') {
       setActiveSessionKind('demo');
@@ -1500,6 +1600,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         totalTokens,
         sessionLabs,
         activeLab,
+        sessionLesson,
+        lessonRevisions,
         selectLab,
         lastAutoSwitchedLabId,
         clearAutoSwitchSignal,

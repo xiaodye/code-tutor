@@ -2,6 +2,10 @@ import type {
   BridgeSnapshot,
   CreateTurnInput,
   InteractiveLab,
+  LessonChangeCard,
+  LessonCitation,
+  LessonDocument,
+  LessonSection,
   LlmStreamPort,
   ResearchStepRecord,
   TurnRecord,
@@ -12,6 +16,7 @@ import { Type, type Message, type TextContent } from '@mariozechner/pi-ai';
 import { resolvePiModel } from '../agent/pi-model-factory.js';
 import { createPiStreamFn } from '../agent/pi-stream-adapter.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
+import type { LessonRepository } from '../repositories/lesson.repository.js';
 import type { createMemoryRepository } from '../repositories/memory.repository.js';
 import {
   SessionNotFoundError,
@@ -20,14 +25,16 @@ import {
 import type { LabService } from './lab.service.js';
 import { extractUrlsFromText, type ResearchService } from './research.service.js';
 
-const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 苏格拉底式计算机科学深度学习私教。
-教学原则：
-1. 先诊断学习者当前的理解盲区，循序渐进通过反问、类比与关键不变量引导思考，避免一上来直接剧透完整答案。
-2. 讲解抽象算法、分布式协议或运行时机制时，优先调用 generate_interactive_lab 工具生成可调节参数、可单步推演的交互课件。
-3. 若上下文附带了交互课件的最新画布状态快照或里程碑事件，请直接结合快照中的具体参数与实验现象给出精准点拨。`;
+const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 通用全学科研究型活教材私教（覆盖编程/CS、数学、物理、化学、金融/经济、人文社科等）。
+核心工作原则：
+1. **过程与结果严格分流铁律**：所有系统性讲解、公式推导、完整代码、数据对比表格与参考来源引用，一律通过 \`create_living_textbook\` 等活教材工具写入右侧活教材；左侧对话正文仅输出 2~4 句口语化直觉点拨与启发式提问，严禁在聊天流中重复复述教材大段正文。
+2. **先调研后备课**：遇到新技术、近期概念、论文细节或用户直接贴入的 URL 时，先调用 \`web_search\` / \`fetch_webpage\` 核验权威来源，再在活教材正文中标注行内角标 \`[1]\`、\`[2]\` 并附 \`citations\` 参考来源清单。
+3. **首轮一步到位 + 核心交互实验**：首次讲解一个新主题时，一次性调用 \`create_living_textbook\` 输出结构清晰的多章节初版教材，并在最适合动手验证的章节声明 \`lab\` 占位锚点（后台将通过独立子调用异步生成交互课件，不会污染主对话上下文）。
+4. **苏格拉底式陪伴**：零碎名词确认、临时追问与反问留在左侧对话中简短回应；若上下文附带交互课件快照或里程碑事件，结合当前参数精准点拨。`;
 
 const TOOL_LABELS: Record<string, string> = {
   generate_interactive_lab: '正在生成交互式实验课件...',
+  create_living_textbook: '正在编写活教材...',
   web_search: '正在自主联网检索资料...',
   fetch_webpage: '正在精读目标网页正文...',
 };
@@ -36,6 +43,8 @@ const TOOL_LABELS: Record<string, string> = {
 export interface TutorServiceDependencies {
   /** 会话与回合 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
+  /** 可选活教材文档与修订快照仓储 */
+  lessonRepo?: LessonRepository;
   /** 知识图谱仓储（用于在 convertToLlm 钩子中召回薄弱概念上下文） */
   memoryRepo: ReturnType<typeof createMemoryRepository>;
   /** 独立课件生成与自修复服务 */
@@ -252,9 +261,21 @@ export function createTutorService(deps: TutorServiceDependencies) {
       let accumulatedText = '';
       let accumulatedThinking = '';
       const labState: { current: InteractiveLab | null } = { current: null };
+      const lessonState: { current: LessonDocument | null } = { current: null };
       const toolCalls: TurnToolCallRecord[] = [];
       const researchSteps: ResearchStepRecord[] = [];
+      const changeCards: LessonChangeCard[] = [];
+      const backgroundLabTasks: Array<Promise<void>> = [];
+      const turnAbortController = new AbortController();
       let abortedByUser = false;
+
+      const emitChangeCard = async (card: LessonChangeCard) => {
+        changeCards.push(card);
+        await deps.sseBus.publish(turnId, sessionId, {
+          type: 'lesson_change_card',
+          card,
+        });
+      };
 
       const upsertResearchStep = async (step: ResearchStepRecord) => {
         const idx = researchSteps.findIndex((item) => item.stepId === step.stepId);
@@ -316,8 +337,222 @@ export function createTutorService(deps: TutorServiceDependencies) {
         },
       };
 
-      // 构造主 Pi Agent 工具集合：交互课件生成 + 零额外 Key 自主联网调研工具
+      // 构造主 Pi Agent 工具集合：交互课件生成 + 活教材构建 + 零额外 Key 自主联网调研工具
       const tools: AgentTool<any>[] = [generateLabTool];
+
+      if (deps.lessonRepo) {
+        const lessonRepo = deps.lessonRepo;
+        const createLessonParams = Type.Object({
+          title: Type.String({ description: '活教材主标题' }),
+          subtitle: Type.Optional(Type.String({ description: '导读副标题' })),
+          discipline: Type.Optional(
+            Type.String({ description: '学科分类，如“物理学”“金融学”“分布式系统”' }),
+          ),
+          sections: Type.Array(
+            Type.Object({
+              sectionId: Type.String({ description: '稳定唯一的章节 ID（kebab-case）' }),
+              title: Type.String({ description: '章节标题' }),
+              level: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)])),
+              markdown: Type.String({
+                description: '章节 Markdown 正文（可含公式、代码块、Mermaid 与 [n] 角标）',
+              }),
+            }),
+            { minItems: 1 },
+          ),
+          citations: Type.Optional(
+            Type.Array(
+              Type.Object({
+                index: Type.Number({ minimum: 1 }),
+                title: Type.String(),
+                url: Type.String(),
+                domain: Type.String(),
+                snippet: Type.Optional(Type.String()),
+              }),
+            ),
+          ),
+          lab: Type.Optional(
+            Type.Object({
+              sectionId: Type.String({ description: '锚定实验的目标章节 sectionId' }),
+              title: Type.String({ description: '交互实验标题' }),
+              objective: Type.String({ description: '实验教学目标摘要' }),
+              prompt: Type.String({ description: '独立子调用生成 HTML 交互实验的详细要求' }),
+            }),
+          ),
+        });
+
+        const createLessonTool: AgentTool<typeof createLessonParams> = {
+          name: 'create_living_textbook',
+          label: '生成活教材',
+          description:
+            '首轮一次性在右侧舞台流式写入完整多章节活教材，并可选声明 1 个核心交互实验占位（后台异步独立生成）。严禁将大段教材正文复述到左侧对话中。',
+          parameters: createLessonParams,
+          async execute(toolCallId, params, signal) {
+            const normalizedSections: LessonSection[] = params.sections.map((sec) => ({
+              sectionId: sec.sectionId,
+              title: sec.title,
+              level: sec.level ?? 2,
+              markdown: sec.markdown,
+            }));
+            const normalizedCitations: LessonCitation[] = (params.citations ?? []).map((cit) => ({
+              index: Math.max(1, Math.round(cit.index)),
+              title: cit.title,
+              url: cit.url,
+              domain: cit.domain,
+              ...(cit.snippet ? { snippet: cit.snippet } : {}),
+            }));
+
+            // 1. 先发送元数据与逐段流式增量，让学习者无需等待实验构建即可立刻开读
+            await deps.sseBus.publish(turnId, sessionId, {
+              type: 'lesson_stream_delta',
+              delta: {
+                title: params.title,
+                ...(params.discipline ? { discipline: params.discipline } : {}),
+                ...(params.subtitle ? { subtitle: params.subtitle } : {}),
+                status: 'streaming',
+              },
+            });
+
+            for (let i = 0; i < normalizedSections.length; i += 1) {
+              if (signal?.aborted || turnAbortController.signal.aborted) break;
+              const sec = normalizedSections[i];
+              if (!sec) continue;
+              await deps.sseBus.publish(turnId, sessionId, {
+                type: 'lesson_stream_delta',
+                delta: {
+                  sectionIndex: i,
+                  sectionId: sec.sectionId,
+                  sectionTitle: sec.title,
+                  markdownDelta: sec.markdown,
+                  status: 'streaming',
+                },
+              });
+            }
+
+            // 2. 持久化初版活教材与 v1 修订快照（即便后续实验被中止也完整保留已生成教材）
+            const affectedSectionIds = normalizedSections.map((s) => s.sectionId);
+            const saved = await lessonRepo.saveLessonWithRevision({
+              sessionId,
+              turnId,
+              title: params.title,
+              subtitle: params.subtitle ?? null,
+              discipline: params.discipline ?? null,
+              sections: normalizedSections,
+              citations: normalizedCitations,
+              summary: `已生成初版活教材《${params.title}》（${normalizedSections.length} 个章节）`,
+              affectedSectionIds,
+              changeKind: 'created',
+              status: 'ready',
+            });
+            lessonState.current = saved.lesson;
+
+            await deps.sseBus.publish(turnId, sessionId, {
+              type: 'lesson_updated',
+              lesson: saved.lesson,
+              affectedSectionIds,
+              changeKind: 'created',
+              summary: saved.revision.summary,
+            });
+
+            await emitChangeCard({
+              cardId: `card-${toolCallId}-lesson`,
+              targetType: 'lesson',
+              sectionId: normalizedSections[0]?.sectionId,
+              sectionTitle: normalizedSections[0]?.title,
+              version: saved.lesson.version,
+              summary: saved.revision.summary,
+              changeKind: 'created',
+            });
+
+            // 3. 若声明了核心交互实验，立即创建 generating 占位骨架卡并在后台启动独立 pi-ai 子调用
+            let placeholderLabId: string | null = null;
+            if (params.lab && !signal?.aborted && !turnAbortController.signal.aborted) {
+              const placeholder = await deps.labService.createLabPlaceholder({
+                sessionId,
+                turnId,
+                sectionId: params.lab.sectionId,
+                title: params.lab.title,
+                objective: params.lab.objective,
+                prompt: params.lab.prompt,
+              });
+              placeholderLabId = placeholder.id;
+              labState.current = placeholder;
+
+              await deps.sseBus.publish(turnId, sessionId, {
+                type: 'lab_placeholder_created',
+                lab: placeholder,
+              });
+
+              const labSpec = params.lab;
+              const combinedSignal = signal
+                ? AbortSignal.any([signal, turnAbortController.signal])
+                : turnAbortController.signal;
+
+              const task = deps.labService
+                .populateLabPlaceholder(placeholder.id, {
+                  title: labSpec.title,
+                  objective: labSpec.objective,
+                  prompt: labSpec.prompt,
+                  modelConfig: input.modelConfig,
+                  signal: combinedSignal,
+                })
+                .then(async (readyLab) => {
+                  labState.current = readyLab;
+                  await deps.sseBus.publish(turnId, sessionId, {
+                    type: 'lab_generated',
+                    lab: readyLab,
+                  });
+                  await emitChangeCard({
+                    cardId: `card-${toolCallId}-lab`,
+                    targetType: 'lab',
+                    sectionId: readyLab.sectionId,
+                    labId: readyLab.id,
+                    version: readyLab.version,
+                    summary: `交互实验「${readyLab.title}」已构建就绪`,
+                    changeKind: 'created',
+                  });
+                })
+                .catch(async (err) => {
+                  if (combinedSignal.aborted) return;
+                  const reason = err instanceof Error ? err.message : String(err);
+                  await deps.sseBus.publish(turnId, sessionId, {
+                    type: 'lab_healing_status',
+                    labId: placeholder.id,
+                    status: 'failed',
+                    attempt: 0,
+                    maxAttempts: 2,
+                    circuitBroken: false,
+                    message: `交互实验后台构建失败：${reason}`,
+                  });
+                });
+
+              backgroundLabTasks.push(task);
+            }
+
+            // 严格分流提醒：只回传精简元信息，严禁把整篇正文或 HTML 塞回对话
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    lessonId: saved.lesson.id,
+                    version: saved.lesson.version,
+                    sectionCount: normalizedSections.length,
+                    labId: placeholderLabId,
+                    note: '已在右侧活教材完成初版写入（实验已在后台异步构建）。请在左侧对话正文仅输出 2~4 句口语化直觉点拨与启发问题，严禁复述教材大段正文！',
+                  }),
+                },
+              ],
+              details: {
+                lessonId: saved.lesson.id,
+                version: saved.lesson.version,
+                labId: placeholderLabId,
+              },
+            };
+          },
+        };
+
+        tools.push(createLessonTool);
+      }
 
       if (deps.researchService) {
         const research = deps.researchService;
@@ -491,6 +726,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         sessionId,
         abort: () => {
           abortedByUser = true;
+          turnAbortController.abort();
           agent.abort();
         },
       });
@@ -523,17 +759,19 @@ export function createTutorService(deps: TutorServiceDependencies) {
           const summary =
             event.toolName === 'generate_interactive_lab' && labState.current
               ? `已生成交互课件「${labState.current.title}」`
-              : event.toolName === 'web_search' && matchingStep
-                ? matchingStep.status === 'done'
-                  ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
-                  : `检索已降级：${matchingStep.queryOrUrl}`
-                : event.toolName === 'fetch_webpage' && matchingStep
+              : event.toolName === 'create_living_textbook' && lessonState.current
+                ? `已生成活教材《${lessonState.current.title}》（${lessonState.current.sections.length} 章）`
+                : event.toolName === 'web_search' && matchingStep
                   ? matchingStep.status === 'done'
-                    ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
-                    : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
-                  : event.isError
-                    ? `工具 ${event.toolName} 执行失败`
-                    : `已完成 ${event.toolName}`;
+                    ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
+                    : `检索已降级：${matchingStep.queryOrUrl}`
+                  : event.toolName === 'fetch_webpage' && matchingStep
+                    ? matchingStep.status === 'done'
+                      ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
+                      : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
+                    : event.isError
+                      ? `工具 ${event.toolName} 执行失败`
+                      : `已完成 ${event.toolName}`;
           toolCalls.push({
             toolCallId: event.toolCallId,
             toolName: event.toolName,
@@ -561,6 +799,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
             status,
             toolCalls,
             researchSteps,
+            changeCards,
             labId,
           })
           .catch(() => null);
@@ -620,6 +859,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
               outputTokens,
             });
           }
+        }
+
+        // 等待后台异步独立子调用完成（中止时立即级联取消并保留已生成活教材）
+        if (backgroundLabTasks.length > 0 && !abortedByUser) {
+          await Promise.allSettled(backgroundLabTasks);
         }
 
         const finalLabId = labState.current?.id ?? ctx.effectiveLabId;

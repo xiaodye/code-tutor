@@ -4,6 +4,7 @@ import { cors } from 'hono/cors';
 import type { DatabaseClient } from './db/client.js';
 import type { RedisClient } from './redis/client.js';
 import { createSseEventBus } from './redis/sse-bus.js';
+import { createLessonRepository } from './repositories/lesson.repository.js';
 import { createMemoryRepository } from './repositories/memory.repository.js';
 import { createSessionRepository } from './repositories/session.repository.js';
 import { createHealthRoutes } from './routes/health.js';
@@ -61,6 +62,7 @@ export function createApp(deps: AppDependencies) {
   });
   const memoryRepo = createMemoryRepository(deps.database);
   const memoryService = createMemoryService(deps.database);
+  const lessonRepo = createLessonRepository(deps.database);
   const sessionRepo = createSessionRepository(deps.database);
   const sseBus = createSseEventBus(deps.redis);
   const labService = createLabService({
@@ -70,6 +72,7 @@ export function createApp(deps: AppDependencies) {
   });
   const tutorService = createTutorService({
     sessionRepo,
+    lessonRepo,
     memoryRepo,
     labService,
     researchService,

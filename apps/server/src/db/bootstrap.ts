@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS learning_turns (
 );
 
 ALTER TABLE learning_turns ADD COLUMN IF NOT EXISTS research_steps JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE learning_turns ADD COLUMN IF NOT EXISTS change_cards JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS learning_turns_session_created_idx
   ON learning_turns (session_id, created_at);
@@ -89,6 +90,8 @@ CREATE TABLE IF NOT EXISTS interactive_labs (
   session_id UUID NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
   turn_id UUID,
   title TEXT NOT NULL,
+  section_id TEXT NOT NULL DEFAULT 'lab',
+  version INTEGER NOT NULL DEFAULT 1,
   objective TEXT NOT NULL DEFAULT '',
   prompt TEXT NOT NULL DEFAULT '',
   html TEXT NOT NULL,
@@ -101,8 +104,45 @@ CREATE TABLE IF NOT EXISTS interactive_labs (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE interactive_labs ADD COLUMN IF NOT EXISTS section_id TEXT NOT NULL DEFAULT 'lab';
+ALTER TABLE interactive_labs ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+
 CREATE INDEX IF NOT EXISTS interactive_labs_session_created_idx
   ON interactive_labs (session_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS lesson_documents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id UUID NOT NULL UNIQUE REFERENCES learning_sessions(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  subtitle TEXT,
+  discipline TEXT,
+  sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+  citations JSONB NOT NULL DEFAULT '[]'::jsonb,
+  version INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'ready',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS lesson_revisions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  lesson_id UUID NOT NULL REFERENCES lesson_documents(id) ON DELETE CASCADE,
+  session_id UUID NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
+  turn_id UUID,
+  version INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  subtitle TEXT,
+  discipline TEXT,
+  sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+  citations JSONB NOT NULL DEFAULT '[]'::jsonb,
+  summary TEXT NOT NULL DEFAULT '',
+  affected_section_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  change_kind TEXT NOT NULL DEFAULT 'created',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS lesson_revisions_lesson_version_idx
+  ON lesson_revisions (lesson_id, version DESC);
 `;
 
 /**

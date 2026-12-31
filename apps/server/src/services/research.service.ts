@@ -70,7 +70,8 @@ const DEFAULT_MAX_CHARS = 6_000;
 const DEFAULT_MAX_REDIRECTS = 3;
 const MAX_SEARCH_RESULTS = 8;
 
-const URL_IN_TEXT_RE = /https?:\/\/[^\s<>"'`\])，。；：！？、（）【】\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+/gi;
+const URL_IN_TEXT_RE =
+  /https?:\/\/[^\s<>"'`\])，。；：！？、（）【】\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+/gi;
 
 /**
  * 从用户消息文本中提取去重后的 HTTP/HTTPS URL 列表，供私教直接研读用户贴入的参考资料。
