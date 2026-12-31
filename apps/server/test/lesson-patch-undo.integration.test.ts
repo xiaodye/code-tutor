@@ -13,74 +13,77 @@ function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
 }
 
 describe('Living textbook partial patch, on-demand context injection, and de-versioning cleanup', () => {
-  const ctx = createIntegrationTestContext([
-    // Turn 1: create lesson with 2 sections
-    {
-      chunks: [
-        {
-          type: 'tool_call',
-          id: 'tc-create',
-          name: 'create_living_textbook',
-          arguments: {
-            title: '牛顿力学三大定律',
-            discipline: '物理学',
-            sections: [
-              {
-                sectionId: 'first-law',
-                title: '惯性定律',
-                markdown: '不受外力时物体保持静止或匀速直线运动状态。UNTOUCHED_MARKER',
-              },
-              {
-                sectionId: 'second-law',
-                title: '加速度定律',
-                markdown: '合外力满足 $F = ma$。',
-              },
-            ],
-            citations: [
-              {
-                index: 1,
-                title: 'Principia Summary',
-                url: 'https://example.com/principia',
-                domain: 'example.com',
-              },
-            ],
+  const ctx = createIntegrationTestContext(
+    [
+      // Turn 1: create lesson with 2 sections
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-create',
+            name: 'create_living_textbook',
+            arguments: {
+              title: '牛顿力学三大定律',
+              discipline: '物理学',
+              sections: [
+                {
+                  sectionId: 'first-law',
+                  title: '惯性定律',
+                  markdown: '不受外力时物体保持静止或匀速直线运动状态。UNTOUCHED_MARKER',
+                },
+                {
+                  sectionId: 'second-law',
+                  title: '加速度定律',
+                  markdown: '合外力满足 $F = ma$。',
+                },
+              ],
+              citations: [
+                {
+                  index: 1,
+                  title: 'Principia Summary',
+                  url: 'https://example.com/principia',
+                  domain: 'example.com',
+                },
+              ],
+            },
           },
-        },
-        { type: 'done' },
-      ],
-    },
-    {
-      chunks: [{ type: 'text_delta', text: '已生成初版力学活教材。' }, { type: 'done' }],
-    },
-    // Turn 2: patch only second-law in-place and merge citation #2
-    {
-      chunks: [
-        {
-          type: 'tool_call',
-          id: 'tc-patch',
-          name: 'patch_living_textbook',
-          arguments: {
-            operation: 'append_to_section',
-            sectionId: 'second-law',
-            markdown: '反例提示：变质量系统（如火箭）需使用动量变化率 $F = dp/dt$ [2]。',
-            citations: [
-              {
-                index: 2,
-                title: 'Variable Mass Systems',
-                url: 'https://example.com/rocket',
-                domain: 'example.com',
-              },
-            ],
-            summary: '为「加速度定律」补充变质量火箭反例',
+          { type: 'done' },
+        ],
+      },
+      {
+        chunks: [{ type: 'text_delta', text: '已生成初版力学活教材。' }, { type: 'done' }],
+      },
+      // Turn 2: patch only second-law in-place and merge citation #2
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-patch',
+            name: 'patch_living_textbook',
+            arguments: {
+              operation: 'append_to_section',
+              sectionId: 'second-law',
+              markdown: '反例提示：变质量系统（如火箭）需使用动量变化率 $F = dp/dt$ [2]。',
+              citations: [
+                {
+                  index: 2,
+                  title: 'Variable Mass Systems',
+                  url: 'https://example.com/rocket',
+                  domain: 'example.com',
+                },
+              ],
+              summary: '为「加速度定律」补充变质量火箭反例',
+            },
           },
-        },
-        { type: 'done' },
-      ],
-    },
-    {
-      chunks: [{ type: 'text_delta', text: '已在第二节补充变质量反例。' }, { type: 'done' }],
-    },
-  ], { defaultAuth: true });
+          { type: 'done' },
+        ],
+      },
+      {
+        chunks: [{ type: 'text_delta', text: '已在第二节补充变质量反例。' }, { type: 'done' }],
+      },
+    ],
+    { defaultAuth: true },
+  );
 
   let sessionId = '';
 

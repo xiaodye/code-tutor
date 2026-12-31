@@ -75,58 +75,61 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
   });
 
   it('rejects Chinese chatter + unclosed fence on first attempt, auto-retries once with error list, records ledger, and succeeds', async () => {
-    const ctx = createIntegrationTestContext([
-      // Tutor requests create_living_textbook with lab placeholder
-      {
-        matchPurpose: 'tutor',
-        chunks: [
-          {
-            type: 'tool_call',
-            id: 'tc-lt-chatter',
-            name: 'create_living_textbook',
-            arguments: {
-              title: '快速排序分区直觉',
-              sections: [
-                { sectionId: 'partition', title: '双指针分区', markdown: 'Lomuto 分区。' },
-              ],
-              lab: {
-                sectionId: 'partition',
-                title: '快排分区步进器',
-                objective: '观察基准元素归位',
-                prompt: 'partition stepper',
+    const ctx = createIntegrationTestContext(
+      [
+        // Tutor requests create_living_textbook with lab placeholder
+        {
+          matchPurpose: 'tutor',
+          chunks: [
+            {
+              type: 'tool_call',
+              id: 'tc-lt-chatter',
+              name: 'create_living_textbook',
+              arguments: {
+                title: '快速排序分区直觉',
+                sections: [
+                  { sectionId: 'partition', title: '双指针分区', markdown: 'Lomuto 分区。' },
+                ],
+                lab: {
+                  sectionId: 'partition',
+                  title: '快排分区步进器',
+                  objective: '观察基准元素归位',
+                  prompt: 'partition stepper',
+                },
               },
             },
-          },
-          { type: 'done' },
-        ],
-      },
-      // Lab attempt 1: leading Chinese chatter + unclosed fence -> must be rejected
-      {
-        matchPurpose: 'lab_generate',
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '好的，我为你编写了如下交互式课件：\n```html\n<!DOCTYPE html><html><body><div>Broken',
-          },
-          { type: 'usage', inputTokens: 100, outputTokens: 50 },
-          { type: 'done' },
-        ],
-      },
-      // Lab attempt 2 (targeted retry): valid complete HTML with custom visualization colors
-      {
-        matchPurpose: 'lab_generate',
-        chunks: [
-          { type: 'text_delta', text: VALID_LAB_HTML },
-          { type: 'usage', inputTokens: 120, outputTokens: 80 },
-          { type: 'done' },
-        ],
-      },
-      // Tutor follow-up
-      {
-        matchPurpose: 'tutor',
-        chunks: [{ type: 'text_delta', text: '已生成活教材和快排课件。' }, { type: 'done' }],
-      },
-    ], { defaultAuth: true });
+            { type: 'done' },
+          ],
+        },
+        // Lab attempt 1: leading Chinese chatter + unclosed fence -> must be rejected
+        {
+          matchPurpose: 'lab_generate',
+          chunks: [
+            {
+              type: 'text_delta',
+              text: '好的，我为你编写了如下交互式课件：\n```html\n<!DOCTYPE html><html><body><div>Broken',
+            },
+            { type: 'usage', inputTokens: 100, outputTokens: 50 },
+            { type: 'done' },
+          ],
+        },
+        // Lab attempt 2 (targeted retry): valid complete HTML with custom visualization colors
+        {
+          matchPurpose: 'lab_generate',
+          chunks: [
+            { type: 'text_delta', text: VALID_LAB_HTML },
+            { type: 'usage', inputTokens: 120, outputTokens: 80 },
+            { type: 'done' },
+          ],
+        },
+        // Tutor follow-up
+        {
+          matchPurpose: 'tutor',
+          chunks: [{ type: 'text_delta', text: '已生成活教材和快排课件。' }, { type: 'done' }],
+        },
+      ],
+      { defaultAuth: true },
+    );
 
     try {
       const session = await createSession(ctx, '中文废话重试测试');
@@ -163,67 +166,70 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
   });
 
   it('intercepts stopReason=length truncation and external CDN links, then succeeds on 1x targeted retry', async () => {
-    const ctx = createIntegrationTestContext([
-      // Direct generate_interactive_lab #1: truncated with stopReason=length -> retry succeeds
-      {
-        chunks: [
-          {
-            type: 'tool_call',
-            id: 'tc-gen-trunc',
-            name: 'generate_interactive_lab',
-            arguments: {
-              title: '截断拦截测试',
-              objective: '测试 length 截断检测',
-              prompt: 'truncation test',
+    const ctx = createIntegrationTestContext(
+      [
+        // Direct generate_interactive_lab #1: truncated with stopReason=length -> retry succeeds
+        {
+          chunks: [
+            {
+              type: 'tool_call',
+              id: 'tc-gen-trunc',
+              name: 'generate_interactive_lab',
+              arguments: {
+                title: '截断拦截测试',
+                objective: '测试 length 截断检测',
+                prompt: 'truncation test',
+              },
             },
-          },
-          { type: 'done' },
-        ],
-      },
-      {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '<!DOCTYPE html><html><body><div>Truncated</div><script>const x = 1;</script></body></html>',
-          },
-          { type: 'done', stopReason: 'length' },
-        ],
-      },
-      {
-        chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }],
-      },
-      { chunks: [{ type: 'text_delta', text: '课件已就绪。' }, { type: 'done' }] },
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [
+            {
+              type: 'text_delta',
+              text: '<!DOCTYPE html><html><body><div>Truncated</div><script>const x = 1;</script></body></html>',
+            },
+            { type: 'done', stopReason: 'length' },
+          ],
+        },
+        {
+          chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }],
+        },
+        { chunks: [{ type: 'text_delta', text: '课件已就绪。' }, { type: 'done' }] },
 
-      // Direct generate_interactive_lab #2: external CDN script & stylesheet -> retry succeeds
-      {
-        chunks: [
-          {
-            type: 'tool_call',
-            id: 'tc-gen-cdn',
-            name: 'generate_interactive_lab',
-            arguments: {
-              title: '外链拦截测试',
-              objective: '测试外链 CDN 拦截',
-              prompt: 'cdn test',
+        // Direct generate_interactive_lab #2: external CDN script & stylesheet -> retry succeeds
+        {
+          chunks: [
+            {
+              type: 'tool_call',
+              id: 'tc-gen-cdn',
+              name: 'generate_interactive_lab',
+              arguments: {
+                title: '外链拦截测试',
+                objective: '测试外链 CDN 拦截',
+                prompt: 'cdn test',
+              },
             },
-          },
-          { type: 'done' },
-        ],
-      },
-      {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '<!DOCTYPE html><html><head><link rel="stylesheet" href="https://cdn.example.com/app.css"><script src="//cdn.jsdelivr.net/npm/chart.js"></script></head><body><div>CDN</div></body></html>',
-          },
-          { type: 'done' },
-        ],
-      },
-      {
-        chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }],
-      },
-      { chunks: [{ type: 'text_delta', text: '离线课件已就绪。' }, { type: 'done' }] },
-    ], { defaultAuth: true });
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [
+            {
+              type: 'text_delta',
+              text: '<!DOCTYPE html><html><head><link rel="stylesheet" href="https://cdn.example.com/app.css"><script src="//cdn.jsdelivr.net/npm/chart.js"></script></head><body><div>CDN</div></body></html>',
+            },
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }],
+        },
+        { chunks: [{ type: 'text_delta', text: '离线课件已就绪。' }, { type: 'done' }] },
+      ],
+      { defaultAuth: true },
+    );
 
     try {
       const session = await createSession(ctx, '截断与外链拦截测试');
@@ -268,31 +274,37 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
 </body>
 </html>`;
 
-    const ctx = createIntegrationTestContext([
-      // Turn 1: create lab via generate_interactive_lab -> attempt 1 & 2 both have SyntaxError -> marked failed with empty html
-      {
-        chunks: [
-          {
-            type: 'tool_call',
-            id: 'tc-gen-syntax',
-            name: 'generate_interactive_lab',
-            arguments: {
-              title: '语法预检与重生成测试',
-              objective: '验证语法错误拦截与重新生成',
-              prompt: 'syntax check lab',
+    const ctx = createIntegrationTestContext(
+      [
+        // Turn 1: create lab via generate_interactive_lab -> attempt 1 & 2 both have SyntaxError -> marked failed with empty html
+        {
+          chunks: [
+            {
+              type: 'tool_call',
+              id: 'tc-gen-syntax',
+              name: 'generate_interactive_lab',
+              arguments: {
+                title: '语法预检与重生成测试',
+                objective: '验证语法错误拦截与重新生成',
+                prompt: 'syntax check lab',
+              },
             },
-          },
-          { type: 'done' },
-        ],
-      },
-      { chunks: [{ type: 'text_delta', text: SYNTAX_ERROR_HTML }, { type: 'done' }] },
-      { chunks: [{ type: 'text_delta', text: SYNTAX_ERROR_HTML }, { type: 'done' }] },
-      {
-        chunks: [{ type: 'text_delta', text: '课件生成失败，可点击重新生成。' }, { type: 'done' }],
-      },
-      // Regenerate call: succeeds cleanly on first try
-      { chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }] },
-    ], { defaultAuth: true });
+            { type: 'done' },
+          ],
+        },
+        { chunks: [{ type: 'text_delta', text: SYNTAX_ERROR_HTML }, { type: 'done' }] },
+        { chunks: [{ type: 'text_delta', text: SYNTAX_ERROR_HTML }, { type: 'done' }] },
+        {
+          chunks: [
+            { type: 'text_delta', text: '课件生成失败，可点击重新生成。' },
+            { type: 'done' },
+          ],
+        },
+        // Regenerate call: succeeds cleanly on first try
+        { chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }] },
+      ],
+      { defaultAuth: true },
+    );
 
     try {
       const session = await createSession(ctx, '语法错误与重生成测试');
@@ -330,61 +342,64 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
   });
 
   it('protects in-place iteration and self-healing with the same validator and preserves working HTML on double validation failure', async () => {
-    const ctx = createIntegrationTestContext([
-      // Turn 1: iterate existing lab -> attempt 1 invalid (unclosed style), attempt 2 invalid (unclosed script) -> must NOT overwrite working HTML
-      {
-        chunks: [
-          {
-            type: 'tool_call',
-            id: 'tc-iter-fail',
-            name: 'update_interactive_lab',
-            arguments: {
-              instruction: '加一个按钮',
-              summary: '尝试加按钮',
+    const ctx = createIntegrationTestContext(
+      [
+        // Turn 1: iterate existing lab -> attempt 1 invalid (unclosed style), attempt 2 invalid (unclosed script) -> must NOT overwrite working HTML
+        {
+          chunks: [
+            {
+              type: 'tool_call',
+              id: 'tc-iter-fail',
+              name: 'update_interactive_lab',
+              arguments: {
+                instruction: '加一个按钮',
+                summary: '尝试加按钮',
+              },
             },
-          },
-          { type: 'done' },
-        ],
-      },
-      {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '<!DOCTYPE html><html><head><style>body{</head><body>x</body></html>',
-          },
-          { type: 'done' },
-        ],
-      },
-      {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '<!DOCTYPE html><html><body><div>x</div><script>const a = 1;</body></html>',
-          },
-          { type: 'done' },
-        ],
-      },
-      {
-        chunks: [
-          { type: 'text_delta', text: '增量修改校验未通过，已保留原课件。' },
-          { type: 'done' },
-        ],
-      },
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [
+            {
+              type: 'text_delta',
+              text: '<!DOCTYPE html><html><head><style>body{</head><body>x</body></html>',
+            },
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [
+            {
+              type: 'text_delta',
+              text: '<!DOCTYPE html><html><body><div>x</div><script>const a = 1;</body></html>',
+            },
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [
+            { type: 'text_delta', text: '增量修改校验未通过，已保留原课件。' },
+            { type: 'done' },
+          ],
+        },
 
-      // Self-healing: attempt 1 has trailing prose, attempt 2 succeeds with clean HTML
-      {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: `${UPDATED_VALID_HTML}\n以上是修复说明，请查收！`,
-          },
-          { type: 'done' },
-        ],
-      },
-      {
-        chunks: [{ type: 'text_delta', text: UPDATED_VALID_HTML }, { type: 'done' }],
-      },
-    ], { defaultAuth: true });
+        // Self-healing: attempt 1 has trailing prose, attempt 2 succeeds with clean HTML
+        {
+          chunks: [
+            {
+              type: 'text_delta',
+              text: `${UPDATED_VALID_HTML}\n以上是修复说明，请查收！`,
+            },
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [{ type: 'text_delta', text: UPDATED_VALID_HTML }, { type: 'done' }],
+        },
+      ],
+      { defaultAuth: true },
+    );
 
     try {
       const session = await createSession(ctx, '迭代与自修复强校验测试');
@@ -451,45 +466,48 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
 </body>
 </html>`;
 
-    const ctx = createIntegrationTestContext([
-      // 1. Generate
-      {
-        chunks: [
-          {
-            type: 'tool_call',
-            id: 'tc-gen-visual',
-            name: 'generate_interactive_lab',
-            arguments: {
-              title: '视觉提示词契约测试',
-              objective: '验证三条链路提示词与兜底不拦截边界',
-              prompt: 'canvas chart',
+    const ctx = createIntegrationTestContext(
+      [
+        // 1. Generate
+        {
+          chunks: [
+            {
+              type: 'tool_call',
+              id: 'tc-gen-visual',
+              name: 'generate_interactive_lab',
+              arguments: {
+                title: '视觉提示词契约测试',
+                objective: '验证三条链路提示词与兜底不拦截边界',
+                prompt: 'canvas chart',
+              },
             },
-          },
-          { type: 'done' },
-        ],
-      },
-      { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
-      { chunks: [{ type: 'text_delta', text: '已生成课件。' }, { type: 'done' }] },
-      // 2. Iterate
-      {
-        chunks: [
-          {
-            type: 'tool_call',
-            id: 'tc-iter-visual',
-            name: 'update_interactive_lab',
-            arguments: {
-              instruction: '加图例',
-              summary: '补充图例',
+            { type: 'done' },
+          ],
+        },
+        { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
+        { chunks: [{ type: 'text_delta', text: '已生成课件。' }, { type: 'done' }] },
+        // 2. Iterate
+        {
+          chunks: [
+            {
+              type: 'tool_call',
+              id: 'tc-iter-visual',
+              name: 'update_interactive_lab',
+              arguments: {
+                instruction: '加图例',
+                summary: '补充图例',
+              },
             },
-          },
-          { type: 'done' },
-        ],
-      },
-      { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
-      { chunks: [{ type: 'text_delta', text: '已更新课件。' }, { type: 'done' }] },
-      // 3. Heal
-      { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
-    ], { defaultAuth: true });
+            { type: 'done' },
+          ],
+        },
+        { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
+        { chunks: [{ type: 'text_delta', text: '已更新课件。' }, { type: 'done' }] },
+        // 3. Heal
+        { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
+      ],
+      { defaultAuth: true },
+    );
 
     try {
       const session = await createSession(ctx, '视觉规范与不拦截测试');

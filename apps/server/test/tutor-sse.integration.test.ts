@@ -23,24 +23,27 @@ function parseSseFrames(raw: string): TutorSseEnvelope[] {
 describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful abort & Redis Stream replay', () => {
   const createdSessionIds: string[] = [];
 
-  const ctx = createIntegrationTestContext([
-    {
-      chunks: [
-        { type: 'thinking_delta', text: '先评估学习者对非负权边贪心性质的理解。' },
-        { type: 'text_delta', text: '我们先从一个小问题切入：' },
-        { type: 'text_delta', text: '为什么 Dijkstra 出队时最短路不会再被缩短？' },
-        { type: 'usage', inputTokens: 120, outputTokens: 45 },
-        { type: 'done' },
-      ],
-    },
-    {
-      chunks: [
-        { type: 'text_delta', text: '不错！正是因为边权非负，绕路不可能更短。' },
-        { type: 'usage', inputTokens: 180, outputTokens: 32 },
-        { type: 'done' },
-      ],
-    },
-  ], { defaultAuth: true });
+  const ctx = createIntegrationTestContext(
+    [
+      {
+        chunks: [
+          { type: 'thinking_delta', text: '先评估学习者对非负权边贪心性质的理解。' },
+          { type: 'text_delta', text: '我们先从一个小问题切入：' },
+          { type: 'text_delta', text: '为什么 Dijkstra 出队时最短路不会再被缩短？' },
+          { type: 'usage', inputTokens: 120, outputTokens: 45 },
+          { type: 'done' },
+        ],
+      },
+      {
+        chunks: [
+          { type: 'text_delta', text: '不错！正是因为边权非负，绕路不可能更短。' },
+          { type: 'usage', inputTokens: 180, outputTokens: 32 },
+          { type: 'done' },
+        ],
+      },
+    ],
+    { defaultAuth: true },
+  );
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
@@ -144,18 +147,21 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
   });
 
   it('aborts an in-flight turn immediately via POST /api/turns/:turnId/abort and persists aborted state', async () => {
-    const slowCtx = createIntegrationTestContext([
-      {
-        delayMs: 80,
-        chunks: [
-          { type: 'text_delta', text: '第一段已经流出的内容。' },
-          { type: 'text_delta', text: '第二段不应该完整流出。' },
-          { type: 'text_delta', text: '第三段绝不应该流出。' },
-          { type: 'text_delta', text: '第四段绝不应该流出。' },
-          { type: 'done' },
-        ],
-      },
-    ], { defaultAuth: true });
+    const slowCtx = createIntegrationTestContext(
+      [
+        {
+          delayMs: 80,
+          chunks: [
+            { type: 'text_delta', text: '第一段已经流出的内容。' },
+            { type: 'text_delta', text: '第二段不应该完整流出。' },
+            { type: 'text_delta', text: '第三段绝不应该流出。' },
+            { type: 'text_delta', text: '第四段绝不应该流出。' },
+            { type: 'done' },
+          ],
+        },
+      ],
+      { defaultAuth: true },
+    );
 
     let abortSessionId: string | null = null;
     try {

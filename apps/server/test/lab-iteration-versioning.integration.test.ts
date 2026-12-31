@@ -23,78 +23,85 @@ const SECOND_LAB_HTML =
   '<!doctype html><html><body><div>Second Section Quiz Lab</div></body></html>';
 
 describe('Interactive lab in-place iteration, retired version routes, and multi-section labs', () => {
-  const ctx = createIntegrationTestContext([
-    // Turn 1: create textbook + first core lab
-    {
-      chunks: [
-        {
-          type: 'tool_call',
-          id: 'tc-create-lt',
-          name: 'create_living_textbook',
-          arguments: {
-            title: '宏观通胀与利率',
-            discipline: '经济学',
-            sections: [
-              { sectionId: 'real-rate', title: '名义利率与实际利率', markdown: '费雪方程式。' },
-              { sectionId: 'quiz-check', title: '理解自测', markdown: '检验学习成果。' },
-            ],
-            lab: {
-              sectionId: 'real-rate',
-              title: '费雪方程交互器',
-              objective: '观察名义利率变化',
-              prompt: 'nominal rate slider',
+  const ctx = createIntegrationTestContext(
+    [
+      // Turn 1: create textbook + first core lab
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-create-lt',
+            name: 'create_living_textbook',
+            arguments: {
+              title: '宏观通胀与利率',
+              discipline: '经济学',
+              sections: [
+                { sectionId: 'real-rate', title: '名义利率与实际利率', markdown: '费雪方程式。' },
+                { sectionId: 'quiz-check', title: '理解自测', markdown: '检验学习成果。' },
+              ],
+              lab: {
+                sectionId: 'real-rate',
+                title: '费雪方程交互器',
+                objective: '观察名义利率变化',
+                prompt: 'nominal rate slider',
+              },
             },
           },
-        },
-        { type: 'done' },
-      ],
-    },
-    { chunks: [{ type: 'text_delta', text: LAB_INITIAL_HTML }, { type: 'done' }] },
-    { chunks: [{ type: 'text_delta', text: '已创建初版活教材和交互式课件。' }, { type: 'done' }] },
+          { type: 'done' },
+        ],
+      },
+      { chunks: [{ type: 'text_delta', text: LAB_INITIAL_HTML }, { type: 'done' }] },
+      {
+        chunks: [{ type: 'text_delta', text: '已创建初版活教材和交互式课件。' }, { type: 'done' }],
+      },
 
-    // Turn 2: iterate lab in-place (isolated subcall)
-    {
-      chunks: [
-        {
-          type: 'tool_call',
-          id: 'tc-iterate',
-          name: 'update_interactive_lab',
-          arguments: {
-            instruction: '增加通胀率滑块',
-            summary: '新增通胀率滑块与实际利率计算',
+      // Turn 2: iterate lab in-place (isolated subcall)
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-iterate',
+            name: 'update_interactive_lab',
+            arguments: {
+              instruction: '增加通胀率滑块',
+              summary: '新增通胀率滑块与实际利率计算',
+            },
           },
-        },
-        { type: 'done' },
-      ],
-    },
-    { chunks: [{ type: 'text_delta', text: LAB_UPDATED_HTML }, { type: 'done' }] },
-    { chunks: [{ type: 'text_delta', text: '已为交互式课件加上通胀率滑块。' }, { type: 'done' }] },
+          { type: 'done' },
+        ],
+      },
+      { chunks: [{ type: 'text_delta', text: LAB_UPDATED_HTML }, { type: 'done' }] },
+      {
+        chunks: [{ type: 'text_delta', text: '已为交互式课件加上通胀率滑块。' }, { type: 'done' }],
+      },
 
-    // Turn 3: add second lab anchored in another section
-    {
-      chunks: [
-        {
-          type: 'tool_call',
-          id: 'tc-second-lab',
-          name: 'create_interactive_lab',
-          arguments: {
-            sectionId: 'quiz-check',
-            title: '随堂测验小课件',
-            objective: '巩固费雪效应计算',
-            prompt: 'interactive quiz',
+      // Turn 3: add second lab anchored in another section
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-second-lab',
+            name: 'create_interactive_lab',
+            arguments: {
+              sectionId: 'quiz-check',
+              title: '随堂测验小课件',
+              objective: '巩固费雪效应计算',
+              prompt: 'interactive quiz',
+            },
           },
-        },
-        { type: 'done' },
-      ],
-    },
-    { chunks: [{ type: 'text_delta', text: SECOND_LAB_HTML }, { type: 'done' }] },
-    {
-      chunks: [
-        { type: 'text_delta', text: '已在自测章节添加第二个交互式课件。' },
-        { type: 'done' },
-      ],
-    },
-  ], { defaultAuth: true });
+          { type: 'done' },
+        ],
+      },
+      { chunks: [{ type: 'text_delta', text: SECOND_LAB_HTML }, { type: 'done' }] },
+      {
+        chunks: [
+          { type: 'text_delta', text: '已在自测章节添加第二个交互式课件。' },
+          { type: 'done' },
+        ],
+      },
+    ],
+    { defaultAuth: true },
+  );
 
   let sessionId = '';
 
