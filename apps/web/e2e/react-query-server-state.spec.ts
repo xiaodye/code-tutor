@@ -146,7 +146,7 @@ async function installSessionApi(page: Page, initialSessions: MockSession[]) {
 test('会话列表在新建、重命名、删除后从服务器重新核对', async ({ page }) => {
   const state = await installSessionApi(page, []);
 
-  await page.goto('/');
+  await page.goto('/app');
   await expect(page.getByTestId('sessions-empty-hint')).toBeVisible();
   await expect.poll(() => state.listRequests).toBe(1);
 
@@ -168,7 +168,7 @@ test('会话列表在新建、重命名、删除后从服务器重新核对', as
   // 删除成功后重新获取列表并回到空态
   await page.getByTestId(`delete-session-btn-${CREATED_SESSION_ID}`).click();
   await page.getByTestId('confirm-delete-session-btn').click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app$/);
   await expect.poll(() => state.listRequests).toBe(4);
   await expect(page.getByTestId('sessions-empty-hint')).toBeVisible();
 });
@@ -202,7 +202,7 @@ test('模型配置在有效期内不因设置弹窗重开而重复请求', async
     });
   });
 
-  await page.goto('/?demo=dijkstra');
+  await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
   await expect.poll(() => modelConfigGets).toBe(1);
   await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
@@ -252,9 +252,9 @@ test('会话列表请求失败时只尝试一次并显示空态', async ({ page 
     await route.continue();
   });
 
-  await page.goto('/');
+  await page.goto('/app');
   await expect(page.getByTestId('sessions-empty-hint')).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app$/);
   await expect.poll(() => sessionGets).toBe(1);
   await page.waitForTimeout(1500);
   expect(sessionGets).toBe(1);
@@ -429,7 +429,7 @@ test('切换账号时不会闪现上一账号的会话与模型配置', async ({
     await route.continue();
   });
 
-  await page.goto('/?demo=dijkstra');
+  await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId(`session-item-${SESSION_A}`)).toContainText('A 的私有会话');
   await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
   await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER_A.email);
@@ -518,7 +518,7 @@ test('健康检查 503 且响应体有效时展示降级，手动刷新会重新
     });
   });
 
-  await page.goto('/');
+  await page.goto('/app');
   await expect(page.getByTestId('settings-health-dot')).toBeVisible();
   await page.getByTestId('open-settings-btn').click();
 
@@ -573,7 +573,7 @@ test('列表失效重取不会再次启动断线续传', async ({ page }) => {
     { turnId: TURN_ID, sessionId: SESSION_ID, lastEventId: null },
   );
 
-  await page.goto('/');
+  await page.goto('/app');
   await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_ID}$`));
   await expect.poll(() => streamRequests).toBe(1);
 
@@ -635,7 +635,7 @@ test('会话重命名与删除失败时不修改缓存且不自动重试', async
     await route.fallback();
   });
 
-  await page.goto('/?demo=dijkstra');
+  await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toContainText('失败的会话');
   const listGetsBeforeFailures = state.listRequests;
 
@@ -686,7 +686,7 @@ test('保存模型配置失败时显示服务端错误、不回写缓存且不�
     await route.fallback();
   });
 
-  await page.goto('/?demo=dijkstra');
+  await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
 
   await page.getByTestId('open-settings-btn').click();
@@ -729,7 +729,7 @@ test('未登录的只读示例不请求会话与模型配置', async ({ page }) 
     await route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
   });
 
-  await page.goto('/');
+  await page.goto('/app');
   await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
   await expectMermaidRendered(page);
   await page.waitForTimeout(500);
@@ -772,7 +772,7 @@ test('保存模型配置后列表读取失败仍会尝试新建会话', async ({
     await route.fallback();
   });
 
-  await page.goto('/?demo=dijkstra');
+  await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId('sessions-empty-hint')).toBeVisible();
   await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
   await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');

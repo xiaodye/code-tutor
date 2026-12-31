@@ -149,7 +149,7 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
     await expectMermaidRendered(page);
 
     // Open unified settings, choose DeepSeek + API Key -> activate live mode

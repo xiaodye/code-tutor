@@ -153,7 +153,7 @@ test.describe('Issue 05: Sandbox Design Kit & trailing theme guardrail', () => {
     });
 
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('/');
+    await page.goto('/app');
 
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',

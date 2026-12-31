@@ -1,0 +1,83 @@
+import type { ThemeMode } from '@code-tutor/shared';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  applyThemeToDocument,
+  readSystemTheme,
+  subscribeSystemTheme,
+  THEME_STORAGE_KEY,
+  useThemeStore,
+  type ThemePreference,
+} from './theme-store';
+
+/** 落地页主题解析结果与切换动作 */
+export interface LandingThemeState {
+  /** 当前落地页实际生效的二态主题 */
+  resolved: ThemeMode;
+  /** 在深色与浅色之间切换，并写入与工作台共享的主题偏好存储 */
+  toggle: () => void;
+}
+
+function readStoredThemePreference(): ThemePreference | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 公开落地页专用主题 Hook：无存储偏好时默认深色，显式偏好（含 system）与工作台共享并实时生效，
+ * 同时监听系统外观与跨标签页存储变化。
+ * @returns
+ */
+export function useLandingTheme(): LandingThemeState {
+  // undefined 表示尚未读取本地偏好：首帧固定深色，与 SSG 输出一致，避免水合闪烁
+  const [storedPreference, setStoredPreference] = useState<ThemePreference | null | undefined>(
+    undefined,
+  );
+  const systemTheme = useSyncExternalStore<ThemeMode>(
+    subscribeSystemTheme,
+    readSystemTheme,
+    () => 'dark',
+  );
+  const setThemePreference = useThemeStore((state) => state.setThemePreference);
+
+  useEffect(() => {
+    let active = true;
+    const sync = () => {
+      if (!active) return;
+      setStoredPreference(readStoredThemePreference());
+    };
+    sync();
+    void useThemeStore.persist.rehydrate();
+    window.addEventListener('storage', sync);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  const resolved: ThemeMode =
+    storedPreference === 'light' || storedPreference === 'dark'
+      ? storedPreference
+      : storedPreference === 'system'
+        ? systemTheme
+        : 'dark';
+
+  useEffect(() => {
+    // 偏好尚未读取前不写根节点，避免覆盖内联初始化脚本已应用的正确主题
+    if (storedPreference === undefined) return;
+    applyThemeToDocument(resolved);
+  }, [resolved, storedPreference]);
+
+  const toggle = useCallback(() => {
+    const next: ThemeMode = resolved === 'dark' ? 'light' : 'dark';
+    setThemePreference(next);
+    setStoredPreference(next);
+    applyThemeToDocument(next);
+  }, [resolved, setThemePreference]);
+
+  return { resolved, toggle };
+}

@@ -433,7 +433,7 @@ export function MemoryGraphCanvas() {
       evidenceSummary: node.evidences[0]?.summary,
     });
     if (started) {
-      void navigate({ to: '/' });
+      void navigate({ to: '/app' });
     }
   };
 
@@ -449,7 +449,7 @@ export function MemoryGraphCanvas() {
       if (linkedSectionId) {
         requestScrollToSection(linkedSectionId);
       }
-      void navigate({ to: '/' });
+      void navigate({ to: '/app' });
       return;
     }
 
@@ -457,7 +457,7 @@ export function MemoryGraphCanvas() {
     if (demoTarget) {
       selectDemoSession(demoTarget.demoId);
       requestScrollToSection(linkedSectionId ?? demoTarget.sectionId);
-      void navigate({ to: '/' });
+      void navigate({ to: '/app' });
       return;
     }
 

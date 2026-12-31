@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { MemoryGraphCanvas } from '../memory/MemoryGraphCanvas';
+import { MemoryGraphCanvas } from '../../memory/MemoryGraphCanvas';
 
-export const Route = createFileRoute('/memory')({
+export const Route = createFileRoute('/_workbench/memory')({
   component: MemoryGraphStage,
 });
 

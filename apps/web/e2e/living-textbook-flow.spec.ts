@@ -197,7 +197,7 @@ test.describe('Living textbook streaming generation & async lab completion', () 
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sidebar-model-btn').click();

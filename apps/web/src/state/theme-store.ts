@@ -15,9 +15,10 @@ export const DARK_COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)';
 
 /**
  * 注入到文档 <head> 顶部的同步初始化脚本。
- * 在浏览器首次绘制前读取本地偏好或系统配色并直接写入 html 根属性，彻底消除浅色模式刷新时的 FOUC 深色闪烁。
+ * 在浏览器首次绘制前读取本地偏好或系统配色并直接写入 html 根属性，彻底消除浅色模式刷新时的 FOUC 深色闪烁；
+ * 无存储偏好时公开落地页默认深色，工作台继续跟随系统。
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var p=window.localStorage.getItem('${THEME_STORAGE_KEY}');var m=(p==='light'||p==='dark')?p:(window.matchMedia&&window.matchMedia('${DARK_COLOR_SCHEME_QUERY}').matches?'dark':'light');var r=document.documentElement;r.classList.remove('dark','light');r.classList.add(m);r.dataset.theme=m;r.style.colorScheme=m;}catch(e){var r2=document.documentElement;r2.classList.add('dark');r2.dataset.theme='dark';r2.style.colorScheme='dark';}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var p=window.localStorage.getItem('${THEME_STORAGE_KEY}');var sys=(window.matchMedia&&window.matchMedia('${DARK_COLOR_SCHEME_QUERY}').matches)?'dark':'light';var m=(p==='light'||p==='dark')?p:(p==='system'?sys:(window.location.pathname==='/'?'dark':sys));var r=document.documentElement;r.classList.remove('dark','light');r.classList.add(m);r.dataset.theme=m;r.style.colorScheme=m;}catch(e){var r2=document.documentElement;r2.classList.add('dark');r2.dataset.theme='dark';r2.style.colorScheme='dark';}})();`;
 
 /**
  * 校验并解析本地存储中的主题偏好值；缺失或非法时默认回退为跟随系统（system）。

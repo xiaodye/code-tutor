@@ -171,7 +171,7 @@ test.describe('Lab in-place iteration & multi-section labs', () => {
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByTestId('lesson-title')).toHaveText('宏观通胀与利率', {
       timeout: 15_000,
     });

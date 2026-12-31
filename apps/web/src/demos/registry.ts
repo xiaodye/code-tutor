@@ -1,4 +1,5 @@
 import type { DemoId, MilestoneKind } from '@code-tutor/shared';
+import { DEMO_CATALOG, DEMO_CATALOG_LIST, type DemoCatalogEntry } from './catalog';
 import { COMPOUND_INTEREST_LAB_HTML } from './compound-interest-lab';
 import { DIJKSTRA_LAB_HTML } from './dijkstra-lab';
 import { EVENT_LOOP_LAB_HTML } from './event-loop-lab';
@@ -6,17 +7,7 @@ import { HARMONIC_MOTION_LAB_HTML } from './harmonic-motion-lab';
 import { RAFT_LAB_HTML } from './raft-lab';
 
 /** 免 Key 演示模式中的单个交互课件元数据与自包含源码定义 */
-export interface DemoDefinition {
-  /** 演示主题唯一标识 */
-  id: DemoId;
-  /** 演示课件完整标题 */
-  title: string;
-  /** 顶栏切换胶囊使用的简短标签 */
-  shortLabel: string;
-  /** 所属计算机核心领域分类 */
-  category: string;
-  /** 课件教学目标与核心实验说明 */
-  summary: string;
+export interface DemoDefinition extends DemoCatalogEntry {
   /** 切换到该 Demo 时左侧对话流展示的苏格拉底式开场引导 */
   initialTutorPrompt: string;
   /** 按里程碑类型定制的免 Key 本地引导回复模板 */
@@ -28,11 +19,7 @@ export interface DemoDefinition {
 /** 内置五套免 Key 跨学科（计算机、金融与物理）精品交互 Demo 注册表 */
 export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
   dijkstra: {
-    id: 'dijkstra',
-    title: 'Dijkstra / A* 寻路步进实验',
-    shortLabel: 'Dijkstra / A*',
-    category: '图论与最短路算法',
-    summary: '对比无启发式 Dijkstra 与曼哈顿启发式 A* 的扩展前沿、优先队列排序与边松弛过程。',
+    ...DEMO_CATALOG.dijkstra,
     initialTutorPrompt:
       '我们先不急着背公式：试着在右侧网格直接点击「单步推演」观察优先队列弹出顺序，再切换到 A* 对比探索节点数的差异。你觉得启发式估价 h(n) 为什么能显著缩小搜索范围？',
     milestoneReplies: {
@@ -46,11 +33,7 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
     html: DIJKSTRA_LAB_HTML,
   },
   raft: {
-    id: 'raft',
-    title: 'Raft 选主与网络分区模拟器',
-    shortLabel: 'Raft 选主与脑裂',
-    category: '分布式共识系统',
-    summary: '手动击杀 Leader、制造网络分区并调节选举超时，直观观察 Term 与多数派投票流转。',
+    ...DEMO_CATALOG.raft,
     initialTutorPrompt:
       '在 5 节点 Raft 集群中，试着先点击「制造脑裂分区 (2 vs 3)」，观察旧 Leader S1 所在的少数派和右侧多数派 [S3, S4, S5] 各自会发生什么。为什么系统不会同时提交冲突日志？',
     milestoneReplies: {
@@ -62,11 +45,7 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
     html: RAFT_LAB_HTML,
   },
   'event-loop': {
-    id: 'event-loop',
-    title: 'JS Event Loop 宏微任务调度台',
-    shortLabel: 'JS Event Loop',
-    category: 'JavaScript 运行时底层',
-    summary: '单步推演 Call Stack、Microtask Queue 与 Macrotask Queue，并预测异步输出顺序。',
+    ...DEMO_CATALOG['event-loop'],
     initialTutorPrompt:
       '先别急着点「单步推演」：读一遍左侧的异步代码，试着在右下角预测输出顺序。如果拿不准，重点盯住两件事——同步调用栈何时清空，以及微任务队列是不是总在下一个宏任务之前彻底排空？',
     milestoneReplies: {
@@ -80,11 +59,7 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
     html: EVENT_LOOP_LAB_HTML,
   },
   'compound-interest': {
-    id: 'compound-interest',
-    title: '复利增长与 72 法则动态图',
-    shortLabel: '复利与 72 法则',
-    category: '金融与经济学',
-    summary: '拖动年化利率、通胀率与投资年限，直观对比名义复利、扣除通胀的实际复利与单利基线。',
+    ...DEMO_CATALOG['compound-interest'],
     initialTutorPrompt:
       '先阅读右侧活教材第一、二节，再进入交互式课件拖动「通胀率」滑块到 4%：你觉得看似可观的 8% 名义收益，在扣除通胀后 20 年的购买力还剩多少？',
     milestoneReplies: {
@@ -94,11 +69,7 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
     html: COMPOUND_INTEREST_LAB_HTML,
   },
   'harmonic-motion': {
-    id: 'harmonic-motion',
-    title: '简谐振动与阻尼衰减模拟',
-    shortLabel: '阻尼与共振',
-    category: '自然科学与物理',
-    summary: '实时调节弹簧刚度 k、质量 m 与阻尼系数 c，对比欠阻尼振荡、临界阻尼与过阻尼衰减曲线。',
+    ...DEMO_CATALOG['harmonic-motion'],
     initialTutorPrompt:
       '试着点击实验中的「一键切换临界阻尼 (ζ=1)」，对比它和 ζ=0.2、ζ=1.8 回到平衡位置的速度差异。为什么汽车减震器最接近临界阻尼？',
     milestoneReplies: {
@@ -110,16 +81,14 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
 };
 
 /** 按展示顺序排列的内置跨学科 Demo 列表 */
-export const DEMO_LIST: DemoDefinition[] = [
-  DEMO_REGISTRY.dijkstra,
-  DEMO_REGISTRY.raft,
-  DEMO_REGISTRY['event-loop'],
-  DEMO_REGISTRY['compound-interest'],
-  DEMO_REGISTRY['harmonic-motion'],
-];
+export const DEMO_LIST: DemoDefinition[] = DEMO_CATALOG_LIST.map(
+  (entry) => DEMO_REGISTRY[entry.id],
+);
 
 /**
  * 根据 Demo ID 获取对应的演示课件定义。
+ * @param id
+ * @returns
  */
 export function getDemoDefinition(id: DemoId): DemoDefinition {
   return DEMO_REGISTRY[id];

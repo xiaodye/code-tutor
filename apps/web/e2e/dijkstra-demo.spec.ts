@@ -46,7 +46,7 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     // 认证路由最后注册，优先于上面的同源 catch-all，避免访客探测 401 污染控制台断言
     await installE2eApiFixture(page);
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('/');
+    await page.goto('/app');
 
     // Wait for client hydration on living textbook reading mode, then open immersive lab
     await expectMermaidRendered(page);

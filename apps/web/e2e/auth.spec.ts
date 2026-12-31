@@ -109,7 +109,7 @@ test('guest can browse built-in demos and register/refresh/logout via sidebar mo
   page,
 }) => {
   await installAuthApiStub(page);
-  await page.goto('/');
+  await page.goto('/app');
   await page.waitForLoadState('networkidle');
 
   // 未登录访客可正常浏览内置只读示例
@@ -150,8 +150,8 @@ test('standalone /login route supports safe redirect and blocks open redirects',
   await page.getByTestId('login-page-password-input').fill('password123');
   await page.getByTestId('login-page-submit-btn').click();
 
-  // 外部 redirect 被拒绝并安全落回 /
-  await expect(page).toHaveURL(/\/$/);
+  // 外部 redirect 被拒绝并安全落回 /app
+  await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByTestId('sidebar-user-email')).toHaveText('safe@example.com');
 
   await page.getByTestId('sidebar-logout-btn').click();

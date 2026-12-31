@@ -46,7 +46,7 @@ test.describe('Workbench shell redesign', () => {
     // Start with OS dark color scheme; default theme preference is "system"
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/app');
 
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'dark');
@@ -154,7 +154,7 @@ test.describe('Workbench shell redesign', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockHealthyBackend(page);
-    await page.goto('/');
+    await page.goto('/app');
     // Wait for client hydration on living textbook reading mode
     await expectMermaidRendered(page);
 
@@ -249,7 +249,7 @@ test.describe('Workbench shell redesign', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockHealthyBackend(page);
-    await page.goto('/');
+    await page.goto('/app');
     // Wait for client hydration and open lab mode to verify iframe shield during drag
     await expectMermaidRendered(page);
     await page.getByTestId('stage-mode-lab').click();

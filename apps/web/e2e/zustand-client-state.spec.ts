@@ -118,7 +118,7 @@ test.describe('Zustand client state', () => {
     });
     await mockHealthyHealth(page);
 
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     // 非法主题值回退为跟随系统；对话与舞台同时收起被修复为同时展开，侧栏收起态保留
@@ -167,7 +167,7 @@ test.describe('Zustand client state', () => {
     });
     await mockHealthyHealth(page);
 
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     await page.getByTestId('collapse-sidebar-btn').click();
@@ -188,7 +188,7 @@ test.describe('Zustand client state', () => {
     for (const tab of [tabA, tabB]) {
       await tab.setViewportSize({ width: 1440, height: 900 });
       await mockHealthyHealth(tab);
-      await tab.goto('/');
+      await tab.goto('/app');
       await expect(tab.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
     }
 
@@ -221,7 +221,7 @@ test.describe('Zustand client state', () => {
     const memoryResponse = page.waitForResponse((response) =>
       response.url().includes('/api/memory/graph'),
     );
-    await page.goto('/');
+    await page.goto('/app');
     await Promise.all([healthResponse, memoryResponse]);
     await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
     await page.waitForTimeout(200);

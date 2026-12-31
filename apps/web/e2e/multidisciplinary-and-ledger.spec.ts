@@ -104,7 +104,7 @@ test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-sc
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/app');
     await expectMermaidRendered(page);
 
     // 1. All 5 multidisciplinary demos visible in left sidebar
