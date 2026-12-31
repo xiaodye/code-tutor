@@ -112,7 +112,10 @@ export function SessionSidebar() {
   const navigate = useNavigate();
   const isMemoryActive = pathname.startsWith('/memory');
   const isDemoFallbackAtRoot =
-    Boolean(user) && pathname === '/' && sessionsLoaded && sessions.length === 0;
+    Boolean(user) &&
+    (pathname === '/' || pathname === '/app') &&
+    sessionsLoaded &&
+    sessions.length === 0;
 
   const [demosExpanded, setDemosExpanded] = useState(true);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);

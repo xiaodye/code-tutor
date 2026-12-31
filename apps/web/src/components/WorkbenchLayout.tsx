@@ -117,7 +117,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
       }
       return;
     }
-    if (pathname !== '/') {
+    if (pathname !== '/' && pathname !== '/app') {
       void navigate({ to: '/' });
     }
   }, [activeSessionId, clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
