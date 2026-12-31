@@ -11,9 +11,8 @@ export interface FakeLlmScriptStep {
 }
 
 /**
- * Outermost testing seam for backend integration tests:
- * replaces only the external LLM stream boundary while keeping Hono routes,
- * PostgreSQL, Redis, and domain services 100% real.
+ * 创建后端集成测试最外层 LLM 确定性 Fake Stream 接缝：
+ * 仅替换外部模型流边界，保持 Hono 路由、PostgreSQL、Redis 与领域服务 100% 真实运行。
  * @param script 按序或按场景消费的确定性脚本步骤
  * @returns
  */
@@ -23,6 +22,11 @@ export function createFakeLlmStream(script: FakeLlmScriptStep[]): LlmStreamPort 
   const consumed = Array.from({ length: script.length }, () => false);
   const requests: LlmStreamRequest[] = [];
 
+  /**
+   * 优先匹配带有对应 `matchPurpose` 的未消费步骤，否则按顺序取下一条通用步骤。
+   * @param purpose 本次模型调用的场景标签
+   * @returns
+   */
   const pickNextStep = (purpose?: LlmStreamRequest['purpose']): FakeLlmScriptStep | undefined => {
     if (purpose) {
       const matchedIdx = script.findIndex((s, i) => !consumed[i] && s.matchPurpose === purpose);

@@ -18,6 +18,23 @@ export const MAX_AUTO_LAB_REPAIRS = 2;
 /** 交互式课件生成与原地修改独立子调用默认硬超时上限（毫秒，默认 90 秒） */
 export const DEFAULT_LAB_GEN_TIMEOUT_MS = 90_000;
 
+/**
+ * 组装交互式课件首次生成与重新生成共用的结构化需求提示词。
+ * @param input 课件标题、核心教学目标与交互要求
+ * @returns
+ */
+function buildLabGenerationPrompt(input: {
+  title: string;
+  objective: string;
+  prompt: string;
+}): string {
+  return [
+    `课件标题：${input.title}`,
+    `教学目标：${input.objective}`,
+    `交互与可视化要求：${input.prompt}`,
+  ].join('\n');
+}
+
 const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 全学科交互式课件生成器（覆盖编程/CS、数学、物理、化学、生物、金融/经济与人文社科）。
 请仅输出一份完整、可直接放入 iframe srcDoc 运行的单文件 HTML（包含内联 <style> 与 <script>）。
 要求：
@@ -112,6 +129,11 @@ export function createLabService(deps: LabServiceDependencies) {
     timeoutMs: number;
     signal?: AbortSignal;
   }): Promise<{ ok: true; html: string } | { ok: false; errors: string[]; message: string }> => {
+    /**
+     * 发起单次独立模型子调用并同步写入细粒度 Token 账本。
+     * @param promptText 发送给独立子调用的完整用户指令
+     * @returns
+     */
     const invokeOnce = async (promptText: string) => {
       const start = performance.now();
       const subcall = await runIndependentPiSubcall({
@@ -217,11 +239,7 @@ export function createLabService(deps: LabServiceDependencies) {
           turnId: input.turnId ?? null,
           purpose: 'lab_generate',
           systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
-          prompt: [
-            `课件标题：${input.title}`,
-            `教学目标：${input.objective}`,
-            `交互与可视化要求：${input.prompt}`,
-          ].join('\n'),
+          prompt: buildLabGenerationPrompt(input),
           modelConfig: input.modelConfig,
           timeoutMs: labGenTimeoutMs,
           signal: input.signal,
@@ -260,22 +278,7 @@ export function createLabService(deps: LabServiceDependencies) {
       modelConfig: ModelConfig;
       signal?: AbortSignal;
     }): Promise<InteractiveLab> {
-      const result = await runValidatedLabSubcall({
-        sessionId: input.sessionId,
-        turnId: input.turnId ?? null,
-        purpose: 'lab_generate',
-        systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
-        prompt: [
-          `课件标题：${input.title}`,
-          `教学目标：${input.objective}`,
-          `交互与可视化要求：${input.prompt}`,
-        ].join('\n'),
-        modelConfig: input.modelConfig,
-        timeoutMs: labGenTimeoutMs,
-        signal: input.signal,
-      });
-
-      if (!result.ok) {
+      const persistFailedLab = async (reason: string): Promise<InteractiveLab> => {
         const failedLab = await deps.sessionRepo.createLab({
           sessionId: input.sessionId,
           turnId: input.turnId ?? null,
@@ -290,20 +293,43 @@ export function createLabService(deps: LabServiceDependencies) {
         return deps.sessionRepo.updateLab(failedLab.id, {
           status: 'failed',
           html: '',
-          lastError: result.message,
+          lastError: reason,
         });
-      }
+      };
 
-      return deps.sessionRepo.createLab({
-        sessionId: input.sessionId,
-        turnId: input.turnId ?? null,
-        sectionId: input.sectionId ?? 'lab',
-        title: input.title,
-        objective: input.objective,
-        prompt: input.prompt,
-        html: result.html,
-        maxRepairs: MAX_AUTO_LAB_REPAIRS,
-      });
+      try {
+        const result = await runValidatedLabSubcall({
+          sessionId: input.sessionId,
+          turnId: input.turnId ?? null,
+          purpose: 'lab_generate',
+          systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
+          prompt: buildLabGenerationPrompt(input),
+          modelConfig: input.modelConfig,
+          timeoutMs: labGenTimeoutMs,
+          signal: input.signal,
+        });
+
+        if (!result.ok) {
+          return persistFailedLab(result.message);
+        }
+
+        return deps.sessionRepo.createLab({
+          sessionId: input.sessionId,
+          turnId: input.turnId ?? null,
+          sectionId: input.sectionId ?? 'lab',
+          title: input.title,
+          objective: input.objective,
+          prompt: input.prompt,
+          html: result.html,
+          maxRepairs: MAX_AUTO_LAB_REPAIRS,
+        });
+      } catch (err) {
+        if (input.signal?.aborted) {
+          throw err;
+        }
+        const reason = err instanceof Error ? err.message : String(err);
+        return persistFailedLab(reason);
+      }
     },
 
     /**
@@ -333,11 +359,7 @@ export function createLabService(deps: LabServiceDependencies) {
           turnId: current.turnId,
           purpose: 'lab_generate',
           systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
-          prompt: [
-            `课件标题：${current.title}`,
-            `教学目标：${current.objective}`,
-            `交互与可视化要求：${current.prompt}`,
-          ].join('\n'),
+          prompt: buildLabGenerationPrompt(current),
           modelConfig,
           timeoutMs: labGenTimeoutMs,
           signal,

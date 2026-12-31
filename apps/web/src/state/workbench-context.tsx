@@ -863,6 +863,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
                       : payload.status === 'healing'
                         ? 'healing'
                         : 'failed',
+                  // attempt === 0 表示后台首次生成即校验失败，清空残次 HTML 阻止渲染进沙箱
                   html: payload.status === 'failed' && payload.attempt === 0 ? '' : item.html,
                   lastError:
                     payload.status === 'failed' ? (payload.message ?? item.lastError) : null,
@@ -1685,6 +1686,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           item.id === labId ? { ...item, status: 'generating', html: '', lastError: null } : item,
         ),
       );
+      const markRegenerateFailed = (message: string) => {
+        setSessionLabs((prev) =>
+          prev.map((item) =>
+            item.id === labId ? { ...item, status: 'failed', html: '', lastError: message } : item,
+          ),
+        );
+      };
+
       try {
         const res = await fetch(`/api/labs/${labId}/regenerate`, {
           method: 'POST',
@@ -1714,26 +1723,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             prev.map((item) => (item.id === parsedFailedLab.data.id ? parsedFailedLab.data : item)),
           );
         } else {
-          setSessionLabs((prev) =>
-            prev.map((item) =>
-              item.id === labId
-                ? {
-                    ...item,
-                    status: 'failed',
-                    html: '',
-                    lastError: errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`,
-                  }
-                : item,
-            ),
-          );
+          markRegenerateFailed(errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`);
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : '交互式课件重新生成请求失败';
-        setSessionLabs((prev) =>
-          prev.map((item) =>
-            item.id === labId ? { ...item, status: 'failed', html: '', lastError: message } : item,
-          ),
-        );
+        markRegenerateFailed(err instanceof Error ? err.message : '交互式课件重新生成请求失败');
       } finally {
         setRegeneratingLabId((prev) => (prev === labId ? null : prev));
       }

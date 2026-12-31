@@ -483,13 +483,23 @@ export function createTutorService(deps: TutorServiceDependencies) {
           });
 
           // 架构不变量：严禁将完整 HTML 写入主对话历史，只回传精简元数据
-          const compactMetadata = {
-            labId: lab.id,
-            title: lab.title,
-            objective: lab.objective,
-            status: lab.status,
-            note: '交互课件已生成并自动呈现在右侧动态舞台，请围绕该实验引导学习者操作。',
-          };
+          const compactMetadata =
+            lab.status === 'failed'
+              ? {
+                  labId: lab.id,
+                  title: lab.title,
+                  objective: lab.objective,
+                  status: lab.status,
+                  lastError: lab.lastError,
+                  note: '交互式课件生成校验未通过并已标记为失败态，右侧舞台已展示失败原因与「重新生成」按钮，请简短告知学习者可点击重新生成。',
+                }
+              : {
+                  labId: lab.id,
+                  title: lab.title,
+                  objective: lab.objective,
+                  status: lab.status,
+                  note: '交互式课件已生成并自动呈现在右侧动态舞台，请围绕该课件引导学习者操作。',
+                };
           return {
             content: [{ type: 'text', text: JSON.stringify(compactMetadata) }],
             details: { labId: lab.id, title: lab.title },

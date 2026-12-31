@@ -15,6 +15,7 @@ import {
   type Message,
   type Model,
   type SimpleStreamOptions,
+  type StopReason,
   type TextContent,
   type ThinkingContent,
   type ToolCall,
@@ -320,8 +321,8 @@ export interface IndependentSubcallResult {
   inputTokens: number;
   /** 本次子调用输出 Token 数 */
   outputTokens: number;
-  /** 模型流式结束原因（如 stop、length、toolUse，用于检测长度截断） */
-  stopReason: string;
+  /** 模型流式结束原因（stop / length / toolUse / error / aborted，用于检测长度截断） */
+  stopReason: StopReason;
 }
 
 /**

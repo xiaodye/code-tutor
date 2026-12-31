@@ -3,7 +3,7 @@ import vm from 'node:vm';
 /** 交互式课件 HTML 强校验选项 */
 export interface ValidateLabHtmlOptions {
   /** 模型流式结束原因（为 `length` 时立即判定输出截断） */
-  stopReason?: string;
+  stopReason?: 'stop' | 'length' | 'toolUse' | 'error' | 'aborted';
 }
 
 /** 交互式课件 HTML 严格提取与强校验结果 */
