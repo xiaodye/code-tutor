@@ -129,7 +129,6 @@ test('guest can browse built-in demos and register/refresh/logout via sidebar mo
 
   // 刷新页面后仍保持登录态
   await page.reload();
-  await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('sidebar-user-email')).toHaveText('learner@example.com');
 
   // 退出登录恢复访客态
