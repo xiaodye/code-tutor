@@ -126,6 +126,7 @@ export function createPiStreamFn(
       let thinkingIdx: number | null = null;
       let textIdx: number | null = null;
       let hasToolCalls = false;
+      let explicitStopReason: 'stop' | 'length' | 'toolUse' | null = null;
       const streamingToolCalls = new Map<
         string,
         { contentIndex: number; toolCall: ToolCall; partialJson: string }
@@ -248,6 +249,7 @@ export function createPiStreamFn(
             partial.usage.output += chunk.outputTokens;
             partial.usage.totalTokens = partial.usage.input + partial.usage.output;
           } else if (chunk.type === 'done') {
+            explicitStopReason = chunk.stopReason ?? null;
             break;
           }
         }
@@ -273,7 +275,7 @@ export function createPiStreamFn(
           });
         }
 
-        const reason = hasToolCalls ? 'toolUse' : 'stop';
+        const reason = explicitStopReason ?? (hasToolCalls ? 'toolUse' : 'stop');
         partial.stopReason = reason;
         eventStream.push({ type: 'done', reason, message: partial });
         eventStream.end(partial);
@@ -318,6 +320,8 @@ export interface IndependentSubcallResult {
   inputTokens: number;
   /** 本次子调用输出 Token 数 */
   outputTokens: number;
+  /** 模型流式结束原因（如 stop、length、toolUse，用于检测长度截断） */
+  stopReason: string;
 }
 
 /**
@@ -398,6 +402,7 @@ export async function runIndependentPiSubcall(
       text,
       inputTokens: finalMsg.usage.input,
       outputTokens: finalMsg.usage.output,
+      stopReason: finalMsg.stopReason,
     };
   } catch (err) {
     if (timedOut) {

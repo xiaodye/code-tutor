@@ -9,12 +9,16 @@ import type {
 } from '@code-tutor/shared';
 import { runIndependentPiSubcall } from '../agent/pi-stream-adapter.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
+import { validateAndExtractLabHtml } from './lab-html-validator.js';
 import type { LedgerService } from './ledger.service.js';
 
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
 export const MAX_AUTO_LAB_REPAIRS = 2;
 
-const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 全学科交互实验课件生成器（覆盖编程/CS、数学、物理、化学、生物、金融/经济与人文社科）。
+/** 交互式课件生成与原地修改独立子调用默认硬超时上限（毫秒，默认 90 秒） */
+export const DEFAULT_LAB_GEN_TIMEOUT_MS = 90_000;
+
+const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 全学科交互式课件生成器（覆盖编程/CS、数学、物理、化学、生物、金融/经济与人文社科）。
 请仅输出一份完整、可直接放入 iframe srcDoc 运行的单文件 HTML（包含内联 <style> 与 <script>）。
 要求：
 1. 严禁引用任何外部 CDN 资源；离线全局对象 window.katex、window.mermaid、window.Chart 与宿主主题 CSS 变量（--ct-bg, --ct-surface, --ct-text, --ct-accent, --ct-teal, --ct-border）已由沙箱自动注入。
@@ -22,26 +26,52 @@ const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 全学科交互实验课�
 3. 所有参数调节、步进或滑块变化请调用 window.TutorBridge?.syncState(snapshot, reason) 静默同步状态。
 4. 在通关、连续答错或用户点击“这里卡住了”按钮时调用 window.TutorBridge?.emitMilestone(kind, summary, snapshot)。
 5. 讲解算法步骤、状态机流转或运行时调度机制时，按需在可视化画布旁内置精简的伪代码或核心代码面板，并随单步推演同步高亮当前执行行，帮助学习者将动画直觉与代码逻辑一一对应。
-6. 保持代码健壮，避免未定义变量或 DOM 空指针。仅输出 HTML 代码，不要附带多余解释文字。`;
+6. 保持代码健壮，避免未定义变量或 DOM 空指针。仅输出纯净单文件 HTML，直接以 <!DOCTYPE html> 开头并以 </html> 结束，严禁输出任何前导/尾随说明文字。`;
 
-const LAB_ITERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互实验课件增量迭代专家。
+const LAB_ITERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互式课件增量迭代专家。
 你会收到课件的原始教学目标、当前可运行 HTML 源码与用户的修改指令（如增加参数滑块、添加对比模式、增加交互随堂测验等）。
-请在保留原有视觉风格、宿主 CSS 变量与 window.TutorBridge 集成的前提下，原地增量修改并返回完整单文件 HTML，严禁输出多余解释文字。`;
-const LAB_HEALER_SYSTEM_PROMPT = `你是 CodeTutor 交互课件 Self-Healing 修复专家。
+请在保留原有视觉风格、宿主 CSS 变量与 window.TutorBridge 集成的前提下，原地增量修改并返回完整单文件 HTML，直接以 <!DOCTYPE html> 开头并以 </html> 结束，严禁输出任何前导/尾随说明文字或外部 CDN 链接。`;
+
+const LAB_HEALER_SYSTEM_PROMPT = `你是 CodeTutor 交互式课件 Self-Healing 修复专家。
 你会收到一份课件原始教学需求、当前存在运行时错误的完整 HTML 源码，以及浏览器沙箱捕获的异常消息与堆栈。
-请直接修复根因，并仅输出修复后的完整单文件 HTML（保持原有交互设计与 window.TutorBridge 集成），不要输出额外解释。`;
+请直接修复根因，并仅输出修复后的完整单文件 HTML（保持原有交互设计与 window.TutorBridge 集成），直接以 <!DOCTYPE html> 开头并以 </html> 结束，严禁输出任何额外解释或外部 CDN 链接。`;
 
 /**
- * 从模型返回文本中提取纯净 HTML 源码（自动剥离 Markdown 代码围栏）。
- * @param raw 模型原始输出文本
+ * 组装 HTML 强校验失败后的定向修正重试指令，明确回传逐条违规清单。
+ * @param basePrompt 原始独立子调用任务提示词
+ * @param errors 上一次强校验检出的具体违规列表
  * @returns
  */
-export function extractHtmlDocument(raw: string): string {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:html)?\s*([\s\S]*?)```/i);
-  const candidate = fenced?.[1]?.trim() ?? trimmed;
-  return candidate;
+function buildTargetedRetryPrompt(basePrompt: string, errors: string[]): string {
+  const errorBullets = errors.map((item) => `- ${item}`).join('\n');
+  return [
+    basePrompt,
+    '',
+    '【上次输出未通过 HTML 强校验，请严格逐项修正后重新输出完整单文件 HTML】',
+    errorBullets,
+    '修正铁律：',
+    '1. 仅输出纯净单文件 HTML，直接以 <!DOCTYPE html> 开头并以 </html> 结束；严禁附加任何中文/英文解释、标题或未闭合代码围栏。',
+    '2. 确保 <html>、<body>、<style>、<script> 全部成对闭合，内联 JavaScript 语法完全正确。',
+    '3. 严禁引用任何 http://、https:// 或 // 外部 CDN 脚本与样式链接。',
+  ].join('\n');
 }
+
+/** 重新生成交互式课件的结果类型 */
+export type RegenerateLabResult =
+  | {
+      /** 重新生成是否成功 */
+      ok: true;
+      /** 更新为 ready 状态并写入最新 HTML 的交互式课件 */
+      lab: InteractiveLab;
+    }
+  | {
+      /** 重新生成是否成功 */
+      ok: false;
+      /** 标记为 failed 状态且不残留残次 HTML 的交互式课件 */
+      lab: InteractiveLab;
+      /** 面向学习者的可读失败说明 */
+      error: string;
+    };
 
 /** 创建独立课件生成与 Self-Healing 自修复服务所需的依赖 */
 export interface LabServiceDependencies {
@@ -51,17 +81,89 @@ export interface LabServiceDependencies {
   ledgerService?: LedgerService;
   /** 可选最外层 LLM 测试接缝 */
   llm?: LlmStreamPort;
+  /** 课件生成与原地修改单次超时上限（毫秒，默认 90000） */
+  labGenTimeoutMs?: number;
   /** 单次自修复超时上限（毫秒，默认 25000） */
   healTimeoutMs?: number;
 }
 
 /**
- * 创建独立 `pi-ai` 交互课件生成与 Self-Healing 自动修复服务。
+ * 创建独立 `pi-ai` 交互课件生成、强校验重试、重新生成与 Self-Healing 自动修复服务。
  * @param deps 仓储、最外层 LLM 接缝与超时配置
  * @returns
  */
 export function createLabService(deps: LabServiceDependencies) {
   const healTimeoutMs = deps.healTimeoutMs ?? 25_000;
+  const labGenTimeoutMs = deps.labGenTimeoutMs ?? DEFAULT_LAB_GEN_TIMEOUT_MS;
+
+  /**
+   * 统一执行「独立模型子调用 → Token 账本记录 → 严格 HTML 提取与强校验 → 失败自动定向重试 1 次」管线。
+   * 首次生成、原地增量修改、重新生成与 Self-Healing 自修复全部复用此防线。
+   * @param params 子调用场景、提示词、模型配置与超时参数
+   * @returns 校验通过时返回纯净 HTML，连续两次失败时返回具体错误清单与摘要
+   */
+  const runValidatedLabSubcall = async (params: {
+    sessionId: string | null;
+    turnId?: string | null;
+    purpose: 'lab_generate' | 'lab_iterate' | 'lab_heal';
+    systemPrompt: string;
+    prompt: string;
+    modelConfig: ModelConfig;
+    timeoutMs: number;
+    signal?: AbortSignal;
+  }): Promise<{ ok: true; html: string } | { ok: false; errors: string[]; message: string }> => {
+    const invokeOnce = async (promptText: string) => {
+      const start = performance.now();
+      const subcall = await runIndependentPiSubcall({
+        llm: deps.llm,
+        modelConfig: params.modelConfig,
+        purpose: params.purpose,
+        systemPrompt: params.systemPrompt,
+        prompt: promptText,
+        signal: params.signal,
+        timeoutMs: params.timeoutMs,
+      });
+      const durationMs = Math.round(performance.now() - start);
+      if (deps.ledgerService) {
+        await deps.ledgerService
+          .record({
+            sessionId: params.sessionId,
+            turnId: params.turnId ?? null,
+            scene: params.purpose,
+            model: params.modelConfig.model,
+            inputTokens: subcall.inputTokens,
+            outputTokens: subcall.outputTokens,
+            durationMs,
+          })
+          .catch(() => {});
+      }
+      return subcall;
+    };
+
+    const first = await invokeOnce(params.prompt);
+    const firstCheck = validateAndExtractLabHtml(first.text, { stopReason: first.stopReason });
+    if (firstCheck.ok) {
+      return { ok: true, html: firstCheck.html };
+    }
+
+    if (params.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    // 首次未通过强校验：将具体违规清单回传模型自动定向修正重试 1 次
+    const retryPrompt = buildTargetedRetryPrompt(params.prompt, firstCheck.errors);
+    const retry = await invokeOnce(retryPrompt);
+    const retryCheck = validateAndExtractLabHtml(retry.text, { stopReason: retry.stopReason });
+    if (retryCheck.ok) {
+      return { ok: true, html: retryCheck.html };
+    }
+
+    return {
+      ok: false,
+      errors: retryCheck.errors,
+      message: `交互式课件 HTML 校验未通过（已自动定向重试 1 次）：${retryCheck.errors.join('；')}`,
+    };
+  };
 
   return {
     /**
@@ -91,7 +193,8 @@ export function createLabService(deps: LabServiceDependencies) {
     },
 
     /**
-     * 在后台通过独立 `pi-ai` 子调用生成单文件 HTML，并更新已创建的占位课件记录为就绪态。
+     * 在后台通过独立 `pi-ai` 子调用生成单文件 HTML，经强校验与最多 1 次定向重试后更新占位记录；
+     * 失败时绝不写入残次 HTML，明确落库 `failed` 状态与可读原因。
      * @param labId 占位课件 UUID
      * @param input 生成需求、模型配置与可级联中止的 AbortSignal
      * @returns
@@ -109,10 +212,9 @@ export function createLabService(deps: LabServiceDependencies) {
       },
     ): Promise<InteractiveLab> {
       try {
-        const start = performance.now();
-        const subcall = await runIndependentPiSubcall({
-          llm: deps.llm,
-          modelConfig: input.modelConfig,
+        const result = await runValidatedLabSubcall({
+          sessionId: input.sessionId ?? null,
+          turnId: input.turnId ?? null,
           purpose: 'lab_generate',
           systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
           prompt: [
@@ -120,37 +222,23 @@ export function createLabService(deps: LabServiceDependencies) {
             `教学目标：${input.objective}`,
             `交互与可视化要求：${input.prompt}`,
           ].join('\n'),
+          modelConfig: input.modelConfig,
+          timeoutMs: labGenTimeoutMs,
           signal: input.signal,
-          timeoutMs: Math.max(healTimeoutMs, 30_000),
         });
-        const durationMs = Math.round(performance.now() - start);
-        if (deps.ledgerService) {
-          await deps.ledgerService
-            .record({
-              sessionId: input.sessionId ?? null,
-              turnId: input.turnId ?? null,
-              scene: 'lab_generate',
-              model: input.modelConfig.model,
-              inputTokens: subcall.inputTokens,
-              outputTokens: subcall.outputTokens,
-              durationMs,
-            })
-            .catch(() => {});
-        }
 
-        const html = extractHtmlDocument(subcall.text);
-        if (!html || html.length < 16) {
-          throw new Error('独立课件子调用未返回有效的 HTML 源码');
+        if (!result.ok) {
+          throw new Error(result.message);
         }
 
         return await deps.sessionRepo.replaceLabHtml({
           labId,
-          html,
+          html: result.html,
         });
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         await deps.sessionRepo
-          .updateLab(labId, { status: 'failed', lastError: reason })
+          .updateLab(labId, { status: 'failed', html: '', lastError: reason })
           .catch(() => null);
         throw err;
       }
@@ -158,6 +246,7 @@ export function createLabService(deps: LabServiceDependencies) {
 
     /**
      * 通过与主对话完全隔离的独立 `pi-ai` 子调用生成单文件交互课件并持久化到 PostgreSQL。
+     * 两次校验均未通过时落库为 `failed`（`html` 为空）以阻止残次页面进入沙箱，供用户点击「重新生成」。
      * @param input 课件生成请求上下文与教学目标
      * @returns
      */
@@ -171,10 +260,9 @@ export function createLabService(deps: LabServiceDependencies) {
       modelConfig: ModelConfig;
       signal?: AbortSignal;
     }): Promise<InteractiveLab> {
-      const start = performance.now();
-      const subcall = await runIndependentPiSubcall({
-        llm: deps.llm,
-        modelConfig: input.modelConfig,
+      const result = await runValidatedLabSubcall({
+        sessionId: input.sessionId,
+        turnId: input.turnId ?? null,
         purpose: 'lab_generate',
         systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
         prompt: [
@@ -182,26 +270,28 @@ export function createLabService(deps: LabServiceDependencies) {
           `教学目标：${input.objective}`,
           `交互与可视化要求：${input.prompt}`,
         ].join('\n'),
+        modelConfig: input.modelConfig,
+        timeoutMs: labGenTimeoutMs,
         signal: input.signal,
-        timeoutMs: Math.max(healTimeoutMs, 30_000),
       });
-      if (deps.ledgerService) {
-        await deps.ledgerService
-          .record({
-            sessionId: input.sessionId,
-            turnId: input.turnId ?? null,
-            scene: 'lab_generate',
-            model: input.modelConfig.model,
-            inputTokens: subcall.inputTokens,
-            outputTokens: subcall.outputTokens,
-            durationMs: Math.round(performance.now() - start),
-          })
-          .catch(() => {});
-      }
 
-      const html = extractHtmlDocument(subcall.text);
-      if (!html || html.length < 16) {
-        throw new Error('独立课件子调用未返回有效的 HTML 源码');
+      if (!result.ok) {
+        const failedLab = await deps.sessionRepo.createLab({
+          sessionId: input.sessionId,
+          turnId: input.turnId ?? null,
+          sectionId: input.sectionId ?? 'lab',
+          title: input.title,
+          objective: input.objective,
+          prompt: input.prompt,
+          html: '',
+          status: 'failed',
+          maxRepairs: MAX_AUTO_LAB_REPAIRS,
+        });
+        return deps.sessionRepo.updateLab(failedLab.id, {
+          status: 'failed',
+          html: '',
+          lastError: result.message,
+        });
       }
 
       return deps.sessionRepo.createLab({
@@ -211,14 +301,76 @@ export function createLabService(deps: LabServiceDependencies) {
         title: input.title,
         objective: input.objective,
         prompt: input.prompt,
-        html,
+        html: result.html,
         maxRepairs: MAX_AUTO_LAB_REPAIRS,
       });
     },
 
     /**
+     * 按课件保存的原始标题、教学目标与需求重新触发经过强校验与 1 次定向重试的生成流程。
+     * 成功时覆盖 HTML 并重置为 `ready` 与 `repairCount = 0`；失败时保持 `html` 为空并标记 `failed`。
+     * @param labId 目标交互式课件 UUID
+     * @param modelConfig 当前使用的模型配置
+     * @param signal 可选外部中止信号
+     * @returns
+     */
+    async regenerateLab(
+      labId: string,
+      modelConfig: ModelConfig,
+      signal?: AbortSignal,
+    ): Promise<RegenerateLabResult> {
+      const current = await deps.sessionRepo.getLabById(labId);
+      if (!current) throw new LabNotFoundError(labId);
+
+      await deps.sessionRepo.updateLab(labId, {
+        status: 'generating',
+        lastError: null,
+      });
+
+      try {
+        const result = await runValidatedLabSubcall({
+          sessionId: current.sessionId,
+          turnId: current.turnId,
+          purpose: 'lab_generate',
+          systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
+          prompt: [
+            `课件标题：${current.title}`,
+            `教学目标：${current.objective}`,
+            `交互与可视化要求：${current.prompt}`,
+          ].join('\n'),
+          modelConfig,
+          timeoutMs: labGenTimeoutMs,
+          signal,
+        });
+
+        if (!result.ok) {
+          const failedLab = await deps.sessionRepo.updateLab(labId, {
+            status: 'failed',
+            html: '',
+            lastError: result.message,
+          });
+          return { ok: false, lab: failedLab, error: result.message };
+        }
+
+        const readyLab = await deps.sessionRepo.replaceLabHtml({
+          labId,
+          html: result.html,
+        });
+        return { ok: true, lab: readyLab };
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        const failedLab = await deps.sessionRepo.updateLab(labId, {
+          status: 'failed',
+          html: '',
+          lastError: reason,
+        });
+        return { ok: false, lab: failedLab, error: reason };
+      }
+    },
+
+    /**
      * 基于现有课件 HTML 与修改意图，通过独立 `pi-ai` 子调用原地增量修改并覆写主表记录。
-     * 更新成功后自动重置 `repairCount` 计数，确保新版享有完整的 Self-Healing 自修复配额。
+     * 校验失败（含 1 次定向重试后仍失败）时绝不破坏原有可用 HTML 源码。
      * @param input 目标课件 ID、修改指令与模型配置
      * @returns
      */
@@ -232,10 +384,9 @@ export function createLabService(deps: LabServiceDependencies) {
       const current = await deps.sessionRepo.getLabById(input.labId);
       if (!current) throw new LabNotFoundError(input.labId);
 
-      const start = performance.now();
-      const subcall = await runIndependentPiSubcall({
-        llm: deps.llm,
-        modelConfig: input.modelConfig,
+      const result = await runValidatedLabSubcall({
+        sessionId: current.sessionId,
+        turnId: input.turnId ?? null,
         purpose: 'lab_iterate',
         systemPrompt: LAB_ITERATOR_SYSTEM_PROMPT,
         prompt: [
@@ -248,31 +399,19 @@ export function createLabService(deps: LabServiceDependencies) {
           current.html,
           '```',
         ].join('\n'),
+        modelConfig: input.modelConfig,
+        timeoutMs: labGenTimeoutMs,
         signal: input.signal,
-        timeoutMs: Math.max(healTimeoutMs, 30_000),
       });
-      if (deps.ledgerService) {
-        await deps.ledgerService
-          .record({
-            sessionId: current.sessionId,
-            turnId: input.turnId ?? null,
-            scene: 'lab_iterate',
-            model: input.modelConfig.model,
-            inputTokens: subcall.inputTokens,
-            outputTokens: subcall.outputTokens,
-            durationMs: Math.round(performance.now() - start),
-          })
-          .catch(() => {});
-      }
 
-      const nextHtml = extractHtmlDocument(subcall.text);
-      if (!nextHtml || nextHtml.length < 16) {
-        throw new Error('课件增量迭代子调用未返回有效的 HTML 源码');
+      if (!result.ok) {
+        // 原地迭代失败时保留上一份已知可用 HTML，绝不将残次代码写入渲染层
+        throw new Error(result.message);
       }
 
       return deps.sessionRepo.replaceLabHtml({
         labId: input.labId,
-        html: nextHtml,
+        html: result.html,
         promptAppend: input.instruction,
       });
     },
@@ -299,7 +438,7 @@ export function createLabService(deps: LabServiceDependencies) {
     },
 
     /**
-     * 执行交互课件 Self-Healing 自动修复（含 2 次自动修复硬熔断上限与单次超时控制）。
+     * 执行交互课件 Self-Healing 自动修复（含 2 次自动修复硬熔断上限、HTML 强校验+1 次定向重试与单次超时控制）。
      * @param labId 目标课件 UUID
      * @param input 运行时报错信息、堆栈与模型配置
      * @param emit 可选进度事件回调（用于通过 SSE 实时推送修复进度与热替换 HTML）
@@ -371,10 +510,8 @@ export function createLabService(deps: LabServiceDependencies) {
       });
 
       try {
-        const start = performance.now();
-        const subcall = await runIndependentPiSubcall({
-          llm: deps.llm,
-          modelConfig: input.modelConfig,
+        const result = await runValidatedLabSubcall({
+          sessionId: lab.sessionId,
           purpose: 'lab_heal',
           systemPrompt: LAB_HEALER_SYSTEM_PROMPT,
           prompt: [
@@ -387,29 +524,17 @@ export function createLabService(deps: LabServiceDependencies) {
             lab.html,
             '```',
           ].join('\n'),
-          signal,
+          modelConfig: input.modelConfig,
           timeoutMs: healTimeoutMs,
+          signal,
         });
-        if (deps.ledgerService) {
-          await deps.ledgerService
-            .record({
-              sessionId: lab.sessionId,
-              scene: 'lab_heal',
-              model: input.modelConfig.model,
-              inputTokens: subcall.inputTokens,
-              outputTokens: subcall.outputTokens,
-              durationMs: Math.round(performance.now() - start),
-            })
-            .catch(() => {});
-        }
 
-        const fixedHtml = extractHtmlDocument(subcall.text);
-        if (!fixedHtml || fixedHtml.length < 16) {
-          throw new Error('修复子调用未返回有效的 HTML 文档');
+        if (!result.ok) {
+          throw new Error(result.message);
         }
 
         const healedLab = await deps.sessionRepo.updateLab(labId, {
-          html: fixedHtml,
+          html: result.html,
           status: 'ready',
           lastError: null,
         });
@@ -438,6 +563,7 @@ export function createLabService(deps: LabServiceDependencies) {
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
         const circuitBroken = !input.manualRetry && nextAttempt >= maxAttempts;
+        // 自修复失败时保留既有 HTML（绝不写入残次代码），标记 failed 供降级查看源码或重新生成
         const failedLab = await deps.sessionRepo.updateLab(labId, {
           status: 'failed',
           lastError: reason,

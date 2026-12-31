@@ -4,6 +4,7 @@ import {
   type HealthResponse,
   HealthResponseSchema,
   type InteractiveLab,
+  InteractiveLabSchema,
   type LearningSession,
   LearningSessionSchema,
   type LessonChangeCard,
@@ -202,6 +203,8 @@ interface WorkbenchContextValue {
   healing: LabHealingState;
   handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => Promise<void>;
   manualRetryLabHeal: () => Promise<void>;
+  regeneratingLabId: string | null;
+  regenerateLab: (labId: string) => Promise<void>;
   bridge: BridgeTelemetry;
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
   recordMilestone: (msg: SandboxEmitMilestoneMessage) => void;
@@ -398,6 +401,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     useState<LessonSelectionQuote | null>(null);
   const [lastAutoSwitchedLabId, setLastAutoSwitchedLabId] = useState<string | null>(null);
   const [healing, setHealing] = useState<LabHealingState>(INITIAL_HEALING);
+  const [regeneratingLabId, setRegeneratingLabId] = useState<string | null>(null);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('model');
@@ -846,6 +850,25 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         autoHealAttemptsForLabRef.current.delete(updatedLab.id);
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: updatedLab.id } : m)),
+        );
+      } else if (payload.type === 'lab_healing_status') {
+        setSessionLabs((prev) =>
+          prev.map((item) =>
+            item.id === payload.labId
+              ? {
+                  ...item,
+                  status:
+                    payload.status === 'healed'
+                      ? 'ready'
+                      : payload.status === 'healing'
+                        ? 'healing'
+                        : 'failed',
+                  html: payload.status === 'failed' && payload.attempt === 0 ? '' : item.html,
+                  lastError:
+                    payload.status === 'failed' ? (payload.message ?? item.lastError) : null,
+                }
+              : item,
+          ),
         );
       } else if (payload.type === 'usage') {
         setTotalTokens((prev) => prev + payload.inputTokens + payload.outputTokens);
@@ -1647,6 +1670,77 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     await executeLabHeal(activeLabId, healing.lastRuntimeError, true);
   }, [activeLabId, executeLabHeal, healing.lastRuntimeError]);
 
+  const regenerateLab = useCallback(
+    async (labId: string) => {
+      if (!modelConfig) {
+        setSettingsTab('model');
+        setIsSettingsOpen(true);
+        return;
+      }
+      setRegeneratingLabId(labId);
+      setActiveLabId(labId);
+      setHealing(INITIAL_HEALING);
+      setSessionLabs((prev) =>
+        prev.map((item) =>
+          item.id === labId ? { ...item, status: 'generating', html: '', lastError: null } : item,
+        ),
+      );
+      try {
+        const res = await fetch(`/api/labs/${labId}/regenerate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ modelConfig }),
+        });
+        const body = (await res.json().catch(() => null)) as
+          | { lab?: unknown; message?: string }
+          | unknown;
+        if (res.ok) {
+          const regenerated = InteractiveLabSchema.parse(body);
+          setSessionLabs((prev) =>
+            prev.map((item) => (item.id === regenerated.id ? regenerated : item)),
+          );
+          setActiveLabId(regenerated.id);
+          setStageModeState('lab');
+          openStagePanel();
+          autoHealAttemptsForLabRef.current.delete(regenerated.id);
+          return;
+        }
+
+        const errBody =
+          body && typeof body === 'object' ? (body as { lab?: unknown; message?: string }) : null;
+        const parsedFailedLab = errBody?.lab ? InteractiveLabSchema.safeParse(errBody.lab) : null;
+        if (parsedFailedLab?.success) {
+          setSessionLabs((prev) =>
+            prev.map((item) => (item.id === parsedFailedLab.data.id ? parsedFailedLab.data : item)),
+          );
+        } else {
+          setSessionLabs((prev) =>
+            prev.map((item) =>
+              item.id === labId
+                ? {
+                    ...item,
+                    status: 'failed',
+                    html: '',
+                    lastError: errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`,
+                  }
+                : item,
+            ),
+          );
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : '交互式课件重新生成请求失败';
+        setSessionLabs((prev) =>
+          prev.map((item) =>
+            item.id === labId ? { ...item, status: 'failed', html: '', lastError: message } : item,
+          ),
+        );
+      } finally {
+        setRegeneratingLabId((prev) => (prev === labId ? null : prev));
+      }
+    },
+    [modelConfig, openStagePanel],
+  );
+
   const selectLab = useCallback(
     (labId: string | null) => {
       setActiveLabId(labId);
@@ -1748,6 +1842,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         healing,
         handleSandboxRuntimeError,
         manualRetryLabHeal,
+        regeneratingLabId,
+        regenerateLab,
         bridge,
         recordSyncState,
         recordMilestone,

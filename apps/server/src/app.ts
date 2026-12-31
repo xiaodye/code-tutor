@@ -27,6 +27,8 @@ export interface AppDependencies {
   redis: RedisClient;
   /** 可选最外层 LLM 流式调用端口（集成测试中注入 Fake Stream） */
   llm?: LlmStreamPort;
+  /** 可选覆盖课件生成与原地修改单次超时（毫秒，默认 90000） */
+  labGenTimeoutMs?: number;
   /** 可选覆盖课件单次自修复超时（毫秒） */
   healTimeoutMs?: number;
   /** 自托管 SearXNG 基础地址 */
@@ -72,6 +74,7 @@ export function createApp(deps: AppDependencies) {
     sessionRepo,
     ledgerService,
     llm: deps.llm,
+    labGenTimeoutMs: deps.labGenTimeoutMs,
     healTimeoutMs: deps.healTimeoutMs,
   });
   const tutorService = createTutorService({
