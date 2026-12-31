@@ -77,22 +77,36 @@ const LAB_HEALER_SYSTEM_PROMPT = `你是 CodeTutor 交互式课件 Self-Healing 
 ${LAB_VISUAL_DESIGN_SPEC}`;
 
 /**
- * 组装 HTML 强校验失败后的定向修正重试指令，明确回传逐条违规清单。
+ * 组装 HTML 强校验失败后的定向修正重试指令，明确回传逐条违规清单；
+ * 若上次因 `stopReason=length` 被长度截断，额外附加精简代码体量约束，避免重试再次撞上限。
  * @param basePrompt 原始独立子调用任务提示词
  * @param errors 上一次强校验检出的具体违规列表
+ * @param options 可选重试上下文（如是否命中长度截断）
  * @returns
  */
-function buildTargetedRetryPrompt(basePrompt: string, errors: string[]): string {
+function buildTargetedRetryPrompt(
+  basePrompt: string,
+  errors: string[],
+  options?: { truncatedByLength?: boolean },
+): string {
   const errorBullets = errors.map((item) => `- ${item}`).join('\n');
+  const rules = [
+    '1. 仅输出纯净单文件 HTML，直接以 <!DOCTYPE html> 开头并以 </html> 结束；严禁附加任何中文/英文解释、标题或未闭合代码围栏。',
+    '2. 确保 <html>、<body>、<style>、<script> 全部成对闭合，内联 JavaScript 语法完全正确。',
+    '3. 严禁引用任何 http://、https:// 或 // 外部 CDN 脚本与样式链接。',
+  ];
+  if (options?.truncatedByLength) {
+    rules.push(
+      '4. 【长度截断定向精简】上次输出因达到最大输出长度上限被截断，本次务必显著精简代码体量：优先复用沙箱内置 .ct-* 样式类并删减冗余 CSS 与长注释、精简重复 DOM 与样板代码、用紧凑清晰的函数实现核心交互与可视化，确保完整输出在长度预算内自然闭合至 </html>。',
+    );
+  }
   return [
     basePrompt,
     '',
     '【上次输出未通过 HTML 强校验，请严格逐项修正后重新输出完整单文件 HTML】',
     errorBullets,
     '修正铁律：',
-    '1. 仅输出纯净单文件 HTML，直接以 <!DOCTYPE html> 开头并以 </html> 结束；严禁附加任何中文/英文解释、标题或未闭合代码围栏。',
-    '2. 确保 <html>、<body>、<style>、<script> 全部成对闭合，内联 JavaScript 语法完全正确。',
-    '3. 严禁引用任何 http://、https:// 或 // 外部 CDN 脚本与样式链接。',
+    ...rules,
   ].join('\n');
 }
 
@@ -196,7 +210,9 @@ export function createLabService(deps: LabServiceDependencies) {
     }
 
     // 首次未通过强校验：将具体违规清单回传模型自动定向修正重试 1 次
-    const retryPrompt = buildTargetedRetryPrompt(params.prompt, firstCheck.errors);
+    const retryPrompt = buildTargetedRetryPrompt(params.prompt, firstCheck.errors, {
+      truncatedByLength: first.stopReason === 'length',
+    });
     const retry = await invokeOnce(retryPrompt);
     const retryCheck = validateAndExtractLabHtml(retry.text, { stopReason: retry.stopReason });
     if (retryCheck.ok) {

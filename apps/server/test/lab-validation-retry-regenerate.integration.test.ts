@@ -250,8 +250,13 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
 
       const labCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_generate');
       expect(labCalls).toHaveLength(4);
-      expect(labCalls[1]?.messages.map((m) => m.content).join('\n')).toContain('stopReason=length');
-      expect(labCalls[3]?.messages.map((m) => m.content).join('\n')).toContain('外部 CDN');
+      const lengthRetryPrompt = labCalls[1]?.messages.map((m) => m.content).join('\n') ?? '';
+      expect(lengthRetryPrompt).toContain('stopReason=length');
+      expect(lengthRetryPrompt).toContain('长度截断定向精简');
+
+      const cdnRetryPrompt = labCalls[3]?.messages.map((m) => m.content).join('\n') ?? '';
+      expect(cdnRetryPrompt).toContain('外部 CDN');
+      expect(cdnRetryPrompt).not.toContain('长度截断定向精简');
 
       const detail = SessionDetailResponseSchema.parse(
         await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
