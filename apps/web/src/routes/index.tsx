@@ -25,7 +25,7 @@ const LANDING_TITLE = 'WarmTutor — 面向硬核概念的跨学科学习工作�
 /** 公开站点的绝对 OG 图片地址；自托管部署时替换为自身域名 */
 const OG_IMAGE_URL = 'https://tutor.x-pages.cc.cd/og-image.png';
 const LANDING_DESCRIPTION =
-  'WarmTutor 是面向计算机、数学、物理、金融等硬核概念的学习工作台：苏格拉底式私教、双向交互课件与可审查记忆图谱，把追问、推演与长期记忆连成闭环。免登录即可体验 5 套内置示例。';
+  'WarmTutor 是面向计算机、数学、物理、金融等硬核概念的学习工作台：苏格拉底式私教、双向交互课件与可审查记忆图谱，把追问、推演与长期记忆连成闭环。免登录即可体验 6 套内置示例。';
 
 interface LandingSearch {
   /** 旧 Demo 链接携带的内置示例标识，命中时重定向到 /app */
@@ -317,7 +317,7 @@ function LandingPage() {
                 记住」连成学习闭环。围绕计算机、数学、物理、金融等需要推演与实验的主题展开。
               </p>
               <p className="mt-3 max-w-xl text-xs leading-6 text-(--ct-text-3)">
-                免配置 API Key 即可体验 5 套内置示例；真实 AI 教学需登录并在设置中配置模型。
+                免配置 API Key 即可体验 6 套内置示例；真实 AI 教学需登录并在设置中配置模型。
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -402,7 +402,7 @@ function LandingPage() {
             <SectionHeading
               eyebrow="内置示例 / DEMOS"
               titleId="demos-heading"
-              title="5 套内置示例，打开就能动手"
+              title="6 套内置示例，打开就能动手"
               description="这些示例已随应用内置，访客无需登录、无需 API Key。每套都包含活教材与交互课件，可直接单步推演或调参观察。"
             />
 
