@@ -1,6 +1,6 @@
 # 活教材研究型私教交互重构（Living Textbook & Research-Powered Tutor）
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 

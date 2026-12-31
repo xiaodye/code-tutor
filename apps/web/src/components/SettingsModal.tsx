@@ -1,4 +1,9 @@
-import type { ModelConfig, ModelProvider } from '@code-tutor/shared';
+import {
+  TokenLedgerResponseSchema,
+  type ModelConfig,
+  type ModelProvider,
+  type TokenLedgerResponse,
+} from '@code-tutor/shared';
 import { Button } from '@heroui/react';
 import {
   Activity,
@@ -493,6 +498,16 @@ function ServiceStatusCard({
   );
 }
 
+const LEDGER_SCENE_LABELS: Record<string, string> = {
+  tutor: '主私教对话',
+  lesson_create: '活教材撰写',
+  lesson_patch: '活教材局部修订',
+  lab_generate: '交互课件生成',
+  lab_iterate: '课件增量迭代',
+  lab_heal: '沙箱自修复',
+  memory_distill: '异步记忆蒸馏',
+};
+
 function SystemStatusTab() {
   const {
     health,
@@ -503,6 +518,24 @@ function SystemStatusTab() {
     refreshHealth,
     totalTokens,
   } = useWorkbench();
+  const [ledger, setLedger] = useState<TokenLedgerResponse | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/observability/ledger', { headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: unknown) => {
+        if (!active || !json) return;
+        const parsed = TokenLedgerResponseSchema.safeParse(json);
+        if (parsed.success) setLedger(parsed.data);
+      })
+      .catch(() => {
+        // 离线免 Key 模式降级展示前端本地累计 Token
+      });
+    return () => {
+      active = false;
+    };
+  }, [health]);
 
   const searxngHealth = health?.services.searxng;
 
@@ -592,17 +625,41 @@ function SystemStatusTab() {
 
       <div
         data-testid="token-usage-stat"
-        className="flex items-center justify-between rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
+        className="space-y-3 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
       >
-        <div>
-          <p className="text-xs font-medium text-[var(--ct-text)]">累计 Token 用量</p>
-          <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
-            本次打开工作台以来实时私教对话累计消耗
-          </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs font-medium text-[var(--ct-text)]">累计 Token 用量与场景账本</p>
+            <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
+              区分主对话、活教材、课件迭代、自修复与记忆蒸馏开销
+            </p>
+          </div>
+          <span className="font-mono text-sm font-medium tabular-nums text-[var(--ct-text)]">
+            {ledger ? ledger.totalTokens : totalTokens} tokens
+          </span>
         </div>
-        <span className="font-mono text-sm font-medium tabular-nums text-[var(--ct-text)]">
-          {totalTokens} tokens
-        </span>
+
+        {ledger ? (
+          <div
+            data-testid="token-ledger-breakdown"
+            className="grid grid-cols-1 gap-1.5 border-t border-[var(--ct-border)] pt-2.5 sm:grid-cols-2"
+          >
+            {ledger.byScene.map((entry) => (
+              <div
+                key={entry.scene}
+                data-testid={`ledger-scene-${entry.scene}`}
+                className="flex items-center justify-between rounded-lg bg-[var(--ct-surface)] px-2.5 py-1.5 text-[11px]"
+              >
+                <span className="text-[var(--ct-text-2)]">
+                  {LEDGER_SCENE_LABELS[entry.scene] ?? entry.scene}
+                </span>
+                <span className="font-mono tabular-nums text-[var(--ct-text)]">
+                  {entry.totalTokens} tok · {entry.totalDurationMs}ms
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 import type { DemoId, MilestoneKind } from '@code-tutor/shared';
+import { COMPOUND_INTEREST_LAB_HTML } from './compound-interest-lab';
 import { DIJKSTRA_LAB_HTML } from './dijkstra-lab';
 import { EVENT_LOOP_LAB_HTML } from './event-loop-lab';
+import { HARMONIC_MOTION_LAB_HTML } from './harmonic-motion-lab';
 import { RAFT_LAB_HTML } from './raft-lab';
 
 /** 免 Key 演示模式中的单个交互课件元数据与自包含源码定义 */
@@ -77,13 +79,43 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
     },
     html: EVENT_LOOP_LAB_HTML,
   },
+  'compound-interest': {
+    id: 'compound-interest',
+    title: '复利增长与 72 法则动态图',
+    shortLabel: '复利与 72 法则',
+    category: '金融与经济学',
+    summary: '拖动年化利率、通胀率与投资年限，直观对比名义复利、扣除通胀的实际复利与单利基线。',
+    initialTutorPrompt:
+      '先阅读右侧活教材第一、二节，再打开实验拖动「通胀率」滑块到 4%：你觉得看似可观的 8% 名义收益，在扣除通胀后 20 年的购买力还剩多少？',
+    milestoneReplies: {
+      stuck:
+        '抓住费雪方程式的近似关系：**实际利率 ≈ 名义利率 − 通胀率**。试着把通胀率滑块从 0% 慢慢拖到 6%，观察虚线「实际复利」和实线「名义复利」之间的剪刀差是如何随时间放大的。',
+    },
+    html: COMPOUND_INTEREST_LAB_HTML,
+  },
+  'harmonic-motion': {
+    id: 'harmonic-motion',
+    title: '简谐振动与阻尼衰减模拟',
+    shortLabel: '阻尼与共振',
+    category: '自然科学与物理',
+    summary: '实时调节弹簧刚度 k、质量 m 与阻尼系数 c，对比欠阻尼振荡、临界阻尼与过阻尼衰减曲线。',
+    initialTutorPrompt:
+      '试着点击实验中的「一键切换临界阻尼 (ζ=1)」，对比它和 ζ=0.2、ζ=1.8 回到平衡位置的速度差异。为什么汽车减震器最接近临界阻尼？',
+    milestoneReplies: {
+      stuck:
+        '核心判据是**阻尼比 ζ = c / (2√km)**：当 ζ < 1 时系统会来回振荡并沿指数包络线衰减；当 ζ = 1 时恰能以最快速度无过冲回到平衡；当 ζ > 1 时阻力过大导致缓慢爬行归位。',
+    },
+    html: HARMONIC_MOTION_LAB_HTML,
+  },
 };
 
-/** 按展示顺序排列的内置 Demo 列表 */
+/** 按展示顺序排列的内置跨学科 Demo 列表 */
 export const DEMO_LIST: DemoDefinition[] = [
   DEMO_REGISTRY.dijkstra,
   DEMO_REGISTRY.raft,
   DEMO_REGISTRY['event-loop'],
+  DEMO_REGISTRY['compound-interest'],
+  DEMO_REGISTRY['harmonic-motion'],
 ];
 
 /**
