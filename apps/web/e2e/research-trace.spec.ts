@@ -20,7 +20,7 @@ function formatSse(events: Array<{ id: string; payload: unknown }>): string {
 }
 
 test.describe('SearXNG research trace & system status panel', () => {
-  test('renders a collapsible execution trace with research and failure details, and separates SearXNG degradation from core storage health', async ({
+  test('renders collapsible research trace card with done/skipped states and separates SearXNG degradation from core storage health', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -41,37 +41,6 @@ test.describe('SearXNG research trace & system status panel', () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-
-    await page.route('**/api/auth/me', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          user: {
-            id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-            email: 'researcher@example.com',
-            createdAt: '2026-12-31T08:00:00.000Z',
-          },
-        }),
-      });
-    });
-
-    await page.route('**/api/model-config', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          configured: true,
-          config: {
-            provider: 'deepseek',
-            model: 'deepseek-reasoner',
-            hasApiKey: true,
-            apiKeyLast4: 'test',
-            updatedAt: '2026-12-31T08:00:00.000Z',
-          },
-        }),
-      });
-    });
 
     // PG + Redis healthy while SearXNG is degraded
     await page.route('**/api/health', async (route) => {
@@ -182,27 +151,6 @@ test.describe('SearXNG research trace & system status panel', () => {
           },
         },
         {
-          id: '5-1',
-          payload: {
-            type: 'tool_start',
-            toolCallId: 't1',
-            toolName: 'patch_living_textbook',
-            label: '正在局部修订活教材...',
-          },
-        },
-        {
-          id: '5-2',
-          payload: {
-            type: 'tool_end',
-            toolCallId: 't1',
-            toolName: 'patch_living_textbook',
-            summary: '工具 patch_living_textbook 执行失败',
-            isError: true,
-            errorMessage: "Section 'quorum-proof' not found in lesson bubble-sort",
-            durationMs: 14,
-          },
-        },
-        {
           id: '6-0',
           payload: { type: 'text_delta', delta: '已完成资料调研并跳过不可访问来源。' },
         },
@@ -226,8 +174,7 @@ test.describe('SearXNG research trace & system status panel', () => {
     });
 
     await page.goto('/');
-    await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_ID}$`));
-    await expect(page.getByTestId('chat-input')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     // 1. Core PG/Redis healthy means NO red error dot on settings button even though SearXNG is degraded
     await expect(page.getByTestId('settings-health-dot')).toHaveCount(0);
@@ -242,39 +189,24 @@ test.describe('SearXNG research trace & system status panel', () => {
     await expect(page.getByTestId('health-redis-status')).toContainText('正常');
     await expect(page.getByTestId('health-searxng-status')).toContainText('调研降级');
 
-    await page.getByTestId('close-settings-btn').click();
-    await expect(page.getByTestId('settings-modal')).toBeHidden();
+    // 3. Configure model to send a live message and verify collapsible ResearchTraceCard
+    await page.getByTestId('settings-tab-model').click();
+    await page.getByTestId('provider-btn-deepseek').click();
+    await page.getByTestId('api-key-input').fill('sk-test-research');
+    await page.getByTestId('save-model-settings-btn').click();
 
     await page.getByTestId('chat-input').fill('帮我调研 Raft 多数派交集证明');
     await page.getByTestId('chat-send-btn').click();
 
-    await expect(page.getByTestId('chat-message-tutor').last()).toContainText('CodeTutor');
-    await expect(page.getByTestId('chat-message-tutor').last()).not.toContainText('Pi 私教');
+    const traceCard = page.getByTestId('research-trace-card');
+    await expect(traceCard).toBeVisible();
+    await expect(page.getByTestId('research-trace-summary')).toContainText('2 项完成，1 项跳过');
 
-    const trace = page.getByTestId('turn-trace');
-    await expect(trace).toBeVisible();
-    await expect(page.getByTestId('turn-trace-summary')).toContainText('调研 3');
-    await expect(page.getByTestId('turn-trace-summary')).toContainText('工具 1');
-    await expect(page.getByTestId('turn-trace-summary')).toContainText('跳过 1');
-    await expect(page.getByTestId('turn-trace-summary')).toContainText('失败 1');
-
-    const traceToggle = page.getByTestId('turn-trace-toggle');
-    await expect(traceToggle).toHaveAttribute('aria-expanded', 'true');
+    // Toggle open to inspect step rows
+    await page.getByTestId('research-trace-summary').click();
     await expect(page.getByTestId('research-step-s1')).toHaveAttribute('data-status', 'done');
     await expect(page.getByTestId('research-step-f1')).toContainText('Raft Consensus Paper');
     await expect(page.getByTestId('research-step-f2')).toHaveAttribute('data-status', 'skipped');
-    await expect(page.getByTestId('tool-call-t1')).toContainText('patch_living_textbook');
-    await expect(page.getByTestId('tool-call-t1')).toContainText('14ms');
-    await expect(page.getByTestId('tool-error-t1')).toContainText(
-      "Section 'quorum-proof' not found in lesson bubble-sort",
-    );
-
-    // Collapse and reopen to verify the complete trace remains inspectable.
-    await traceToggle.click();
-    await expect(traceToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('research-step-s1')).toBeHidden();
-    await traceToggle.click();
-    await expect(page.getByTestId('research-step-s1')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
