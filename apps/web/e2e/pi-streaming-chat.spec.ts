@@ -120,30 +120,35 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
-    // Open model settings, choose DeepSeek + API Key -> activate live mode
-    await page.getByTestId('demo-mode-settings-btn').click();
+    // Open unified settings, choose DeepSeek + API Key -> activate live mode
+    await page.getByTestId('sidebar-model-btn').click();
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-deepseek-test');
     await page.getByTestId('save-model-settings-btn').click();
 
-    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('实时私教');
+    await expect(page.getByTestId('sidebar-model-summary')).toContainText(
+      'deepseek/deepseek-reasoner',
+    );
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
     await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
 
-    // Send live Socratic prompt and verify thinking + text + token counter
+    // Send live Socratic prompt and verify thinking + text + token counter (inside Settings -> Status)
     await page.getByTestId('chat-input').fill('为什么 Dijkstra 不能处理负权边？');
     await page.getByTestId('chat-send-btn').click();
 
     await expect(page.getByTestId('chat-thinking-block')).toBeVisible();
     await expect(page.getByTestId('chat-messages')).toContainText('负权边');
-    await expect(page.getByTestId('ledger-pill')).toContainText('200 tokens');
+
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-status').click();
+    await expect(page.getByTestId('token-usage-stat')).toContainText('200 tokens');
 
     // Clear model config cleanly and fall back to read-only demo session
-    await page.getByTestId('demo-mode-settings-btn').click();
+    await page.getByTestId('settings-tab-model').click();
     await page.getByTestId('switch-to-demo-btn').click();
-    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('配置模型');
+    await expect(page.getByTestId('sidebar-model-summary')).toContainText('未配置模型');
     await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
 
     expect(pageErrors).toEqual([]);

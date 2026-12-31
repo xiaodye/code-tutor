@@ -49,6 +49,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
       await route.abort();
     });
 
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/?demo=diagnostics');
 
     const iframeEl = page.getByTestId('sandbox-iframe');
@@ -71,7 +72,10 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
 
     // 3. Live theme synchronization without reloading the iframe
     await expect(frame.locator('#theme-badge')).toHaveText('theme: dark');
-    await page.getByTestId('theme-toggle').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('theme-option-light').click();
+    await page.getByTestId('close-settings-btn').click();
     await expect(frame.locator('#theme-badge')).toHaveText('theme: light');
     const lightSandboxBg = await frame
       .locator('body')

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.describe('UI Unslop visual craft and layout invariants', () => {
   test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.route('**/api/health', async (route) => {
       await route.fulfill({
@@ -23,7 +24,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
     // Graphite neutral surface tokens on dark and light themes
     const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -43,8 +44,8 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     expect(ctaRadius).toBeGreaterThanOrEqual(6);
     expect(ctaRadius).toBeLessThanOrEqual(10);
 
-    await page.getByTestId('demo-mode-settings-btn').click();
-    await expect(page.getByTestId('model-settings-modal')).toBeVisible();
+    await page.getByTestId('sidebar-model-btn').click();
+    await expect(page.getByTestId('settings-modal')).toBeVisible();
     await expect(page.locator('svg.lucide-sparkles')).toHaveCount(0);
 
     const saveModelRadius = await page
@@ -52,7 +53,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
       .evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius));
     expect(saveModelRadius).toBeGreaterThanOrEqual(6);
     expect(saveModelRadius).toBeLessThanOrEqual(10);
-    await page.getByLabel('关闭模型配置弹窗').click();
+    await page.getByTestId('close-settings-btn').click();
 
     // Dual-stage tabs only (no source stage) and zero Sparkles
     await expect(page.getByTestId('stage-tab-source')).toHaveCount(0);
@@ -60,8 +61,11 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     await expect(page.getByTestId('stage-view-memory')).toBeVisible();
     await expect(page.locator('svg.lucide-sparkles')).toHaveCount(0);
 
-    // Theme toggle switches to warm-graphite light background
-    await page.getByTestId('theme-toggle').click();
+    // Theme option switches to warm-graphite light background
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('theme-option-light').click();
+    await page.getByTestId('close-settings-btn').click();
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(lightBg).toBe('rgb(247, 247, 245)');
   });
@@ -70,7 +74,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
     await page.getByTestId('session-demo-event-loop').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute('title', /Event Loop/);
 

@@ -60,7 +60,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
     // Desktop defaults to expanded unified sidebar; topbar has no duplicate demo pills
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
@@ -84,11 +84,12 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await page.getByTestId('demo-sessions-toggle').click();
     await expect(page.getByTestId('session-demo-raft')).toBeVisible();
 
-    // Unconfigured user clicking "新建会话" opens ModelSettingsModal
+    // Unconfigured user clicking "新建会话" opens unified Settings modal on model tab
     await page.getByTestId('new-session-btn').click();
-    await expect(page.getByTestId('model-settings-modal')).toBeVisible();
+    await expect(page.getByTestId('settings-modal')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-model')).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: '先看内置示例' }).click();
-    await expect(page.getByTestId('model-settings-modal')).toBeHidden();
+    await expect(page.getByTestId('settings-modal')).toBeHidden();
   });
 
   test('supports time-grouped sessions, first-turn auto-title sync, inline rename, read-only demo switching without losing model config, and modal-confirmed deletion edge cases', async ({
@@ -323,7 +324,9 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
 
     // 4. Visiting a read-only demo does NOT clear model config, and shows "新建会话" CTA
     await page.getByTestId('session-demo-raft').click();
-    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('实时私教');
+    await expect(page.getByTestId('sidebar-model-summary')).toContainText(
+      'deepseek/deepseek-reasoner',
+    );
     await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
     await expect(page.getByTestId('readonly-demo-cta-btn')).toContainText('新建会话');
 
@@ -464,15 +467,14 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
     await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
-    // 1. Collapse left chat panel -> stage fills viewport, stage collapse controls become disabled
+    // 1. Collapse left chat panel -> stage fills viewport, stage collapse control is hidden, in-place expand-chat appears
     await page.getByTestId('collapse-chat-btn').click();
     await expect(page.getByTestId('chat-panel')).toHaveCount(0);
     await expect(page.getByTestId('stage-panel')).toBeVisible();
-    await expect(page.getByTestId('collapse-stage-btn')).toBeDisabled();
-    await expect(page.getByTestId('toggle-stage-btn')).toBeDisabled();
+    await expect(page.getByTestId('collapse-stage-btn')).toHaveCount(0);
+    await expect(page.getByTestId('expand-chat-btn')).toBeVisible();
 
     // 2. While chat panel is collapsed, triggering a milestone inside Dijkstra iframe does NOT pop open chat; only shows unread dot
     const dijkstraFrame = page.frameLocator('[data-testid="sandbox-iframe"]');
@@ -481,35 +483,37 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId('chat-panel')).toHaveCount(0);
     await expect(page.getByTestId('chat-unread-dot')).toBeVisible();
 
-    // Manually expanding chat clears unread dot and reveals milestone reply
-    await page.getByTestId('toggle-chat-btn').click();
+    // Manually expanding chat via in-place button clears unread dot and reveals milestone reply
+    await page.getByTestId('expand-chat-btn').click();
     await expect(page.getByTestId('chat-panel')).toBeVisible();
     await expect(page.getByTestId('chat-unread-dot')).toHaveCount(0);
     await expect(page.getByTestId('chat-message-milestone')).toBeVisible();
 
-    // 3. Collapse sidebar & collapse stage panel -> chat panel becomes solo centered (max-w-3xl) and chat collapse controls become disabled
+    // 3. Collapse sidebar (folds into 52px rail) & collapse stage panel -> chat panel becomes solo centered (max-w-3xl)
     await page.getByTestId('collapse-sidebar-btn').click();
     await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-rail')).toBeVisible();
 
     await page.getByTestId('collapse-stage-btn').click();
     await expect(page.getByTestId('stage-panel')).toHaveCount(0);
     await expect(page.getByTestId('chat-panel')).toHaveAttribute('data-solo', 'true');
-    await expect(page.getByTestId('collapse-chat-btn')).toBeDisabled();
-    await expect(page.getByTestId('toggle-chat-btn')).toBeDisabled();
+    await expect(page.getByTestId('collapse-chat-btn')).toHaveCount(0);
+    await expect(page.getByTestId('expand-stage-btn')).toBeVisible();
 
     const soloInnerWidth = await page
       .getByTestId('chat-messages-inner')
       .evaluate((el) => el.getBoundingClientRect().width);
     expect(soloInnerWidth).toBeLessThanOrEqual(770);
 
-    // 4. Reload restores persisted collapsed layout (sidebar closed, stage closed, chat open)
+    // 4. Reload restores persisted collapsed layout (sidebar rail, stage closed, chat open)
     await page.reload();
+    await expect(page.getByTestId('sidebar-rail')).toBeVisible();
     await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
     await expect(page.getByTestId('stage-panel')).toHaveCount(0);
     await expect(page.getByTestId('chat-panel')).toBeVisible();
 
     // 5. Configure model while stage is collapsed -> lab_generated auto-expands stage panel
-    await page.getByTestId('demo-mode-settings-btn').click();
+    await page.getByTestId('open-settings-btn').click();
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-test-cross-panel');
     await page.getByTestId('save-model-settings-btn').click();
@@ -539,13 +543,14 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
   }) => {
     await page.setViewportSize({ width: 640, height: 800 });
     await page.goto('/');
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
-    // Compact viewport defaults sidebar closed
+    // Compact viewport hides sidebar and 52px rail by default
     await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-rail')).toHaveCount(0);
 
-    // Opening sidebar shows overlay drawer + backdrop
-    await page.getByTestId('toggle-sidebar-btn').click();
+    // Opening sidebar from main panel top-left shows overlay drawer + backdrop
+    await page.getByTestId('compact-open-sidebar-btn').click();
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
     await expect(page.getByTestId('session-sidebar-backdrop')).toBeVisible();
 

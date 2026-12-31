@@ -294,7 +294,9 @@ function ConceptDetailDrawer({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--ct-text-2)]">{ev.source}</span>
-                    <span className={`inline-flex items-center gap-1.5 font-medium ${verdictStyle.text}`}>
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-medium ${verdictStyle.text}`}
+                    >
                       <span className={`h-1.5 w-1.5 rounded-full ${verdictStyle.dot}`} />
                       {verdictStyle.label}
                     </span>
