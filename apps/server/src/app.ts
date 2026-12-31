@@ -8,11 +8,13 @@ import { createSseEventBus } from './redis/sse-bus.js';
 import { createAuthRepository } from './repositories/auth.repository.js';
 import { createLessonRepository } from './repositories/lesson.repository.js';
 import { createMemoryRepository } from './repositories/memory.repository.js';
+import { createModelConfigRepository } from './repositories/model-config.repository.js';
 import { createSessionRepository } from './repositories/session.repository.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createLabRoutes } from './routes/labs.js';
 import { createMemoryRoutes } from './routes/memory.js';
+import { createModelConfigRoutes } from './routes/model-config.js';
 import { createObservabilityRoutes } from './routes/observability.js';
 import { createSessionRoutes } from './routes/sessions.js';
 import { createAuthService } from './services/auth.service.js';
@@ -20,6 +22,7 @@ import { createHealthService } from './services/health.service.js';
 import { createLabService } from './services/lab.service.js';
 import { createLedgerService } from './services/ledger.service.js';
 import { createMemoryService } from './services/memory.service.js';
+import { createModelConfigService } from './services/model-config.service.js';
 import { createResearchService, type ResearchServiceDeps } from './services/research.service.js';
 import { createTutorService } from './services/tutor.service.js';
 
@@ -29,6 +32,8 @@ export interface AppDependencies {
   database: DatabaseClient;
   /** Redis 客户端 */
   redis: RedisClient;
+  /** 32 字节对称加密主密钥（用于加密存储用户大模型 API Key） */
+  encryptionKey: Buffer;
   /** 可选额外允许的 CORS Origin 列表 */
   corsOrigins?: string[];
   /** 可选最外层 LLM 流式调用端口（集成测试中注入 Fake Stream） */
@@ -86,6 +91,8 @@ export function createApp(deps: AppDependencies) {
 
   const authRepo = createAuthRepository(deps.database);
   const authService = createAuthService(authRepo);
+  const modelConfigRepo = createModelConfigRepository(deps.database);
+  const modelConfigService = createModelConfigService(modelConfigRepo, deps.encryptionKey);
   app.use('/api/*', createResolveAuthMiddleware(authService));
 
   const researchService = createResearchService({
@@ -123,6 +130,7 @@ export function createApp(deps: AppDependencies) {
 
   app.route('/api', createHealthRoutes(healthService));
   app.route('/api', createAuthRoutes(authService));
+  app.route('/api', createModelConfigRoutes(modelConfigService));
   app.route('/api', createMemoryRoutes(memoryService));
   app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
   app.route('/api', createLabRoutes(labService));

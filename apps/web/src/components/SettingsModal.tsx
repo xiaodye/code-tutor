@@ -1,7 +1,7 @@
 import {
   TokenLedgerResponseSchema,
-  type ModelConfig,
   type ModelProvider,
+  type SaveModelConfigInput,
   type TokenLedgerResponse,
 } from '@code-tutor/shared';
 import { Button } from '@heroui/react';
@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useAuth } from '../auth/auth-context';
 import type { ThemePreference } from '../state/theme-storage';
 import { type SettingsTab, useWorkbench } from '../state/workbench-context';
 
@@ -204,44 +205,81 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
 }
 
 function ModelSettingsTab({ onClose }: { onClose: () => void }) {
+  const { user, openAuthModal } = useAuth();
   const { modelConfig, hasModelConfig, saveModelConfig, clearModelConfig } = useWorkbench();
   const [provider, setProvider] = useState<ModelProvider>(modelConfig?.provider ?? 'openai');
   const [modelName, setModelName] = useState(modelConfig?.model ?? 'gpt-4.1');
-  const [apiKey, setApiKey] = useState(modelConfig?.apiKey ?? '');
+  const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState(modelConfig?.baseUrl ?? '');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const activeProvider = PROVIDERS.find((p) => p.id === provider) ?? PROVIDERS[0];
+  const hasSavedKeyForCurrentProvider =
+    Boolean(modelConfig?.hasApiKey) && modelConfig?.provider === provider;
 
   const handleEnableLive = async () => {
     setErrorMsg(null);
+    if (!user) {
+      setErrorMsg('请先登录后再保存加密模型配置');
+      return;
+    }
     const trimmedModel = modelName.trim() || activeProvider.defaultModel;
     const trimmedKey = apiKey.trim();
-    if (activeProvider.requiresKey && !trimmedKey) {
+    if (activeProvider.requiresKey && !trimmedKey && !hasSavedKeyForCurrentProvider) {
       setErrorMsg(`请填写 ${activeProvider.label} API Key，或选择本地 Ollama 模式`);
       return;
     }
 
-    const nextConfig: ModelConfig = {
+    const nextConfig: SaveModelConfigInput = {
       provider,
       model: trimmedModel,
       ...(trimmedKey ? { apiKey: trimmedKey } : {}),
-      ...(baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}),
+      baseUrl: baseUrl.trim(),
     };
 
-    await saveModelConfig(nextConfig);
-    setSavedNotice(true);
-    onClose();
+    setIsSaving(true);
+    try {
+      await saveModelConfig(nextConfig);
+      setApiKey('');
+      setSavedNotice(true);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '保存模型配置失败');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
     <div data-testid="settings-panel-model">
       <p className="text-xs leading-relaxed text-[var(--ct-text-2)]">
         {hasModelConfig
-          ? '已配置实时 Pi 私教模型，可创建多轮个人会话，也可随时在左侧体验只读内置示例。'
+          ? 'API Key 已在服务端通过 AES-256-GCM 加密保存，浏览器仅展示脱敏掩码。'
           : '配置主流模型提供商或本地 Ollama 后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
       </p>
+
+      {!user ? (
+        <div
+          data-testid="model-config-auth-required"
+          className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface-2)] px-3 py-2.5 text-xs text-[var(--ct-text-2)]"
+        >
+          <span>登录后可将 API Key 安全加密保存至服务端</span>
+          <Button
+            size="sm"
+            variant="primary"
+            data-testid="model-config-open-login-btn"
+            onPress={() => {
+              onClose();
+              openAuthModal('login');
+            }}
+            className="h-7 shrink-0 rounded-lg px-3 text-xs font-medium"
+          >
+            登录 / 注册
+          </Button>
+        </div>
+      ) : null}
 
       <div className="mt-4 space-y-4">
         <div>
@@ -292,12 +330,22 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
         </div>
 
         <div>
-          <label
-            htmlFor="api-key-input"
-            className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
-          >
-            API Key（本地 Ollama 可留空）
-          </label>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label
+              htmlFor="api-key-input"
+              className="block text-xs font-medium text-[var(--ct-text-2)]"
+            >
+              API Key（本地 Ollama 可留空）
+            </label>
+            {hasSavedKeyForCurrentProvider ? (
+              <span
+                data-testid="api-key-mask-badge"
+                className="rounded border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ct-text-2)]"
+              >
+                已加密保存 ••••{modelConfig?.apiKeyLast4 ?? ''}
+              </span>
+            ) : null}
+          </div>
           <input
             id="api-key-input"
             data-testid="api-key-input"
@@ -308,7 +356,13 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
               setErrorMsg(null);
               setSavedNotice(false);
             }}
-            placeholder={activeProvider.requiresKey ? 'sk-...' : '本地 Ollama 无需填写'}
+            placeholder={
+              hasSavedKeyForCurrentProvider
+                ? '留空保留已保存的加密 Key，或输入新 Key 覆盖'
+                : activeProvider.requiresKey
+                  ? 'sk-...'
+                  : '本地 Ollama 无需填写'
+            }
             className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
           />
         </div>
@@ -360,8 +414,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
             variant="ghost"
             data-testid="switch-to-demo-btn"
             onPress={() => {
-              clearModelConfig();
-              onClose();
+              void clearModelConfig().then(onClose);
             }}
             className="h-9 rounded-lg px-3 text-xs font-medium"
           >
@@ -380,11 +433,12 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
         <Button
           size="sm"
           variant="primary"
+          isDisabled={isSaving || !user}
           data-testid="save-model-settings-btn"
           onPress={() => void handleEnableLive()}
           className="h-9 rounded-lg px-4 text-xs font-medium"
         >
-          启用实时私教
+          {isSaving ? '保存中…' : hasModelConfig ? '保存配置' : '启用实时私教'}
         </Button>
       </div>
     </div>

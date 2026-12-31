@@ -33,6 +33,16 @@ CREATE INDEX IF NOT EXISTS user_sessions_user_id_idx
 CREATE INDEX IF NOT EXISTS user_sessions_expires_at_idx
   ON user_sessions (expires_at);
 
+CREATE TABLE IF NOT EXISTS user_model_configs (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  base_url TEXT,
+  api_key_ciphertext TEXT,
+  api_key_last4 TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS concept_nodes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   slug TEXT NOT NULL UNIQUE,
