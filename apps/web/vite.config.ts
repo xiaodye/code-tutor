@@ -54,7 +54,17 @@ export default defineConfig(({ mode, command }) => {
       tailwindcss(),
       tanstackStart(),
       // 仅生产构建接入 Nitro：产出可独立运行的 `.output` SSR 产物，本地 dev / E2E 仍走 Vite。
-      ...(command === 'build' ? [nitro()] : []),
+      ...(command === 'build'
+        ? [
+            nitro({
+              routeRules: {
+                '/vendor/**': {
+                  headers: { 'access-control-allow-origin': '*' },
+                },
+              },
+            }),
+          ]
+        : []),
       viteReact({ compiler: { reportDiagnostics: true } }),
     ],
     server: {

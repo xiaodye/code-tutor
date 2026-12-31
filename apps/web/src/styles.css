@@ -25,6 +25,7 @@
     --ct-accent-hover: #4772eb;
     --ct-accent-ink: #7da1ff;
     --ct-accent-soft: rgba(79, 124, 255, 0.13);
+    --ct-accent-contrast: #ffffff;
     --ct-teal: #38a89d;
     --ct-teal-soft: rgba(56, 168, 157, 0.12);
     --ct-green: #4cc38a;
@@ -54,6 +55,7 @@
     --ct-accent-hover: #2349a3;
     --ct-accent-ink: #244cad;
     --ct-accent-soft: rgba(43, 89, 195, 0.09);
+    --ct-accent-contrast: #ffffff;
     --ct-teal: #0f766e;
     --ct-teal-soft: rgba(15, 118, 110, 0.09);
     --ct-green: #15803d;

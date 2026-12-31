@@ -22,6 +22,14 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: 'on-first-retry',
+    launchOptions: {
+      // 无头环境启用软件 WebGL（SwiftShader），保证离屏 Three.js 课件在 CI 上可渲染。
+      args: [
+        '--ignore-gpu-blocklist',
+        '--enable-unsafe-swiftshader',
+        ...(process.env.CI ? ['--use-angle=swiftshader'] : []),
+      ],
+    },
   },
   projects: [
     {

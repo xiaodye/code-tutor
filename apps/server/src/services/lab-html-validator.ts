@@ -28,6 +28,64 @@ const CLASSIC_JS_TYPES = new Set([
   'application/javascript',
   'text/ecmascript',
 ]);
+/** 内联脚本中指向外部模块的 ESM 静态导入、再导出与动态导入写法（兼容紧凑无空格语法） */
+const EXTERNAL_ESM_IMPORT_PATTERNS: RegExp[] = [
+  /\bimport\s*["']([^"']+)["']/g,
+  /\bimport\s*[\w*{}\s,$]+?\bfrom\s*["']([^"']+)["']/g,
+  /\bexport\s*[\w*{}\s,$]+?\bfrom\s*["']([^"']+)["']/g,
+  /\bimport\s*\(\s*["'`]([^"'`]+)["'`]\s*\)/g,
+];
+
+/**
+ * 收集内联脚本中注释与字符串字面量占据的字符区间，避免把字符串/注释里的示例代码误判为 import。
+ * @param code 内联脚本源码
+ * @returns
+ */
+function collectJsIgnoredRanges(code: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let index = 0;
+  while (index < code.length) {
+    const char = code[index];
+    const next = code[index + 1];
+    if (char === '/' && next === '/') {
+      const start = index;
+      index += 2;
+      while (index < code.length && code[index] !== '\n' && code[index] !== '\r') index += 1;
+      ranges.push([start, index]);
+      continue;
+    }
+    if (char === '/' && next === '*') {
+      const start = index;
+      index += 2;
+      while (index < code.length && !(code[index] === '*' && code[index + 1] === '/')) {
+        index += 1;
+      }
+      index = Math.min(code.length, index + 2);
+      ranges.push([start, index]);
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      const quote = char;
+      const start = index;
+      index += 1;
+      while (index < code.length) {
+        if (code[index] === '\\') {
+          index += 2;
+          continue;
+        }
+        if (code[index] === quote) {
+          index += 1;
+          break;
+        }
+        index += 1;
+      }
+      ranges.push([start, index]);
+      continue;
+    }
+    index += 1;
+  }
+  return ranges;
+}
 
 /**
  * 去除字符串开头与结尾的空白、BOM 与合法 HTML 注释，便于判断是否混杂自然语言废话。
@@ -74,7 +132,7 @@ function countTagPairs(html: string, tag: 'style' | 'script'): { open: number; c
  * 1. 检测 `stopReason === 'length'` 截断信号；
  * 2. 仅允许剥离外层完整闭合的单一代码围栏，拒绝围栏外自然语言废话、未闭合围栏或残留反引号；
  * 3. 校验完整闭合 HTML 结构（`<html>...</html>`、`<body>...</body>` 非空主体及成对 `<style>`/`<script>`）；
- * 4. 拦截指向 `http://`、`https://` 或 `//` 的外部 `<script src>` 与 `<link href>`；
+ * 4. 拦截指向 `http://`、`https://` 或 `//` 的外部 `<script src>`、`<link href>` 与内联 ESM `import`（静态/动态）；
  * 5. 使用 `node:vm` 对经典内联 `<script>` 执行仅编译不执行的静态语法预检。
  * 遵循「兜底不拦截」原则：绝不因 CSS 色值或样式声明触发校验失败。
  * @param raw 模型原始输出文本
@@ -167,7 +225,7 @@ export function validateAndExtractLabHtml(
     const url = (match[1] ?? match[2] ?? match[3] ?? '').trim();
     if (EXTERNAL_RESOURCE_URL_RE.test(url)) {
       errors.push(
-        `禁止引用外部 CDN 脚本链接（${url}）；window.katex、window.mermaid、window.Chart 已由沙箱离线注入`,
+        `禁止引用外部 CDN 脚本链接（${url}）；window.katex、window.mermaid、window.Chart 与 window.THREE（含 OrbitControls、CSS2DRenderer、CSS2DObject）已由沙箱离线按需注入`,
       );
     }
   }
@@ -177,7 +235,7 @@ export function validateAndExtractLabHtml(
     const url = (match[1] ?? match[2] ?? match[3] ?? '').trim();
     if (EXTERNAL_RESOURCE_URL_RE.test(url)) {
       errors.push(
-        `禁止引用外部 CDN 样式或资源链接（${url}），请使用内联 <style> 与宿主 --ct-* 变量`,
+        `禁止引用外部 CDN 样式或资源链接（${url}），请使用内联 <style> 与宿主 --ct-* 变量；3D 运行库 window.THREE（含 OrbitControls、CSS2DRenderer、CSS2DObject）已由沙箱离线按需注入`,
       );
     }
   }
@@ -185,11 +243,28 @@ export function validateAndExtractLabHtml(
   // 5. 内联经典 <script> 静态编译语法预检（仅编译不执行，提前拦截 SyntaxError）
   if (scriptCounts.open === scriptCounts.close) {
     const scriptBlockRe = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+    const externalImportUrls = new Set<string>();
     let scriptIdx = 0;
     for (const match of withoutComments.matchAll(scriptBlockRe)) {
       const attrs = match[1] ?? '';
       const code = match[2] ?? '';
       if (/\bsrc\s*=/i.test(attrs)) continue;
+
+      // 内联脚本不得通过 ESM 静态 import / 动态 import() 拉取外部模块
+      const ignoredRanges = collectJsIgnoredRanges(code);
+      for (const importPattern of EXTERNAL_ESM_IMPORT_PATTERNS) {
+        for (const importMatch of code.matchAll(importPattern)) {
+          const matchIndex = importMatch.index ?? -1;
+          const insideStringOrComment =
+            matchIndex >= 0 &&
+            ignoredRanges.some(([start, end]) => matchIndex >= start && matchIndex < end);
+          if (insideStringOrComment) continue;
+          const url = (importMatch[1] ?? '').trim();
+          if (url && EXTERNAL_RESOURCE_URL_RE.test(url)) {
+            externalImportUrls.add(url);
+          }
+        }
+      }
 
       const typeMatch = attrs.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
       const rawType = (typeMatch?.[1] ?? typeMatch?.[2] ?? typeMatch?.[3] ?? '')
@@ -209,6 +284,12 @@ export function validateAndExtractLabHtml(
         const msg = err instanceof Error ? err.message : String(err);
         errors.push(`第 ${scriptIdx} 个内联 <script> 存在 JavaScript 语法错误：${msg}`);
       }
+    }
+
+    for (const url of externalImportUrls) {
+      errors.push(
+        `禁止在内联 <script> 中导入外部 ESM 模块（${url}）；window.THREE（含 OrbitControls、CSS2DRenderer、CSS2DObject）已由沙箱离线按需注入，请改用经典全局 API`,
+      );
     }
   }
 

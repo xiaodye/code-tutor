@@ -21,6 +21,8 @@ const LAB_HTML_LOADERS: Record<DemoId, () => Promise<string>> = {
     import('../demos/compound-interest-lab').then((module) => module.COMPOUND_INTEREST_LAB_HTML),
   'harmonic-motion': () =>
     import('../demos/harmonic-motion-lab').then((module) => module.HARMONIC_MOTION_LAB_HTML),
+  'earth-orbit': () =>
+    import('../demos/earth-orbit-lab').then((module) => module.EARTH_ORBIT_LAB_HTML),
 };
 
 /**

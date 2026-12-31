@@ -8,12 +8,13 @@ const DEMO_TITLES = [
   'JS Event Loop 宏微任务调度台',
   '复利增长与 72 法则动态图',
   '简谐振动与阻尼衰减模拟',
+  '地球自转、公转与四季成因',
 ];
 
 const LANDING_TITLE = 'WarmTutor — 面向硬核概念的跨学科学习工作台';
 
 test.describe('公开 SSR 落地页与工作台入口切换', () => {
-  test('初始 HTTP 响应包含独立元数据、Hero、5 套示例与 CTA，且不输出工作台壳层', async ({
+  test('初始 HTTP 响应包含独立元数据、Hero、6 套示例与 CTA，且不输出工作台壳层', async ({
     request,
   }) => {
     const response = await request.get('/');

@@ -10,7 +10,7 @@ export interface DemoLessonEntry {
 
 const DEMO_UPDATED_AT = '2026-12-31T00:00:00.000Z';
 
-/** 内置五套免 Key 跨学科（计算机、金融与物理）演示课件的轻量活教材适配内容 */
+/** 内置六套免 Key 跨学科（计算机、金融、物理与天文）演示课件的轻量活教材适配内容 */
 export const DEMO_LESSONS: Record<DemoId, DemoLessonEntry> = {
   dijkstra: {
     labSectionId: 'relaxation',
@@ -362,6 +362,93 @@ $$
           url: 'https://www.feynmanlectures.caltech.edu/I_24.html',
           domain: 'feynmanlectures.caltech.edu',
           snippet: '费曼物理学讲义对瞬态衰减与临界阻尼物理图像的经典讲解。',
+        },
+      ],
+    },
+  },
+  'earth-orbit': {
+    labSectionId: 'solstice-comparison',
+    document: {
+      id: 'demo-lesson-earth-orbit',
+      sessionId: 'earth-orbit',
+      title: '地球自转、公转与四季成因',
+      subtitle: '从晨昏线、黄赤交角到二分二至，用 3D 太阳-地球系统理解四季的真正成因',
+      discipline: '天文学与地球科学',
+      status: 'ready',
+      updatedAt: DEMO_UPDATED_AT,
+      sections: [
+        {
+          sectionId: 'rotation-daynight',
+          title: '地球自转与昼夜晨昏线',
+          level: 2,
+          markdown: `地球自西向东自转一周约 24 小时。任意时刻，面向太阳的半球是**昼半球**，背向太阳的半球是**夜半球**，两者之间的分界就是**晨昏线** [1]。晨昏线所在平面始终与太阳光线垂直，随着地球自转，同一地点不断穿越晨昏线，于是形成昼夜交替。
+
+| 运动 | 周期 | 直接产生的现象 | 关键参照 |
+| :--- | :--- | :--- | :--- |
+| 自转 | 约 24 小时 | 昼夜交替、晨昏线移动 | 地轴 |
+| 公转 | 约 365.24 天 | 太阳直射点回归移动、四季更替 | 太阳与黄道面 |
+
+在 3D 实验中暂停与开启自转，观察同一块大陆如何从被太阳照亮的昼半球转入夜半球，并注意晨昏线始终把地球分成明暗两半。`,
+        },
+        {
+          sectionId: 'tilt-seasons',
+          title: '23.44° 地轴倾角、黄赤交角与回归线',
+          level: 2,
+          markdown: `地球的自转轴并不垂直于公转轨道面（黄道面），而是倾斜约 **23.44°**，这个角度称为**黄赤交角**（地轴倾角）[2]。地轴在公转过程中保持指向基本不变，于是太阳直射点在一年中会在南北半球之间往返移动。
+
+太阳直射点纬度可写成：
+
+$$
+δ = arcsin(sin ε × sin λ)
+$$
+
+其中 ε 是地轴倾角，λ 是公转位置相对春分点的角度。当倾角为 23.44° 时，太阳直射点最北到达**北回归线（23.44°N）**、最南到达**南回归线（23.44°S）**；南北极圈位于 66.56°，是极昼与极夜现象的边界。把倾角拖到 0°，直射点将永远停在赤道，四季随之消失。`,
+        },
+        {
+          sectionId: 'solstice-comparison',
+          title: '二分二至：太阳直射点与昼夜长短',
+          level: 2,
+          markdown: `**二分二至**标记了太阳直射点回归运动的四个关键位置 [3]：
+
+| 节气 | 近似日期 | 太阳直射点 | 北半球昼夜 | 北回归线正午太阳高度 |
+| :--- | :--- | :--- | :--- | :--- |
+| 春分 | 3 月 20 日前后 | 赤道 | 昼夜平分 | 约 66.6° |
+| 夏至 | 6 月 21 日前后 | 北回归线 | 昼最长、夜最短 | 90° |
+| 秋分 | 9 月 23 日前后 | 赤道 | 昼夜平分 | 约 66.6° |
+| 冬至 | 12 月 22 日前后 | 南回归线 | 昼最短、夜最长 | 约 43.1° |
+
+正午太阳高度遵循 h = 90° − |φ − δ|（φ 为当地纬度，δ 为太阳直射点纬度）。夏至时北回归线正午太阳直射头顶，冬至时则只能斜射；同一束阳光被摊在更大的地表面积上，单位面积获得的能量就更少。请在下方进入 3D 实验，逐个点击二分二至并对比读数。`,
+        },
+        {
+          sectionId: 'distance-myth',
+          title: '四季成因不是日地距离远近',
+          level: 2,
+          markdown: `一个常见迷思是「夏天离太阳近，所以热」。事实上地球在 1 月初经过近日点、7 月初经过远日点，日地距离差异只有约 3%~4%，而北半球 1 月恰恰是冬季 [1]。如果四季由日地距离决定，南北半球的季节就不会相反。
+
+四季冷暖主要由两个因素决定：**太阳直射角度**和**昼长**。直射时太阳高度角大，单位面积接收的太阳辐射更多；昼长越长，地表被加热的时间也越久。地球公转过程中地轴倾角让太阳直射点在南、北回归线之间往返，才使南北半球交替获得更多或更少的太阳能量。试着在实验里固定 23.44° 倾角，只改变公转日期：日地距离几乎不变，但北回归线正午太阳高度和北纬 40° 的昼长都会显著变化。`,
+        },
+      ],
+      citations: [
+        {
+          index: 1,
+          title: 'NASA Space Place — What Causes the Seasons?',
+          url: 'https://spaceplace.nasa.gov/seasons/en/',
+          domain: 'spaceplace.nasa.gov',
+          snippet: '解释地球自转、地轴倾角与太阳直射角度如何共同造成昼夜和季节变化。',
+        },
+        {
+          index: 2,
+          title: 'NASA Earth Observatory — Milankovitch (Orbital) Cycles',
+          url: 'https://earthobservatory.nasa.gov/features/Milankovitch',
+          domain: 'earthobservatory.nasa.gov',
+          snippet: '介绍地轴倾角、离心率与岁差等轨道参数及其对太阳辐射分布的影响。',
+        },
+        {
+          index: 3,
+          title: 'NOAA JetStream — The Seasons, the Equinox, and the Solstices',
+          url: 'https://www.weather.gov/abr/jetstream/earth_seasons',
+          domain: 'weather.gov',
+          snippet: '二分二至的太阳直射点位置、昼夜长短与正午太阳高度变化。',
         },
       ],
     },
