@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": {
+      "code-tutor-runtime": "./dist/index.js",
       "types": "./src/index.ts",
       "import": "./src/index.ts",
       "default": "./dist/index.js"
