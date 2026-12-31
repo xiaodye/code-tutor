@@ -32,56 +32,59 @@ const GENERATED_LAB_HTML = `<!DOCTYPE html>
 describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge syncState/milestone loop', () => {
   const createdSessionIds: string[] = [];
 
-  const ctx = createIntegrationTestContext([
-    {
-      chunks: [
-        {
-          type: 'tool_call',
-          id: 'tc-lab-1',
-          name: 'generate_interactive_lab',
-          arguments: {
-            title: '二分查找边界不变量实验',
-            objective: '理解左闭右开区间与死循环根因',
-            prompt: '构建可视化数组指针与单步推进按钮',
+  const ctx = createIntegrationTestContext(
+    [
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-lab-1',
+            name: 'generate_interactive_lab',
+            arguments: {
+              title: '二分查找边界不变量实验',
+              objective: '理解左闭右开区间与死循环根因',
+              prompt: '构建可视化数组指针与单步推进按钮',
+            },
           },
-        },
-        { type: 'done' },
-      ],
-    },
-    {
-      chunks: [
-        { type: 'text_delta', text: `\`\`\`html\n${GENERATED_LAB_HTML}\n\`\`\`` },
-        { type: 'done' },
-      ],
-    },
-    {
-      chunks: [
-        {
-          type: 'text_delta',
-          text: '我已在右侧生成「二分查找边界不变量实验」，试着调动 mid 指针观察。',
-        },
-        { type: 'done' },
-      ],
-    },
-    {
-      chunks: [
-        {
-          type: 'text_delta',
-          text: '看到你的画布已经推进到 low=4, high=5, mid=4，检查一下区间是否收敛？',
-        },
-        { type: 'done' },
-      ],
-    },
-    {
-      chunks: [
-        {
-          type: 'text_delta',
-          text: '你在第 4 步卡壳了：当 low===mid 时若不收缩左边界就会死循环。',
-        },
-        { type: 'done' },
-      ],
-    },
-  ], { defaultAuth: true });
+          { type: 'done' },
+        ],
+      },
+      {
+        chunks: [
+          { type: 'text_delta', text: `\`\`\`html\n${GENERATED_LAB_HTML}\n\`\`\`` },
+          { type: 'done' },
+        ],
+      },
+      {
+        chunks: [
+          {
+            type: 'text_delta',
+            text: '我已在右侧生成「二分查找边界不变量实验」，试着调动 mid 指针观察。',
+          },
+          { type: 'done' },
+        ],
+      },
+      {
+        chunks: [
+          {
+            type: 'text_delta',
+            text: '看到你的画布已经推进到 low=4, high=5, mid=4，检查一下区间是否收敛？',
+          },
+          { type: 'done' },
+        ],
+      },
+      {
+        chunks: [
+          {
+            type: 'text_delta',
+            text: '你在第 4 步卡壳了：当 low===mid 时若不收缩左边界就会死循环。',
+          },
+          { type: 'done' },
+        ],
+      },
+    ],
+    { defaultAuth: true },
+  );
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);

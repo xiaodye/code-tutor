@@ -5,15 +5,18 @@ import { createWorkerRuntime } from '../src/queue/worker-runtime.js';
 import { createIntegrationTestContext } from './harness.js';
 
 describe('Retired source stage removal & agent tool contraction', () => {
-  const ctx = createIntegrationTestContext([
-    {
-      chunks: [
-        { type: 'text_delta', text: '让我们从松弛操作的不变量开始思考。' },
-        { type: 'usage', inputTokens: 15, outputTokens: 12 },
-        { type: 'done' },
-      ],
-    },
-  ], { defaultAuth: true });
+  const ctx = createIntegrationTestContext(
+    [
+      {
+        chunks: [
+          { type: 'text_delta', text: '让我们从松弛操作的不变量开始思考。' },
+          { type: 'usage', inputTokens: 15, outputTokens: 12 },
+          { type: 'done' },
+        ],
+      },
+    ],
+    { defaultAuth: true },
+  );
   const cleanupSessionIds: string[] = [];
 
   beforeAll(async () => {

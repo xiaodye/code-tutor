@@ -30,19 +30,22 @@ const HEALED_LAB_HTML = `<!DOCTYPE html>
 describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & timeout degradation', () => {
   const createdSessionIds: string[] = [];
 
-  const ctx = createIntegrationTestContext([
-    // Attempt #1: succeeds with valid fixed HTML
-    {
-      chunks: [{ type: 'text_delta', text: HEALED_LAB_HTML }, { type: 'done' }],
-    },
-    // Attempt #2 (initial + 1 targeted retry): both return invalid short payload -> fails and hits 2x circuit breaker
-    {
-      chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
-    },
-    {
-      chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
-    },
-  ], { defaultAuth: true });
+  const ctx = createIntegrationTestContext(
+    [
+      // Attempt #1: succeeds with valid fixed HTML
+      {
+        chunks: [{ type: 'text_delta', text: HEALED_LAB_HTML }, { type: 'done' }],
+      },
+      // Attempt #2 (initial + 1 targeted retry): both return invalid short payload -> fails and hits 2x circuit breaker
+      {
+        chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
+      },
+      {
+        chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
+      },
+    ],
+    { defaultAuth: true },
+  );
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
@@ -148,7 +151,8 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
           delayMs: 300,
           chunks: [{ type: 'text_delta', text: HEALED_LAB_HTML }, { type: 'done' }],
         },
-      ], { defaultAuth: true, healTimeoutMs: 50 },
+      ],
+      { defaultAuth: true, healTimeoutMs: 50 },
     );
 
     let sessionId: string | null = null;
