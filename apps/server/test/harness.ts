@@ -4,8 +4,12 @@ import { loadEnv } from '../src/config/env.js';
 import { createDatabaseClient, type DatabaseClient } from '../src/db/client.js';
 import { createRedisClient, type RedisClient } from '../src/redis/client.js';
 
+import type { ResearchServiceDeps } from '../src/services/research.service.js';
+
 export interface IntegrationTestContextOptions {
   healTimeoutMs?: number;
+  searxngBaseUrl?: string;
+  researchOptions?: Omit<ResearchServiceDeps, 'searxngBaseUrl'>;
 }
 
 export interface IntegrationTestContext {
@@ -30,6 +34,8 @@ export function createIntegrationTestContext(
     redis,
     llm: fakeLlm,
     healTimeoutMs: options.healTimeoutMs,
+    searxngBaseUrl: options.searxngBaseUrl,
+    researchOptions: options.researchOptions,
   });
 
   return {

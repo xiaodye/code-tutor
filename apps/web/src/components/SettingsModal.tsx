@@ -449,48 +449,70 @@ function ServiceStatusCard({
   ok,
   latencyMs,
   loading,
+  degradedLabel = '异常',
+  degradedTone = 'red',
+  error,
 }: {
   testId: string;
   name: string;
   ok: boolean;
   latencyMs: number | null;
   loading: boolean;
+  degradedLabel?: string;
+  degradedTone?: 'red' | 'amber';
+  error?: string;
 }) {
+  const statusColor = loading
+    ? 'text-[var(--ct-text-3)]'
+    : ok
+      ? 'text-[var(--ct-green)]'
+      : degradedTone === 'amber'
+        ? 'text-[var(--ct-amber)]'
+        : 'text-[var(--ct-red)]';
+
   return (
     <div
       data-testid={testId}
       className="rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
     >
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex items-center justify-between gap-2 text-xs">
         <span className="font-medium text-[var(--ct-text)]">{name}</span>
-        <span
-          className={`font-mono text-[11px] tabular-nums ${
-            loading
-              ? 'text-[var(--ct-text-3)]'
-              : ok
-                ? 'text-[var(--ct-green)]'
-                : 'text-[var(--ct-red)]'
-          }`}
-        >
-          {loading ? '检测中' : ok ? '正常' : '异常'}
+        <span className={`font-mono text-[11px] tabular-nums ${statusColor}`}>
+          {loading ? '检测中' : ok ? '正常' : degradedLabel}
         </span>
       </div>
       <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-[var(--ct-text-2)]">
         {latencyMs !== null ? `${latencyMs}ms` : '--'}
       </p>
+      {!loading && !ok && error ? (
+        <p className="mt-1 truncate text-[11px] text-[var(--ct-text-3)]" title={error}>
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
 
 function SystemStatusTab() {
-  const { health, healthError, healthLoading, isHealthDegraded, refreshHealth, totalTokens } =
-    useWorkbench();
+  const {
+    health,
+    healthError,
+    healthLoading,
+    isHealthDegraded,
+    isResearchDegraded,
+    refreshHealth,
+    totalTokens,
+  } = useWorkbench();
+
+  const searxngHealth = health?.services.searxng;
 
   const overallStatusText = healthLoading
     ? '正在检测后端服务...'
     : isHealthDegraded
-      ? healthError || '后端服务处于降级状态'
-      : 'PG + Redis 就绪';
+      ? healthError || '后端核心存储处于降级状态'
+      : isResearchDegraded
+        ? 'PG + Redis 就绪 · 联网调研降级'
+        : 'PG + Redis 就绪';
 
   return (
     <div data-testid="settings-panel-status" className="space-y-4">
@@ -503,7 +525,9 @@ function SystemStatusTab() {
                 ? 'bg-[var(--ct-text-3)]'
                 : isHealthDegraded
                   ? 'bg-[var(--ct-red)]'
-                  : 'bg-[var(--ct-green)]'
+                  : isResearchDegraded
+                    ? 'bg-[var(--ct-amber)]'
+                    : 'bg-[var(--ct-green)]'
             }`}
           />
           <div className="min-w-0">
@@ -514,7 +538,9 @@ function SystemStatusTab() {
               {overallStatusText}
             </p>
             <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
-              用于持久化学习会话、交互课件与异步记忆图谱任务
+              {isResearchDegraded && !isHealthDegraded
+                ? 'SearXNG 不可达仅影响自主联网调研，不阻断基础对话与历史存储'
+                : '用于持久化学习会话、交互课件、联网调研与异步记忆图谱任务'}
             </p>
           </div>
         </div>
@@ -535,13 +561,14 @@ function SystemStatusTab() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <ServiceStatusCard
           testId="health-postgres-status"
           name="PostgreSQL"
           ok={health?.services.postgres.ok ?? false}
           latencyMs={health ? health.services.postgres.latencyMs : null}
           loading={healthLoading}
+          error={health?.services.postgres.error}
         />
         <ServiceStatusCard
           testId="health-redis-status"
@@ -549,6 +576,17 @@ function SystemStatusTab() {
           ok={health?.services.redis.ok ?? false}
           latencyMs={health ? health.services.redis.latencyMs : null}
           loading={healthLoading}
+          error={health?.services.redis.error}
+        />
+        <ServiceStatusCard
+          testId="health-searxng-status"
+          name="SearXNG"
+          ok={searxngHealth?.ok ?? false}
+          latencyMs={searxngHealth ? searxngHealth.latencyMs : null}
+          loading={healthLoading}
+          degradedLabel="调研降级"
+          degradedTone="amber"
+          error={searxngHealth?.error}
         />
       </div>
 

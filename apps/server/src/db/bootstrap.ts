@@ -71,12 +71,15 @@ CREATE TABLE IF NOT EXISTS learning_turns (
   thinking TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'completed',
   tool_calls JSONB NOT NULL DEFAULT '[]'::jsonb,
+  research_steps JSONB NOT NULL DEFAULT '[]'::jsonb,
   lab_id UUID,
   milestone_kind TEXT,
   snapshot JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE learning_turns ADD COLUMN IF NOT EXISTS research_steps JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS learning_turns_session_created_idx
   ON learning_turns (session_id, created_at);

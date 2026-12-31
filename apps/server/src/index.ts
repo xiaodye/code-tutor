@@ -17,6 +17,7 @@ const app = createApp({
   database,
   redis,
   healTimeoutMs: env.LAB_HEAL_TIMEOUT_MS,
+  searxngBaseUrl: env.SEARXNG_BASE_URL,
 });
 
 const server = serve(

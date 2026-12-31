@@ -6,6 +6,7 @@ import type {
   LearningSession,
   MilestoneKind,
   ModelProvider,
+  ResearchStepRecord,
   SessionDetailResponse,
   TurnRecord,
   TurnStatus,
@@ -100,6 +101,7 @@ function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
     thinking: row.thinking,
     status: toTurnStatus(row.status),
     toolCalls: row.toolCalls ?? [],
+    researchSteps: row.researchSteps ?? [],
     labId: row.labId ?? null,
     milestoneKind: toMilestoneKind(row.milestoneKind),
     snapshot: row.snapshot ?? null,
@@ -295,6 +297,7 @@ export function createSessionRepository(database: DatabaseClient) {
         thinking?: string;
         status?: TurnStatus;
         toolCalls?: TurnToolCallRecord[];
+        researchSteps?: ResearchStepRecord[];
         labId?: string | null;
       },
     ): Promise<TurnRecord | null> {

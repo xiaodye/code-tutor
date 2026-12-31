@@ -148,6 +148,22 @@ export const learningTurns = pgTable('learning_turns', {
     >()
     .notNull()
     .default([]),
+  /** 本回合自主联网调研轨迹记录数组（JSONB） */
+  researchSteps: jsonb('research_steps')
+    .$type<
+      Array<{
+        stepId: string;
+        kind: 'search' | 'fetch';
+        queryOrUrl: string;
+        title?: string;
+        domain?: string;
+        status: 'running' | 'done' | 'skipped';
+        resultCount?: number;
+        note?: string;
+      }>
+    >()
+    .notNull()
+    .default([]),
   /** 本回合新生成或关联的交互课件主键（UUID，可为空） */
   labId: uuid('lab_id'),
   /** 里程碑主动唤醒类型（可为空） */

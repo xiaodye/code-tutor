@@ -6,12 +6,16 @@ import { z } from 'zod';
 export const DEFAULT_DATABASE_URL = 'postgresql://codetutor:codetutor@127.0.0.1:5433/codetutor';
 /** 本地默认 Redis 连接地址 */
 export const DEFAULT_REDIS_URL = 'redis://127.0.0.1:6380';
+/** 本地默认自托管 SearXNG 服务地址 */
+export const DEFAULT_SEARXNG_BASE_URL = 'http://127.0.0.1:8888';
 
 const EnvSchema = z.object({
   /** PostgreSQL 主库连接串 */
   DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
   /** Redis 连接串（用于 SSE Stream 与 BullMQ 异步任务队列） */
   REDIS_URL: z.string().min(1).default(DEFAULT_REDIS_URL),
+  /** 自托管 SearXNG 元搜索引擎基础 URL */
+  SEARXNG_BASE_URL: z.string().url().default(DEFAULT_SEARXNG_BASE_URL),
   /** 后端 HTTP 服务监听端口 */
   SERVER_PORT: z.coerce.number().int().positive().default(3001),
   /** 后端 HTTP 服务绑定地址 */

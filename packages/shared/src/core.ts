@@ -29,16 +29,20 @@ export type ServiceHealth = z.infer<typeof ServiceHealthSchema>;
 
 /** 后端 `/api/health` 健康检查接口响应契约 Schema */
 export const HealthResponseSchema = z.object({
-  /** 综合健康状态：全部连通为 ok，任一异常为 degraded */
+  /** 综合核心状态：PostgreSQL 与 Redis 均连通为 ok，核心存储异常为 degraded */
   status: z.enum(['ok', 'degraded']),
+  /** 搜索调研服务是否处于降级态（不影响核心存储与基础对话） */
+  researchDegraded: z.boolean().optional(),
   /** 本次探活完成的 ISO-8601 UTC 时间戳 */
   timestamp: z.string(),
-  /** 各项核心基础设施的逐项探活明细 */
+  /** 各项基础设施的逐项探活明细 */
   services: z.object({
     /** PostgreSQL 主库连通性探活结果 */
     postgres: ServiceHealthSchema,
     /** Redis 实例连通性探活结果 */
     redis: ServiceHealthSchema,
+    /** 自托管 SearXNG 联网搜索服务连通性探活结果 */
+    searxng: ServiceHealthSchema.optional(),
   }),
 });
 /** 后端 `/api/health` 健康检查响应体 */
