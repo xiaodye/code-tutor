@@ -1,10 +1,18 @@
 # CodeTutor 本地自托管 SearXNG 配置（免第三方搜索 API Key，开启 JSON 接口）
 use_default_settings: true
 
+general:
+  instance_name: 'CodeTutor SearXNG'
+  contact_url: 'mailto:codetutor@localhost'
+
 server:
   secret_key: 'codetutor-local-searxng-dev-key-change-in-production'
   limiter: false
   image_proxy: false
+
+outgoing:
+  request_timeout: 4.0
+  max_request_timeout: 6.0
 
 search:
   safe_search: 0
@@ -13,3 +21,17 @@ search:
   formats:
     - html
     - json
+
+engines:
+  - name: google cse
+    disabled: true
+  - name: duckduckgo
+    disabled: true
+  - name: yahoo
+    disabled: false
+  - name: yandex
+    disabled: false
+  - name: wikipedia
+    disabled: false
+  - name: 360search
+    disabled: false
