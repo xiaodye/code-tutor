@@ -1,6 +1,6 @@
 import { MemoryGraphResponseSchema, TokenLedgerResponseSchema } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import {
   createMemoryDistillQueue,
   createMemoryDistillWorker,
@@ -17,7 +17,7 @@ describe('BullMQ async memory distillation section links & fine-grained token le
   let testUserId = '';
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
     const auth = await ctx.authenticate('legacy-harness@example.com', 'password123');
     testUserId = auth.userId;
     await ctx.database.pool.query(

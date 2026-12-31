@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SessionDetailResponseSchema, type TutorSseEnvelope } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
@@ -137,7 +137,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     );
 
     try {
-      await ensureSchema(ctx.database.pool);
+      await runMigrations(ctx.database);
 
       const sessionRes = await ctx.app.request('/api/sessions', {
         method: 'POST',
@@ -264,7 +264,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     );
 
     try {
-      await ensureSchema(ctx.database.pool);
+      await runMigrations(ctx.database);
       const sessionRes = await ctx.app.request('/api/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -370,7 +370,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     );
 
     try {
-      await ensureSchema(ctx.database.pool);
+      await runMigrations(ctx.database);
       const sessionRes = await ctx.app.request('/api/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -1,6 +1,6 @@
 import { SessionDetailResponseSchema, type TutorSseEnvelope } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
@@ -88,7 +88,7 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
   let sessionId = '';
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterAll(async () => {
@@ -168,34 +168,5 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
       body: JSON.stringify({}),
     });
     expect(restoreRes.status).toBe(404);
-  });
-
-  it('idempotently drops legacy revision/version tables and version columns during ensureSchema', async () => {
-    // Simulate a legacy database upgraded from the pre-deversioning release
-    await ctx.database.pool.query(`
-      ALTER TABLE lesson_documents ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
-      ALTER TABLE interactive_labs ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
-      CREATE TABLE IF NOT EXISTS lesson_revisions (id UUID PRIMARY KEY DEFAULT gen_random_uuid());
-      CREATE TABLE IF NOT EXISTS interactive_lab_versions (id UUID PRIMARY KEY DEFAULT gen_random_uuid());
-    `);
-
-    await ensureSchema(ctx.database.pool);
-
-    const tablesRes = await ctx.database.pool.query<{ table_name: string }>(`
-      SELECT table_name
-      FROM information_schema.tables
-      WHERE table_schema = 'public'
-        AND table_name IN ('lesson_revisions', 'interactive_lab_versions')
-    `);
-    expect(tablesRes.rows).toHaveLength(0);
-
-    const colsRes = await ctx.database.pool.query<{ table_name: string; column_name: string }>(`
-      SELECT table_name, column_name
-      FROM information_schema.columns
-      WHERE table_schema = 'public'
-        AND table_name IN ('lesson_documents', 'interactive_labs')
-        AND column_name = 'version'
-    `);
-    expect(colsRes.rows).toHaveLength(0);
   });
 });

@@ -1,9 +1,6 @@
-import type { Pool } from 'pg';
+-- 测试夹具：迁移系统接入前、当前发布版 ensureSchema 的完整建库 SQL（来自旧 bootstrap.ts 的 BOOTSTRAP_SQL）。
+-- 仅用于验证已有数据库首次接入迁移系统时的幂等与数据保留，不属于运行时代码。
 
-/** 串行化多进程并发建表的 PostgreSQL advisory lock 键 */
-const SCHEMA_BOOTSTRAP_LOCK_KEY = 72_400_101;
-
-const BOOTSTRAP_SQL = `
 CREATE TABLE IF NOT EXISTS system_settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -239,33 +236,3 @@ CREATE INDEX IF NOT EXISTS learning_sessions_user_updated_idx
 
 CREATE INDEX IF NOT EXISTS token_usage_ledger_user_scene_created_idx
   ON token_usage_ledger (user_id, scene, created_at DESC);
-`;
-
-/**
- * 幂等初始化 PostgreSQL 全部业务数据表与索引，确保本地启动与 CI 集成测试零手工迁移阻塞。
- * @param pool PostgreSQL 连接池实例
- */
-export async function ensureSchema(pool: Pool): Promise<void> {
-  const client = await pool.connect();
-  try {
-    // server、worker 与测试进程可能同时启动；并发 CREATE TABLE/INDEX 会在全新库上竞争 catalog。
-    await client.query('SELECT pg_advisory_lock($1)', [SCHEMA_BOOTSTRAP_LOCK_KEY]);
-    try {
-      await client.query(BOOTSTRAP_SQL);
-    } finally {
-      await client.query('SELECT pg_advisory_unlock($1)', [SCHEMA_BOOTSTRAP_LOCK_KEY]).catch(() => {
-        // 连接异常断开时 PostgreSQL 会自动释放会话级锁。
-      });
-    }
-  } finally {
-    client.release();
-  }
-}
-
-/**
- * 兼容旧入口的 Schema 幂等初始化别名。
- * @param pool PostgreSQL 连接池实例
- */
-export async function ensureMemorySchema(pool: Pool): Promise<void> {
-  await ensureSchema(pool);
-}

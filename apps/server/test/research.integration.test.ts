@@ -6,7 +6,7 @@ import {
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import {
   createResearchService,
   extractReadableTextFromHtml,
@@ -290,7 +290,7 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
     );
 
     try {
-      await ensureSchema(ctx.database.pool);
+      await runMigrations(ctx.database);
 
       const sessionRes = await ctx.app.request('/api/sessions', {
         method: 'POST',

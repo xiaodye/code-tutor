@@ -1,6 +1,6 @@
 # 以 Drizzle Migrations 取代手写数据库 Bootstrap 规格说明书
 
-Status: ready-for-agent
+Status: implemented
 
 ## Problem Statement
 

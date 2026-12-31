@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { userModelConfigs, users } from '../src/db/schema.js';
 import { SESSION_COOKIE_NAME } from '../src/services/auth.service.js';
 import { createIntegrationTestContext } from './harness.js';
@@ -41,7 +41,7 @@ describe('Slice 02: Encrypted User Model Config', () => {
   }
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterEach(async () => {

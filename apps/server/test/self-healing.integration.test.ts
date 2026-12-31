@@ -6,7 +6,7 @@ import {
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 function parseSseFrames(raw: string): TutorSseEnvelope[] {
@@ -48,7 +48,7 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
   );
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterAll(async () => {

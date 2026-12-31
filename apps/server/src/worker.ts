@@ -1,6 +1,6 @@
 import { loadEnv } from './config/env.js';
-import { ensureSchema } from './db/bootstrap.js';
 import { createDatabaseClient } from './db/client.js';
+import { runMigrations } from './db/migrate.js';
 import { createMemoryDistillWorker } from './queue/memory-distill.worker.js';
 import { createWorkerRuntime } from './queue/worker-runtime.js';
 import { createRedisClient } from './redis/client.js';
@@ -11,7 +11,13 @@ const database = createDatabaseClient(env.DATABASE_URL);
 const redis = createRedisClient(env.REDIS_URL);
 const ledger = createLedgerService(database);
 
-await ensureSchema(database.pool);
+try {
+  await runMigrations(database);
+} catch (error) {
+  console.error('[code-tutor/worker] Database migrations failed; refusing to start:', error);
+  await Promise.allSettled([database.close(), redis.close()]);
+  process.exit(1);
+}
 
 const runtime = createWorkerRuntime({
   redisUrl: env.REDIS_URL,
