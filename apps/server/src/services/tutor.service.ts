@@ -7,12 +7,19 @@ import type {
   LessonDocument,
   LessonSection,
   LlmStreamPort,
+  LlmUsageScene,
   ResearchStepRecord,
   TurnRecord,
   TurnToolCallRecord,
 } from '@code-tutor/shared';
 import { Agent, type AgentTool } from '@mariozechner/pi-agent-core';
-import { Type, type Message, type TextContent } from '@mariozechner/pi-ai';
+import {
+  Type,
+  type AssistantMessage,
+  type Message,
+  type TextContent,
+  type ToolCall,
+} from '@mariozechner/pi-ai';
 import { resolvePiModel } from '../agent/pi-model-factory.js';
 import { createPiStreamFn } from '../agent/pi-stream-adapter.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
@@ -24,6 +31,7 @@ import {
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
 import type { LedgerService } from './ledger.service.js';
+import { createLessonStreamTracker } from './lesson-stream-tracker.js';
 import { extractUrlsFromText, type ResearchService } from './research.service.js';
 
 const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 通用全学科研究型活教材私教（覆盖编程/CS、数学、物理、化学、金融/经济、人文社科等）。
@@ -68,6 +76,11 @@ interface ActiveTurnHandle {
   sessionId: string;
 }
 
+/**
+ * 将交互课件里程碑事件格式化为发送给私教模型的结构化提示文本。
+ * @param input 里程碑载荷
+ * @returns
+ */
 function formatMilestonePrompt(input: NonNullable<CreateTurnInput['milestone']>): string {
   const kindLabel: Record<typeof input.kind, string> = {
     stuck: '卡壳求助',
@@ -78,6 +91,66 @@ function formatMilestonePrompt(input: NonNullable<CreateTurnInput['milestone']>)
   return `[交互课件里程碑 · ${kindLabel[input.kind]}] ${input.summary}`;
 }
 
+/**
+ * 根据单步助手消息中发起的工具调用类型，归因该推理步对应的 Token 账本场景标签。
+ * @param message 单轮助手完整消息
+ * @returns 归因后的观测场景标签
+ */
+function inferAssistantStepScene(message: AssistantMessage): LlmUsageScene {
+  const toolNames = new Set(
+    message.content
+      .filter((item): item is ToolCall => item.type === 'toolCall')
+      .map((tc) => tc.name),
+  );
+  if (toolNames.has('create_living_textbook')) return 'lesson_create';
+  if (toolNames.has('patch_living_textbook')) return 'lesson_patch';
+  return 'tutor';
+}
+
+/**
+ * 将工具执行结束事件映射为面向前端展示的一行精简中文摘要。
+ * @param input 工具名称、执行状态与关联领域对象快照
+ * @returns
+ */
+function summarizeToolExecution(input: {
+  toolName: string;
+  isError: boolean;
+  lab: InteractiveLab | null;
+  lesson: LessonDocument | null;
+  researchStep?: ResearchStepRecord;
+}): string {
+  const { toolName, isError, lab, lesson, researchStep } = input;
+  const formatters: Record<string, () => string | null> = {
+    generate_interactive_lab: () => (lab ? `已生成交互课件「${lab.title}」` : null),
+    create_interactive_lab: () => (lab ? `已新增实验「${lab.title}」` : null),
+    update_interactive_lab: () => (lab ? `已迭代实验「${lab.title}」→ v${lab.version}` : null),
+    create_living_textbook: () =>
+      lesson ? `已生成活教材《${lesson.title}》（${lesson.sections.length} 章）` : null,
+    patch_living_textbook: () => (lesson ? `已局部修订活教材（v${lesson.version}）` : null),
+    web_search: () =>
+      researchStep
+        ? researchStep.status === 'done'
+          ? `检索完成：${researchStep.queryOrUrl}（${researchStep.resultCount ?? 0} 条）`
+          : `检索已降级：${researchStep.queryOrUrl}`
+        : null,
+    fetch_webpage: () =>
+      researchStep
+        ? researchStep.status === 'done'
+          ? `已研读：${researchStep.title ?? researchStep.domain ?? researchStep.queryOrUrl}`
+          : `跳过来源：${researchStep.domain ?? researchStep.queryOrUrl}`
+        : null,
+  };
+
+  const formatted = formatters[toolName]?.();
+  if (formatted) return formatted;
+  return isError ? `工具 ${toolName} 执行失败` : `已完成 ${toolName}`;
+}
+
+/**
+ * 将 PostgreSQL 历史回合记录还原为 `pi-agent-core` 所需的初始消息数组。
+ * @param turns 按时间正序排列的历史回合记录
+ * @returns
+ */
 function hydrateHistoryToPiMessages(turns: TurnRecord[]): Message[] {
   const messages: Message[] = [];
   for (const turn of turns) {
@@ -280,8 +353,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const changeCards: LessonChangeCard[] = [];
       const backgroundLabTasks: Array<Promise<void>> = [];
       const turnAbortController = new AbortController();
-      const turnStartMs = performance.now();
-      let lessonActionScene: 'tutor' | 'lesson_create' | 'lesson_patch' = 'tutor';
+      const lessonStreamTracker = createLessonStreamTracker();
+      let currentAssistantStepStartMs = performance.now();
       let abortedByUser = false;
 
       const emitChangeCard = async (card: LessonChangeCard) => {
@@ -290,6 +363,79 @@ export function createTutorService(deps: TutorServiceDependencies) {
           type: 'lesson_change_card',
           card,
         });
+      };
+
+      const scheduleBackgroundLab = async (labInput: {
+        toolCallId: string;
+        cardIdSuffix: string;
+        sectionId: string;
+        title: string;
+        objective: string;
+        prompt: string;
+        readySummary: (readyLab: InteractiveLab) => string;
+        signal?: AbortSignal;
+      }): Promise<InteractiveLab> => {
+        const placeholder = await deps.labService.createLabPlaceholder({
+          sessionId,
+          turnId,
+          sectionId: labInput.sectionId,
+          title: labInput.title,
+          objective: labInput.objective,
+          prompt: labInput.prompt,
+        });
+        labState.current = placeholder;
+
+        await deps.sseBus.publish(turnId, sessionId, {
+          type: 'lab_placeholder_created',
+          lab: placeholder,
+        });
+
+        const combinedSignal = labInput.signal
+          ? AbortSignal.any([labInput.signal, turnAbortController.signal])
+          : turnAbortController.signal;
+
+        const task = deps.labService
+          .populateLabPlaceholder(placeholder.id, {
+            sessionId,
+            turnId,
+            title: labInput.title,
+            objective: labInput.objective,
+            prompt: labInput.prompt,
+            modelConfig: input.modelConfig,
+            signal: combinedSignal,
+          })
+          .then(async (readyLab) => {
+            if (combinedSignal.aborted) return;
+            labState.current = readyLab;
+            await deps.sseBus.publish(turnId, sessionId, {
+              type: 'lab_generated',
+              lab: readyLab,
+            });
+            await emitChangeCard({
+              cardId: `card-${labInput.toolCallId}-${labInput.cardIdSuffix}`,
+              targetType: 'lab',
+              sectionId: readyLab.sectionId,
+              labId: readyLab.id,
+              version: readyLab.version,
+              summary: labInput.readySummary(readyLab),
+              changeKind: 'created',
+            });
+          })
+          .catch(async (err) => {
+            if (combinedSignal.aborted) return;
+            const reason = err instanceof Error ? err.message : String(err);
+            await deps.sseBus.publish(turnId, sessionId, {
+              type: 'lab_healing_status',
+              labId: placeholder.id,
+              status: 'failed',
+              attempt: 0,
+              maxAttempts: 2,
+              circuitBroken: false,
+              message: `交互实验后台构建失败：${reason}`,
+            });
+          });
+        backgroundLabTasks.push(task);
+        return placeholder;
       };
 
       const upsertResearchStep = async (step: ResearchStepRecord) => {
@@ -367,63 +513,16 @@ export function createTutorService(deps: TutorServiceDependencies) {
           '在活教材指定章节下新增一个轻量实验入口卡，并在后台通过独立模型子调用异步生成交互课件（严禁将 HTML 写入主对话）。',
         parameters: createInteractiveLabParams,
         async execute(toolCallId, params, signal) {
-          const placeholder = await deps.labService.createLabPlaceholder({
-            sessionId,
-            turnId,
+          const placeholder = await scheduleBackgroundLab({
+            toolCallId,
+            cardIdSuffix: 'new-lab',
             sectionId: params.sectionId,
             title: params.title,
             objective: params.objective,
             prompt: params.prompt,
+            readySummary: (readyLab) => `已在 §${readyLab.sectionId} 新增实验「${readyLab.title}」`,
+            signal,
           });
-          labState.current = placeholder;
-
-          await deps.sseBus.publish(turnId, sessionId, {
-            type: 'lab_placeholder_created',
-            lab: placeholder,
-          });
-
-          const combinedSignal = signal
-            ? AbortSignal.any([signal, turnAbortController.signal])
-            : turnAbortController.signal;
-
-          const task = deps.labService
-            .populateLabPlaceholder(placeholder.id, {
-              title: params.title,
-              objective: params.objective,
-              prompt: params.prompt,
-              modelConfig: input.modelConfig,
-              signal: combinedSignal,
-            })
-            .then(async (readyLab) => {
-              labState.current = readyLab;
-              await deps.sseBus.publish(turnId, sessionId, {
-                type: 'lab_generated',
-                lab: readyLab,
-              });
-              await emitChangeCard({
-                cardId: `card-${toolCallId}-new-lab`,
-                targetType: 'lab',
-                sectionId: readyLab.sectionId,
-                labId: readyLab.id,
-                version: readyLab.version,
-                summary: `已在 §${readyLab.sectionId} 新增实验「${readyLab.title}」`,
-                changeKind: 'created',
-              });
-            })
-            .catch(async (err) => {
-              if (combinedSignal.aborted) return;
-              const reason = err instanceof Error ? err.message : String(err);
-              await deps.sseBus.publish(turnId, sessionId, {
-                type: 'lab_healing_status',
-                labId: placeholder.id,
-                status: 'failed',
-                attempt: 0,
-                maxAttempts: 2,
-                circuitBroken: false,
-                message: `交互实验后台构建失败：${reason}`,
-              });
-            });
-          backgroundLabTasks.push(task);
 
           return {
             content: [
@@ -576,30 +675,18 @@ export function createTutorService(deps: TutorServiceDependencies) {
               ...(cit.snippet ? { snippet: cit.snippet } : {}),
             }));
 
-            // 1. 先发送元数据与逐段流式增量，让学习者无需等待实验构建即可立刻开读
-            await deps.sseBus.publish(turnId, sessionId, {
-              type: 'lesson_stream_delta',
-              delta: {
-                title: params.title,
-                ...(params.discipline ? { discipline: params.discipline } : {}),
-                ...(params.subtitle ? { subtitle: params.subtitle } : {}),
-                status: 'streaming',
-              },
+            // 1. 补发流式参数解析阶段尚未推送的剩余元数据与章节正文尾部（零重复推送）
+            const remainingDeltas = lessonStreamTracker.flushFinal({
+              title: params.title,
+              subtitle: params.subtitle,
+              discipline: params.discipline,
+              sections: normalizedSections,
             });
-
-            for (let i = 0; i < normalizedSections.length; i += 1) {
+            for (const delta of remainingDeltas) {
               if (signal?.aborted || turnAbortController.signal.aborted) break;
-              const sec = normalizedSections[i];
-              if (!sec) continue;
               await deps.sseBus.publish(turnId, sessionId, {
                 type: 'lesson_stream_delta',
-                delta: {
-                  sectionIndex: i,
-                  sectionId: sec.sectionId,
-                  sectionTitle: sec.title,
-                  markdownDelta: sec.markdown,
-                  status: 'streaming',
-                },
+                delta,
               });
             }
 
@@ -619,7 +706,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
               status: 'ready',
             });
             lessonState.current = saved.lesson;
-            lessonActionScene = 'lesson_create';
 
             await deps.sseBus.publish(turnId, sessionId, {
               type: 'lesson_updated',
@@ -642,66 +728,17 @@ export function createTutorService(deps: TutorServiceDependencies) {
             // 3. 若声明了核心交互实验，立即创建 generating 占位骨架卡并在后台启动独立 pi-ai 子调用
             let placeholderLabId: string | null = null;
             if (params.lab && !signal?.aborted && !turnAbortController.signal.aborted) {
-              const placeholder = await deps.labService.createLabPlaceholder({
-                sessionId,
-                turnId,
+              const placeholder = await scheduleBackgroundLab({
+                toolCallId,
+                cardIdSuffix: 'lab',
                 sectionId: params.lab.sectionId,
                 title: params.lab.title,
                 objective: params.lab.objective,
                 prompt: params.lab.prompt,
+                readySummary: (readyLab) => `交互实验「${readyLab.title}」已构建就绪`,
+                signal,
               });
               placeholderLabId = placeholder.id;
-              labState.current = placeholder;
-
-              await deps.sseBus.publish(turnId, sessionId, {
-                type: 'lab_placeholder_created',
-                lab: placeholder,
-              });
-
-              const labSpec = params.lab;
-              const combinedSignal = signal
-                ? AbortSignal.any([signal, turnAbortController.signal])
-                : turnAbortController.signal;
-
-              const task = deps.labService
-                .populateLabPlaceholder(placeholder.id, {
-                  title: labSpec.title,
-                  objective: labSpec.objective,
-                  prompt: labSpec.prompt,
-                  modelConfig: input.modelConfig,
-                  signal: combinedSignal,
-                })
-                .then(async (readyLab) => {
-                  labState.current = readyLab;
-                  await deps.sseBus.publish(turnId, sessionId, {
-                    type: 'lab_generated',
-                    lab: readyLab,
-                  });
-                  await emitChangeCard({
-                    cardId: `card-${toolCallId}-lab`,
-                    targetType: 'lab',
-                    sectionId: readyLab.sectionId,
-                    labId: readyLab.id,
-                    version: readyLab.version,
-                    summary: `交互实验「${readyLab.title}」已构建就绪`,
-                    changeKind: 'created',
-                  });
-                })
-                .catch(async (err) => {
-                  if (combinedSignal.aborted) return;
-                  const reason = err instanceof Error ? err.message : String(err);
-                  await deps.sseBus.publish(turnId, sessionId, {
-                    type: 'lab_healing_status',
-                    labId: placeholder.id,
-                    status: 'failed',
-                    attempt: 0,
-                    maxAttempts: 2,
-                    circuitBroken: false,
-                    message: `交互实验后台构建失败：${reason}`,
-                  });
-                });
-
-              backgroundLabTasks.push(task);
             }
 
             // 严格分流提醒：只回传精简元信息，严禁把整篇正文或 HTML 塞回对话
@@ -785,7 +822,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
               summary: params.summary,
             });
             lessonState.current = patched.lesson;
-            lessonActionScene = 'lesson_patch';
 
             await deps.sseBus.publish(turnId, sessionId, {
               type: 'lesson_updated',
@@ -1061,7 +1097,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
       });
 
       const unsubscribe = agent.subscribe(async (event) => {
-        if (event.type === 'message_update') {
+        if (event.type === 'message_start') {
+          if (event.message.role === 'assistant') {
+            currentAssistantStepStartMs = performance.now();
+          }
+        } else if (event.type === 'message_update') {
           const inner = event.assistantMessageEvent;
           if (inner.type === 'thinking_delta') {
             accumulatedThinking += inner.delta;
@@ -1075,6 +1115,56 @@ export function createTutorService(deps: TutorServiceDependencies) {
               type: 'text_delta',
               delta: inner.delta,
             });
+          } else if (inner.type === 'toolcall_delta') {
+            // 流式参数解析阶段即时推送活教材章节增量，实现首轮边写边读体验
+            const block = inner.partial.content[inner.contentIndex];
+            if (
+              block &&
+              block.type === 'toolCall' &&
+              block.name === 'create_living_textbook' &&
+              block.arguments &&
+              typeof block.arguments === 'object'
+            ) {
+              const deltas = lessonStreamTracker.pushPartialArgs(block.arguments);
+              for (const delta of deltas) {
+                if (abortedByUser || turnAbortController.signal.aborted) break;
+                await deps.sseBus.publish(turnId, sessionId, {
+                  type: 'lesson_stream_delta',
+                  delta,
+                });
+              }
+            }
+          }
+        } else if (event.type === 'message_end') {
+          // 逐推理步精准统计并归因 Token 账本，避免多步工具回合漏计前序调用
+          if (event.message.role === 'assistant') {
+            const assistantMsg = event.message as AssistantMessage;
+            const { input: inputTokens, output: outputTokens } = assistantMsg.usage;
+            if (inputTokens > 0 || outputTokens > 0) {
+              const stepDurationMs = Math.max(
+                0,
+                Math.round(performance.now() - currentAssistantStepStartMs),
+              );
+              const stepScene = inferAssistantStepScene(assistantMsg);
+              await deps.sseBus.publish(turnId, sessionId, {
+                type: 'usage',
+                inputTokens,
+                outputTokens,
+              });
+              if (deps.ledgerService) {
+                await deps.ledgerService
+                  .record({
+                    sessionId,
+                    turnId,
+                    scene: stepScene,
+                    model: input.modelConfig.model,
+                    inputTokens,
+                    outputTokens,
+                    durationMs: stepDurationMs,
+                  })
+                  .catch(() => {});
+              }
+            }
           }
         } else if (event.type === 'tool_execution_start') {
           await deps.sseBus.publish(turnId, sessionId, {
@@ -1085,28 +1175,13 @@ export function createTutorService(deps: TutorServiceDependencies) {
           });
         } else if (event.type === 'tool_execution_end') {
           const matchingStep = researchSteps.find((s) => s.stepId === event.toolCallId);
-          const summary =
-            event.toolName === 'generate_interactive_lab' && labState.current
-              ? `已生成交互课件「${labState.current.title}」`
-              : event.toolName === 'create_interactive_lab' && labState.current
-                ? `已新增实验「${labState.current.title}」`
-                : event.toolName === 'update_interactive_lab' && labState.current
-                  ? `已迭代实验「${labState.current.title}」→ v${labState.current.version}`
-                  : event.toolName === 'create_living_textbook' && lessonState.current
-                    ? `已生成活教材《${lessonState.current.title}》（${lessonState.current.sections.length} 章）`
-                    : event.toolName === 'patch_living_textbook' && lessonState.current
-                      ? `已局部修订活教材（v${lessonState.current.version}）`
-                      : event.toolName === 'web_search' && matchingStep
-                        ? matchingStep.status === 'done'
-                          ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
-                          : `检索已降级：${matchingStep.queryOrUrl}`
-                        : event.toolName === 'fetch_webpage' && matchingStep
-                          ? matchingStep.status === 'done'
-                            ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
-                            : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
-                          : event.isError
-                            ? `工具 ${event.toolName} 执行失败`
-                            : `已完成 ${event.toolName}`;
+          const summary = summarizeToolExecution({
+            toolName: event.toolName,
+            isError: event.isError,
+            lab: labState.current,
+            lesson: lessonState.current,
+            researchStep: matchingStep,
+          });
           toolCalls.push({
             toolCallId: event.toolCallId,
             toolName: event.toolName,
@@ -1185,33 +1260,20 @@ export function createTutorService(deps: TutorServiceDependencies) {
           return;
         }
 
-        if (lastAssistant && lastAssistant.role === 'assistant') {
-          const { input: inputTokens, output: outputTokens } = lastAssistant.usage;
-          if (inputTokens > 0 || outputTokens > 0) {
-            await deps.sseBus.publish(turnId, sessionId, {
-              type: 'usage',
-              inputTokens,
-              outputTokens,
-            });
-            if (deps.ledgerService) {
-              await deps.ledgerService
-                .record({
-                  sessionId,
-                  turnId,
-                  scene: lessonActionScene,
-                  model: input.modelConfig.model,
-                  inputTokens,
-                  outputTokens,
-                  durationMs: Math.round(performance.now() - turnStartMs),
-                })
-                .catch(() => {});
-            }
-          }
-        }
-
         // 等待后台异步独立子调用完成（中止时立即级联取消并保留已生成活教材）
         if (backgroundLabTasks.length > 0 && !abortedByUser) {
           await Promise.allSettled(backgroundLabTasks);
+        }
+
+        // 后台实验等待期间若用户触发中止，必须落盘 aborted 并发送 turn_aborted，严禁误标 completed
+        if (abortedByUser || turnAbortController.signal.aborted) {
+          await persistTurnUpdate('aborted');
+          await deps.sseBus.publish(turnId, sessionId, {
+            type: 'turn_aborted',
+            turnId,
+            partialText: accumulatedText,
+          });
+          return;
         }
 
         const finalLabId = labState.current?.id ?? ctx.effectiveLabId;

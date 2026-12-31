@@ -220,6 +220,102 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     }
   });
 
+  it('pushes lesson_stream_delta during tool-argument streaming (before tool execution) and records per-step ledger scenes', async () => {
+    const fullArgs = JSON.stringify({
+      title: '布朗运动入门',
+      discipline: '物理学',
+      sections: [
+        { sectionId: 'random-walk', title: '随机游走', markdown: 'AAAA-first-section-body' },
+        { sectionId: 'diffusion', title: '扩散方程', markdown: 'BBBB-second-section-body' },
+      ],
+    });
+    // Split args JSON into small fragments to emulate provider streaming
+    const fragments: string[] = [];
+    for (let i = 0; i < fullArgs.length; i += 12) fragments.push(fullArgs.slice(i, i + 12));
+
+    const ctx = createIntegrationTestContext(
+      [
+        {
+          delayMs: 3,
+          chunks: [
+            ...fragments.map((argsDelta) => ({
+              type: 'tool_call_delta' as const,
+              id: 'tc-stream',
+              name: 'create_living_textbook',
+              argsDelta,
+            })),
+            { type: 'usage', inputTokens: 300, outputTokens: 700 },
+            { type: 'done' },
+          ],
+        },
+        {
+          chunks: [
+            { type: 'text_delta', text: '先读第一节。' },
+            { type: 'usage', inputTokens: 50, outputTokens: 10 },
+            { type: 'done' },
+          ],
+        },
+      ],
+      { searxngBaseUrl: stubBaseUrl, researchOptions: { allowLoopbackForTests: true } },
+    );
+
+    try {
+      await ensureSchema(ctx.database.pool);
+      const sessionRes = await ctx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '新学习会话', modelProvider: 'deepseek', modelName: 'r1' }),
+      });
+      const session = (await sessionRes.json()) as { id: string };
+      createdSessionIds.push(session.id);
+
+      const turnRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '讲讲布朗运动',
+          modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
+        }),
+      });
+      const turnId = turnRes.headers.get('X-Turn-Id')!;
+      const events = parseSseEnvelopes(await turnRes.text());
+      const types = events.map((e) => e.payload.type);
+
+      const deltaIdxs = types.flatMap((t, i) => (t === 'lesson_stream_delta' ? [i] : []));
+      // Multiple incremental deltas, and the first arrives before the tool even starts executing
+      expect(deltaIdxs.length).toBeGreaterThan(3);
+      expect(deltaIdxs[0]!).toBeLessThan(types.indexOf('tool_start'));
+
+      // Concatenated markdown deltas per section reconstruct the final text exactly (no duplication)
+      const rebuilt = new Map<string, string>();
+      for (const e of events) {
+        if (e.payload.type !== 'lesson_stream_delta') continue;
+        const d = e.payload.delta;
+        if (d.sectionId && d.markdownDelta !== undefined) {
+          rebuilt.set(d.sectionId, (rebuilt.get(d.sectionId) ?? '') + d.markdownDelta);
+        }
+      }
+      expect(rebuilt.get('random-walk')).toBe('AAAA-first-section-body');
+      expect(rebuilt.get('diffusion')).toBe('BBBB-second-section-body');
+
+      // Ledger records every reasoning step with its own scene attribution
+      const ledgerRows = await ctx.database.pool.query(
+        'SELECT scene, input_tokens, output_tokens FROM token_usage_ledger WHERE turn_id = $1 ORDER BY scene',
+        [turnId],
+      );
+      const byScene = Object.fromEntries(
+        ledgerRows.rows.map((r: { scene: string; input_tokens: number; output_tokens: number }) => [
+          r.scene,
+          r.input_tokens + r.output_tokens,
+        ]),
+      );
+      expect(byScene.lesson_create).toBe(1000);
+      expect(byScene.tutor).toBe(60);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it('preserves already-persisted living textbook when turn is aborted during background lab generation', async () => {
     const ctx = createIntegrationTestContext(
       [
@@ -298,6 +394,9 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       const detail = SessionDetailResponseSchema.parse(await detailRes.json());
       expect(detail.lesson?.title).toBe('可中断活教材示例');
       expect(detail.lesson?.sections[0]?.markdown).toContain('必须完整保留');
+      // Aborting while background lab is pending must persist `aborted`, never `completed`
+      const assistantTurn = detail.turns.find((t) => t.id === turnId);
+      expect(assistantTurn?.status).toBe('aborted');
     } finally {
       if (createdSessionIds.length > 0) {
         await ctx.database.pool.query('DELETE FROM learning_sessions WHERE id = ANY($1::uuid[])', [

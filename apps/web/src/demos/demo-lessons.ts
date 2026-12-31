@@ -10,7 +10,7 @@ export interface DemoLessonEntry {
 
 const DEMO_UPDATED_AT = '2026-12-31T00:00:00.000Z';
 
-/** 内置三套免 Key 演示课件的轻量活教材适配内容 */
+/** 内置五套免 Key 跨学科（计算机、金融与物理）演示课件的轻量活教材适配内容 */
 export const DEMO_LESSONS: Record<DemoId, DemoLessonEntry> = {
   dijkstra: {
     labSectionId: 'relaxation',

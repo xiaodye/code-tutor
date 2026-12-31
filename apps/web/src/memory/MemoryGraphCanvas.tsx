@@ -17,8 +17,17 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import { BookOpen, CheckCircle2, Clock, FlaskConical, RefreshCw, X } from 'lucide-react';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  FlaskConical,
+  MessageSquarePlus,
+  RefreshCw,
+  X,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useIsClient } from '../state/use-is-client';
 import { useWorkbench } from '../state/workbench-context';
 import { computeDagLayout } from './demo-seed';
 import { useMemoryGraph } from './useMemoryGraph';
@@ -62,21 +71,6 @@ const EVIDENCE_VERDICT_STYLE = {
   weak: { label: '薄弱', text: 'text-[var(--ct-red)]', dot: 'bg-[var(--ct-red)]' },
   learning: { label: '学习中', text: 'text-[var(--ct-amber)]', dot: 'bg-[var(--ct-amber)]' },
 } as const;
-
-const noopSubscribe = () => () => {};
-
-/**
- * 判断当前是否处于客户端运行环境，避免 React Flow 在 SSR 阶段挂载引发 Hydration 报错。
- *
- * @returns
- */
-function useIsClient(): boolean {
-  return useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false,
-  );
-}
 
 function ConceptNodeCard({ data }: NodeProps<ConceptFlowNodeType>) {
   const { concept, selected } = data;
@@ -131,12 +125,14 @@ function ConceptDetailDrawer({
   onClose,
   onSave,
   onReviewLesson,
+  onStartReviewSession,
 }: {
   node: ConceptNode;
   saving: boolean;
   onClose: () => void;
   onSave: (input: UpdateConceptNodeInput) => Promise<boolean>;
   onReviewLesson: (node: ConceptNode) => void;
+  onStartReviewSession: (node: ConceptNode) => void;
 }) {
   const [mastery, setMastery] = useState<MasteryStatus>(node.mastery);
   const [notes, setNotes] = useState<string>(node.notes);
@@ -309,7 +305,7 @@ function ConceptDetailDrawer({
         </div>
       </div>
 
-      <div className="border-t border-[var(--ct-border)] p-4">
+      <div className="space-y-2 border-t border-[var(--ct-border)] p-4">
         <Button
           size="sm"
           variant="outline"
@@ -321,15 +317,62 @@ function ConceptDetailDrawer({
           <FlaskConical className="h-3.5 w-3.5 text-[var(--ct-text-2)]" strokeWidth={1.5} />
           <span>{node.sourceSessionId ? '前往关联活教材章节复习' : '前往对应活教材章节复习'}</span>
         </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          fullWidth
+          data-testid="concept-start-review-session-btn"
+          onPress={() => onStartReviewSession(node)}
+          className="h-8 gap-2 rounded-lg text-xs font-medium text-[var(--ct-accent-ink)] hover:bg-[var(--ct-accent-soft)]"
+        >
+          <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span>开启针对性复习会话</span>
+        </Button>
       </div>
     </aside>
   );
 }
 
+/**
+ * 尝试将内置免 Key 演示概念节点匹配到对应的示范活教材与锚定章节。
+ * @param slug 概念节点短标识
+ * @returns 命中内置示范时返回 `{ demoId, sectionId }`，否则返回 `null`
+ */
+function resolveBuiltinDemoTarget(slug: string): { demoId: DemoId; sectionId: string } | null {
+  if (slug.includes('raft')) {
+    return { demoId: 'raft', sectionId: 'quorum' };
+  }
+  if (slug.includes('microtask') || slug.includes('event')) {
+    return { demoId: 'event-loop', sectionId: 'microtask-checkpoint' };
+  }
+  if (slug.includes('compound') || slug.includes('rule-72')) {
+    return { demoId: 'compound-interest', sectionId: 'rule-72' };
+  }
+  if (slug.includes('damped') || slug.includes('oscillation')) {
+    return { demoId: 'harmonic-motion', sectionId: 'damping-regimes' };
+  }
+  if (
+    slug.includes('dijkstra') ||
+    slug.includes('astar') ||
+    slug.includes('a-star') ||
+    slug.includes('priority-queue') ||
+    slug.includes('graph')
+  ) {
+    return { demoId: 'dijkstra', sectionId: 'relaxation' };
+  }
+  return null;
+}
+
 export function MemoryGraphCanvas() {
   const isClient = useIsClient();
-  const { theme, selectDemoSession, selectSession, requestScrollToSection, setStageMode } =
-    useWorkbench();
+  const {
+    theme,
+    selectDemoSession,
+    selectSession,
+    startTargetedReviewSession,
+    requestScrollToSection,
+    setStageMode,
+  } = useWorkbench();
   const navigate = useNavigate();
   const {
     graph,
@@ -388,6 +431,18 @@ export function MemoryGraphCanvas() {
     });
   }, [graph.edges, selectedNode, theme]);
 
+  const handleStartReviewSession = async (node: ConceptNode) => {
+    const started = await startTargetedReviewSession({
+      title: node.title,
+      category: node.category,
+      notes: node.notes || undefined,
+      evidenceSummary: node.evidences[0]?.summary,
+    });
+    if (started) {
+      void navigate({ to: '/' });
+    }
+  };
+
   const handleReviewLesson = async (node: ConceptNode) => {
     const linkedSessionId =
       node.sourceSessionId ?? node.evidences.find((ev) => ev.sessionId)?.sessionId ?? null;
@@ -404,24 +459,15 @@ export function MemoryGraphCanvas() {
       return;
     }
 
-    let targetDemo: DemoId = 'dijkstra';
-    let defaultSection = 'relaxation';
-    if (node.slug.includes('raft')) {
-      targetDemo = 'raft';
-      defaultSection = 'quorum';
-    } else if (node.slug.includes('microtask') || node.slug.includes('event')) {
-      targetDemo = 'event-loop';
-      defaultSection = 'microtask-checkpoint';
-    } else if (node.slug.includes('compound') || node.slug.includes('rule-72')) {
-      targetDemo = 'compound-interest';
-      defaultSection = 'rule-72';
-    } else if (node.slug.includes('damped') || node.slug.includes('oscillation')) {
-      targetDemo = 'harmonic-motion';
-      defaultSection = 'damping-regimes';
+    const demoTarget = resolveBuiltinDemoTarget(node.slug);
+    if (demoTarget) {
+      selectDemoSession(demoTarget.demoId);
+      requestScrollToSection(linkedSectionId ?? demoTarget.sectionId);
+      void navigate({ to: '/' });
+      return;
     }
-    selectDemoSession(targetDemo);
-    requestScrollToSection(linkedSectionId ?? defaultSection);
-    void navigate({ to: '/' });
+
+    await handleStartReviewSession(node);
   };
 
   if (!isClient) {
@@ -522,6 +568,7 @@ export function MemoryGraphCanvas() {
             onClose={() => selectNode(null)}
             onSave={(patch) => updateNode(selectedNode.id, patch)}
             onReviewLesson={(node) => void handleReviewLesson(node)}
+            onStartReviewSession={(node) => void handleStartReviewSession(node)}
           />
         ) : null}
       </div>

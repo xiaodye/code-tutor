@@ -1,19 +1,6 @@
 import type { ThemeMode } from '@code-tutor/shared';
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
-
-const noopSubscribe = () => () => {};
-
-/**
- * 判断当前是否运行在浏览器客户端环境，避免 Mermaid 图表在 SSR 阶段执行 DOM 测量导致 Hydration 告警。
- * @returns
- */
-function useIsClient(): boolean {
-  return useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false,
-  );
-}
+import { useEffect, useId, useState } from 'react';
+import { useIsClient } from '../state/use-is-client';
 
 interface MermaidBlockProps {
   code: string;

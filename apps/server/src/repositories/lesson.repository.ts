@@ -21,7 +21,12 @@ export class LessonNotFoundError extends Error {
   }
 }
 
-function toLessonStatus(raw: string): LessonStatus {
+/**
+ * 将数据库存储的原始状态字符串归一化为合法的 `LessonStatus` 枚举值。
+ * @param raw 数据库原始状态字段值
+ * @returns 合法的活教材状态（未知值兜底为 `ready`）
+ */
+export function toLessonStatus(raw: string): LessonStatus {
   if (
     raw === 'idle' ||
     raw === 'researching' ||
@@ -34,7 +39,12 @@ function toLessonStatus(raw: string): LessonStatus {
   return 'ready';
 }
 
-function toChangeKind(raw: string): LessonChangeKind {
+/**
+ * 将数据库存储的原始变更类型字符串归一化为合法的 `LessonChangeKind` 枚举值。
+ * @param raw 数据库原始变更类型字段值
+ * @returns 合法的活教材变更类型（未知值兜底为 `updated`）
+ */
+export function toChangeKind(raw: string): LessonChangeKind {
   if (
     raw === 'created' ||
     raw === 'updated' ||
@@ -48,7 +58,12 @@ function toChangeKind(raw: string): LessonChangeKind {
   return 'updated';
 }
 
-function mapLessonRow(row: typeof lessonDocuments.$inferSelect): LessonDocument {
+/**
+ * 将 `lesson_documents` 数据库行映射为前端与 API 共用的 `LessonDocument` 领域对象。
+ * @param row Drizzle 查询返回的活教材表行记录
+ * @returns
+ */
+export function mapLessonRow(row: typeof lessonDocuments.$inferSelect): LessonDocument {
   return {
     id: row.id,
     sessionId: row.sessionId,
@@ -63,7 +78,14 @@ function mapLessonRow(row: typeof lessonDocuments.$inferSelect): LessonDocument 
   };
 }
 
-function mapRevisionSummary(row: typeof lessonRevisions.$inferSelect): LessonRevisionSummary {
+/**
+ * 将 `lesson_revisions` 数据库行映射为精简的 `LessonRevisionSummary` 摘要对象。
+ * @param row Drizzle 查询返回的修订快照表行记录
+ * @returns
+ */
+export function mapRevisionSummary(
+  row: typeof lessonRevisions.$inferSelect,
+): LessonRevisionSummary {
   return {
     id: row.id,
     version: row.version,
@@ -374,6 +396,25 @@ export function createLessonRepository(database: DatabaseClient) {
         const current = currentRows[0];
         if (!current) {
           throw new LessonNotFoundError(`会话 ${sessionId} 尚无活教材文档`);
+        }
+
+        if (targetVersion === undefined) {
+          const latestRevRows = await tx
+            .select()
+            .from(lessonRevisions)
+            .where(
+              and(
+                eq(lessonRevisions.lessonId, current.id),
+                eq(lessonRevisions.version, current.version),
+              ),
+            )
+            .limit(1);
+          const latestRev = latestRevRows[0];
+          if (latestRev && toChangeKind(latestRev.changeKind) === 'undone') {
+            throw new LessonNotFoundError(
+              '当前修订已撤销，无待撤销修改；如需切换其他快照请从修订历史选择。',
+            );
+          }
         }
 
         const targetVer = targetVersion ?? current.version - 1;

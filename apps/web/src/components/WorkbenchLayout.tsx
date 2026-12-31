@@ -1,4 +1,4 @@
-import type { LessonStageMode } from '@code-tutor/shared';
+import type { LessonChangeKind, LessonStageMode } from '@code-tutor/shared';
 import { Button } from '@heroui/react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import {
@@ -6,6 +6,7 @@ import {
   BookOpen,
   Columns2,
   FlaskConical,
+  History,
   ListTree,
   Network,
   PanelLeft,
@@ -13,7 +14,7 @@ import {
   PanelRightClose,
   Undo2,
 } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getDemoLesson } from '../demos/demo-lessons';
 import { useSplitResizer } from '../state/use-split-resizer';
 import { useWorkbench } from '../state/workbench-context';
@@ -32,6 +33,15 @@ const STAGE_MODE_OPTIONS: StageModeOption[] = [
   { id: 'split', label: '分屏对照', icon: Columns2 },
   { id: 'lab', label: '沉浸实验', icon: FlaskConical },
 ];
+
+const REVISION_KIND_LABEL: Record<LessonChangeKind, string> = {
+  created: '初版',
+  updated: '修订',
+  appended: '补充',
+  inserted: '新增章节',
+  removed: '移除',
+  undone: '已恢复',
+};
 
 export function WorkbenchLayout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -55,6 +65,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     activeDemo,
     activeLab,
     sessionLesson,
+    lessonRevisions,
     undoLessonRevision,
     stageMode,
     setStageMode,
@@ -62,6 +73,19 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     setLessonTocOpen,
     requestScrollToSection,
   } = useWorkbench();
+  const [historyMenuOpen, setHistoryMenuOpen] = useState(false);
+  const historyMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!historyMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (historyMenuRef.current && !historyMenuRef.current.contains(event.target as Node)) {
+        setHistoryMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [historyMenuOpen]);
 
   // 收到后端 SSE lab_generated 事件时，自动将右侧舞台切换回单会话舞台
   useEffect(() => {
@@ -84,6 +108,20 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     activeLabSectionId && activeLesson
       ? activeLesson.sections.findIndex((s) => s.sectionId === activeLabSectionId)
       : -1;
+  const latestLessonRevision = lessonRevisions[0] ?? null;
+  const canUndoLesson =
+    !isMemoryRoute &&
+    activeSessionKind === 'live' &&
+    Boolean(sessionLesson) &&
+    (sessionLesson?.version ?? 0) > 1 &&
+    latestLessonRevision?.changeKind !== 'undone' &&
+    effectiveStageMode !== 'lab';
+  const showLessonHistory =
+    !isMemoryRoute &&
+    activeSessionKind === 'live' &&
+    Boolean(sessionLesson) &&
+    (lessonRevisions.length > 1 || (sessionLesson?.version ?? 0) > 1) &&
+    effectiveStageMode !== 'lab';
 
   const isDesktopDualSplit = !isCompact && layout.chatOpen && layout.stageOpen;
   const { containerRef, clampedChatRatio, isDragging, resizerHandlers } = useSplitResizer({
@@ -259,11 +297,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
-                {!isMemoryRoute &&
-                activeSessionKind === 'live' &&
-                sessionLesson &&
-                sessionLesson.version > 1 &&
-                effectiveStageMode !== 'lab' ? (
+                {canUndoLesson ? (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -274,6 +308,90 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                     <Undo2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>撤销本次修改</span>
                   </Button>
+                ) : null}
+
+                {showLessonHistory && sessionLesson ? (
+                  <div ref={historyMenuRef} className="relative">
+                    <Button
+                      size="sm"
+                      variant={historyMenuOpen ? 'secondary' : 'ghost'}
+                      data-testid="lesson-history-btn"
+                      aria-label="活教材修订历史快照"
+                      aria-expanded={historyMenuOpen}
+                      onPress={() => setHistoryMenuOpen((prev) => !prev)}
+                      className="h-7 shrink-0 gap-1 rounded-lg px-2 font-mono text-xs text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                    >
+                      <History className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>v{sessionLesson.version}</span>
+                    </Button>
+
+                    {historyMenuOpen ? (
+                      <div
+                        data-testid="lesson-history-popover"
+                        role="dialog"
+                        aria-label="活教材修订历史快照列表"
+                        className="absolute top-9 right-0 z-40 w-80 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface)] p-2 shadow-lg"
+                      >
+                        <div className="flex items-center justify-between border-b border-[var(--ct-border)] px-2 pb-1.5">
+                          <span className="text-xs font-medium text-[var(--ct-text)]">
+                            活教材修订历史
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--ct-text-3)]">
+                            共 {lessonRevisions.length} 个快照
+                          </span>
+                        </div>
+                        <div className="mt-1.5 max-h-64 space-y-1 overflow-y-auto">
+                          {lessonRevisions.map((rev) => {
+                            const isCurrent = rev.version === sessionLesson.version;
+                            return (
+                              <div
+                                key={rev.id}
+                                data-testid={`lesson-revision-item-${rev.version}`}
+                                className={`flex items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-xs ${
+                                  isCurrent
+                                    ? 'bg-[var(--ct-accent-soft)]'
+                                    : 'hover:bg-[var(--ct-surface-2)]'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono font-medium text-[var(--ct-text)]">
+                                      v{rev.version}
+                                    </span>
+                                    <span className="rounded bg-[var(--ct-surface-2)] px-1.5 py-0.5 text-[10px] text-[var(--ct-text-2)]">
+                                      {REVISION_KIND_LABEL[rev.changeKind]}
+                                    </span>
+                                    {isCurrent ? (
+                                      <span className="text-[10px] font-medium text-[var(--ct-accent-ink)]">
+                                        当前
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--ct-text-2)]">
+                                    {rev.summary}
+                                  </p>
+                                </div>
+                                {!isCurrent ? (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    data-testid={`lesson-restore-version-${rev.version}`}
+                                    onPress={() => {
+                                      setHistoryMenuOpen(false);
+                                      void undoLessonRevision(rev.version);
+                                    }}
+                                    className="h-6 shrink-0 rounded-md px-2 text-[11px] text-[var(--ct-accent-ink)] hover:bg-[var(--ct-accent-soft)]"
+                                  >
+                                    恢复
+                                  </Button>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
 
                 {!isMemoryRoute && effectiveStageMode !== 'lab' ? (

@@ -7,6 +7,7 @@ import type {
 import type { StreamFn } from '@mariozechner/pi-agent-core';
 import {
   createAssistantMessageEventStream,
+  parseStreamingJson,
   streamSimple,
   type Api,
   type AssistantMessage,
@@ -21,6 +22,10 @@ import {
 } from '@mariozechner/pi-ai';
 import { resolvePiModel } from './pi-model-factory.js';
 
+/**
+ * 构造全零初始值的 `pi-ai` Token 用量与费用对象。
+ * @returns
+ */
 function createZeroUsage(): Usage {
   return {
     input: 0,
@@ -38,6 +43,11 @@ function createZeroUsage(): Usage {
   };
 }
 
+/**
+ * 将 `pi-ai` 对话消息数组序列化为最外层 `LlmStreamPort` 所需的精简消息列表。
+ * @param messages `pi-ai` 上下文消息数组
+ * @returns
+ */
 function serializePiMessages(messages: Message[]): LlmStreamMessage[] {
   const out: LlmStreamMessage[] = [];
   for (const msg of messages) {
@@ -116,6 +126,23 @@ export function createPiStreamFn(
       let thinkingIdx: number | null = null;
       let textIdx: number | null = null;
       let hasToolCalls = false;
+      const streamingToolCalls = new Map<
+        string,
+        { contentIndex: number; toolCall: ToolCall; partialJson: string }
+      >();
+
+      const flushStreamingToolCalls = () => {
+        for (const entry of streamingToolCalls.values()) {
+          entry.toolCall.arguments = parseStreamingJson<Record<string, unknown>>(entry.partialJson);
+          eventStream.push({
+            type: 'toolcall_end',
+            contentIndex: entry.contentIndex,
+            toolCall: entry.toolCall,
+            partial,
+          });
+        }
+        streamingToolCalls.clear();
+      };
 
       eventStream.push({ type: 'start', partial });
 
@@ -173,6 +200,32 @@ export function createPiStreamFn(
               delta: chunk.text,
               partial,
             });
+          } else if (chunk.type === 'tool_call_delta') {
+            hasToolCalls = true;
+            let entry = streamingToolCalls.get(chunk.id);
+            if (!entry) {
+              const callIdx = partial.content.length;
+              const toolCall: ToolCall = {
+                type: 'toolCall',
+                id: chunk.id,
+                name: chunk.name,
+                arguments: {},
+              };
+              partial.content.push(toolCall);
+              entry = { contentIndex: callIdx, toolCall, partialJson: '' };
+              streamingToolCalls.set(chunk.id, entry);
+              eventStream.push({ type: 'toolcall_start', contentIndex: callIdx, partial });
+            }
+            entry.partialJson += chunk.argsDelta;
+            entry.toolCall.arguments = parseStreamingJson<Record<string, unknown>>(
+              entry.partialJson,
+            );
+            eventStream.push({
+              type: 'toolcall_delta',
+              contentIndex: entry.contentIndex,
+              delta: chunk.argsDelta,
+              partial,
+            });
           } else if (chunk.type === 'tool_call') {
             hasToolCalls = true;
             const callIdx = partial.content.length;
@@ -198,6 +251,8 @@ export function createPiStreamFn(
             break;
           }
         }
+
+        flushStreamingToolCalls();
 
         if (thinkingIdx !== null) {
           const block = partial.content[thinkingIdx] as ThinkingContent;

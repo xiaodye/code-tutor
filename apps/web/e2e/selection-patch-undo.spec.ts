@@ -287,6 +287,14 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
     await expect(page.getByTestId('lesson-section-second-law')).not.toContainText('变质量火箭系统');
     await expect(page.getByTestId('lesson-recent-change-banner')).toContainText('已撤销');
 
+    // After undo, no pending revision remains -> undo button hides (no flip-flop), history stays reachable
+    await expect(page.getByTestId('lesson-undo-btn')).toHaveCount(0);
+    await page.getByTestId('lesson-history-btn').click();
+    await expect(page.getByTestId('lesson-history-popover')).toBeVisible();
+    await expect(page.getByTestId('lesson-revision-item-3')).toContainText('已恢复');
+    await page.getByTestId('lesson-history-btn').click();
+    await expect(page.getByTestId('lesson-history-popover')).toHaveCount(0);
+
     // Dismiss highlight banner
     await page.getByTestId('dismiss-lesson-change-btn').click();
     await expect(page.getByTestId('lesson-recent-change-banner')).toHaveCount(0);

@@ -70,6 +70,33 @@ const DEFAULT_MAX_CHARS = 6_000;
 const DEFAULT_MAX_REDIRECTS = 3;
 const MAX_SEARCH_RESULTS = 8;
 
+/** 搜索阶段默认过滤的明显低质量/广告跳转/纯社交内容农场域名 */
+const LOW_QUALITY_DOMAINS = new Set([
+  'pinterest.com',
+  'pinterest.co.uk',
+  'pinterest.cn',
+  'doubleclick.net',
+  'googleadservices.com',
+  'facebook.com',
+  'instagram.com',
+  'tiktok.com',
+]);
+
+/**
+ * 判断域名是否属于应过滤的低质量/广告跳转域（含子域名匹配）。
+ * @param domain 已去除 `www.` 的小写域名
+ * @returns
+ */
+function isLowQualityDomain(domain: string): boolean {
+  const lower = domain.toLowerCase();
+  for (const blocked of LOW_QUALITY_DOMAINS) {
+    if (lower === blocked || lower.endsWith(`.${blocked}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const URL_IN_TEXT_RE =
   /https?:\/\/[^\s<>"'`\])，。；：！？、（）【】\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+/gi;
 
@@ -461,19 +488,34 @@ export function createResearchService(deps: ResearchServiceDeps) {
         };
         const rawResults = Array.isArray(data.results) ? data.results : [];
         const seenUrls = new Set<string>();
+        const seenDomains = new Set<string>();
         const results: WebSearchResultItem[] = [];
 
         for (const item of rawResults) {
           const url = typeof item.url === 'string' ? item.url.trim() : '';
           const title = typeof item.title === 'string' ? item.title.trim() : '';
           if (!url || !title || seenUrls.has(url)) continue;
+          let parsed: URL;
           try {
-            const parsed = new URL(url);
+            parsed = new URL(url);
             if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
           } catch {
             continue;
           }
+
+          const domain = parsed.hostname.replace(/^www\./, '').toLowerCase();
+          if (isLowQualityDomain(domain)) continue;
+
+          // 按域名去重（每域名最多保留 1 条高优结果；本地集成测试回环 stub 除外）
+          const isTestLoopbackHost =
+            deps.allowLoopbackForTests &&
+            (domain === '127.0.0.1' || domain === 'localhost' || domain === '::1');
+          if (!isTestLoopbackHost && seenDomains.has(domain)) continue;
+
           seenUrls.add(url);
+          if (!isTestLoopbackHost) {
+            seenDomains.add(domain);
+          }
           const snippet =
             typeof item.content === 'string'
               ? decodeHtmlEntities(item.content.replace(/<[^>]+>/g, ''))
@@ -483,7 +525,7 @@ export function createResearchService(deps: ResearchServiceDeps) {
           results.push({
             title,
             url,
-            domain: getDomain(url),
+            domain,
             snippet,
           });
           if (results.length >= limit) break;

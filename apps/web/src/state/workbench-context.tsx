@@ -157,6 +157,12 @@ interface WorkbenchContextValue {
   sessions: LearningSession[];
   activeSessionId: string | null;
   createNewSession: () => Promise<void>;
+  startTargetedReviewSession: (input: {
+    title: string;
+    category?: string;
+    notes?: string;
+    evidenceSummary?: string;
+  }) => Promise<boolean>;
   selectSession: (sessionId: string) => Promise<void>;
   renameSession: (sessionId: string, nextTitle: string) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
@@ -1244,12 +1250,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       message?: string;
       milestone?: SandboxEmitMilestoneMessage;
       selectionQuote?: LessonSelectionQuote;
+      sessionIdOverride?: string;
     }) => {
       if (!modelConfig) return;
-      const sessionId = await ensureLiveSession(modelConfig);
+      const sessionId = options.sessionIdOverride ?? (await ensureLiveSession(modelConfig));
       activeViewRef.current = { kind: 'live', sessionId };
       const existingSession = sessionsRef.current.find((s) => s.id === sessionId);
-      const shouldSyncTitle = !existingSession || existingSession.title === '新学习会话';
+      const shouldSyncTitle =
+        !options.sessionIdOverride && (!existingSession || existingSession.title === '新学习会话');
 
       const userMsgId = `u-${Date.now()}`;
       const assistantMsgId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1417,6 +1425,66 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       });
     },
     [activeSessionKind, modelConfig, runLiveTurn],
+  );
+
+  const startTargetedReviewSession = useCallback(
+    async (input: {
+      title: string;
+      category?: string;
+      notes?: string;
+      evidenceSummary?: string;
+    }): Promise<boolean> => {
+      if (!modelConfig) {
+        setSettingsTab('model');
+        setIsSettingsOpen(true);
+        return false;
+      }
+
+      const sessionTitle = `复习：${input.title}`.slice(0, 120);
+      const res = await fetch('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: sessionTitle,
+          modelProvider: modelConfig.provider,
+          modelName: modelConfig.model,
+        }),
+      });
+      if (!res.ok) return false;
+
+      const created = LearningSessionSchema.parse(await res.json());
+      setSessions((prev) => [created, ...prev]);
+      setActiveSessionKind('live');
+      setActiveSessionId(created.id);
+      activeViewRef.current = { kind: 'live', sessionId: created.id };
+      setSessionLabs([]);
+      setActiveLabId(null);
+      setSessionLesson(null);
+      setLessonRevisions([]);
+      setRecentLessonChange(null);
+      setPendingSelectionQuoteState(null);
+      setStageModeState('reading');
+      setHealing(INITIAL_HEALING);
+      setBridge(INITIAL_BRIDGE);
+      setMessages(buildLiveWelcomeMessages(modelConfig, created.id));
+      updateLayout((prev) => ({ ...prev, chatOpen: true, stageOpen: true }));
+      setHasUnreadChat(false);
+
+      const promptLines = [
+        `请为我开启关于「${input.title}」${input.category ? `（${input.category}）` : ''}的针对性复习活教材与交互实验。`,
+        input.notes ? `我之前的学习备注：${input.notes}` : '',
+        input.evidenceSummary ? `近期错因/掌握证据：${input.evidenceSummary}` : '',
+        '请针对薄弱环节生成结构清晰的复习活教材，并在右侧附带可验证直觉的核心交互实验。',
+      ].filter(Boolean);
+
+      void runLiveTurn({
+        sessionIdOverride: created.id,
+        userDisplayText: `开启「${input.title}」针对性复习会话`,
+        message: promptLines.join('\n'),
+      });
+      return true;
+    },
+    [modelConfig, runLiveTurn, updateLayout],
   );
 
   const stopStreaming = useCallback(async () => {
@@ -1703,6 +1771,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         sessions,
         activeSessionId,
         createNewSession,
+        startTargetedReviewSession,
         selectSession,
         renameSession,
         deleteSession,

@@ -79,6 +79,16 @@ export const LlmStreamChunkSchema = z.discriminatedUnion('type', [
     arguments: z.record(z.string(), z.unknown()),
   }),
   z.object({
+    /** 工具调用参数流式增量事件标识（用于在参数生成过程中增量推送活教材章节） */
+    type: z.literal('tool_call_delta'),
+    /** 工具调用唯一标识 */
+    id: z.string().min(1),
+    /** 目标工具注册名称 */
+    name: z.string().min(1),
+    /** 本次新增的 JSON 参数字符串片段 */
+    argsDelta: z.string(),
+  }),
+  z.object({
     /** 模型 Token 用量统计事件标识 */
     type: z.literal('usage'),
     /** 本次调用消耗的输入 Token 数 */
