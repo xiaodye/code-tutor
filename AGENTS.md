@@ -20,6 +20,10 @@ CodeTutor 是一个面向编程与 CS 深度学习的 TypeScript Monorepo（前�
 - **Tailwind v4 主题变量简写**：任意值引用 `--ct-*` 主题变量时，一律使用 v4 的 CSS 变量简写，如 `text-(--ct-text)`、`bg-(--ct-surface)`、`border-(--ct-border)`、`ring-(--ct-accent)`、`outline-(--ct-accent)`、`ease-(--ct-ease)`；禁止旧式 `text-[var(--ct-text)]`、`border-[var(--ct-border)]` 等写法（会触发 `tailwindcss(suggestCanonicalClasses)`）。带透明度修饰时同样保持简写，如 `border-(--ct-border)/30`、`bg-(--ct-surface-2)/70`。
 - **独立课件子调用防上下文污染**：交互 HTML 课件由独立 `pi-ai` 子调用生成，仅把精简元数据回传给主 `pi-agent-core` 对话，严禁将完整 HTML 写入主对话历史。
 - **数据库结构单一真相与版本化迁移**：数据库结构只能在 `apps/server/src/db/schema.ts` 中修改；变更必须执行 `pnpm --filter @code-tutor/server db:generate` 生成迁移，并连同 `apps/server/drizzle/` 的 SQL、快照与 journal 一起提交。禁止手写启动 DDL，禁止用 `ensureSchema` 承载升级；server/worker 启动、集成测试与 `db:migrate` 共用 `runMigrations`（Drizzle migrator + PostgreSQL advisory lock），迁移失败即终止启动。数据回填/清理等无法由结构 diff 表达的变更使用 `drizzle-kit generate --custom` 单独审查；禁止用 `drizzle-kit push` 改库。新环境无需手工迁移，启动时会自动应用待执行迁移。
+- **数据库迁移命令职责边界**：
+  - `db:generate`：修改 `schema.ts` 后生成并审查迁移文件（`drizzle-kit generate`），与 Schema 一起提交，由 CI 漂移检查兜底。
+  - `db:migrate`：运行编译后的 `dist/db/migrate-cli.js`，供 CI/运维在启动前显式预执行迁移（生产产物中无 `tsx`）；`db:migrate:dev` 以源码方式执行同一 CLI 入口。
+  - 启动自动迁移：server/worker 启动时 `await runMigrations` 应用待执行迁移，新环境零手工迁移即可启动；迁移失败进程直接退出。
 - **两条最高层测试接缝**：
   - 后端集成测试跑真实 PostgreSQL、Redis 与 BullMQ，仅在最外层 `pi-ai` 模型流边界注入确定性 Fake Stream。
   - 前端 E2E 测试跑真实 DOM、React Flow 与 `iframe srcDoc`，仅在 HTTP/SSE 网络边界拦截响应。

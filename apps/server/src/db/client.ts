@@ -15,6 +15,10 @@ export function createDatabaseClient(connectionString: string): DatabaseClient {
     connectionTimeoutMillis: 3000,
     max: 10,
   });
+  // pg-pool 会在空闲连接被服务端/管理员终止时 emit('error')；未监听会变成未捕获异常。
+  pool.on('error', (error) => {
+    console.error('[code-tutor/db] Unexpected error on idle PostgreSQL client:', error);
+  });
 
   const db = drizzle(pool, { schema });
 

@@ -25,7 +25,8 @@ COPY . .
 # Web 由 Nitro 产出可独立运行的 .output；后端按生产依赖 deploy 出独立目录。
 RUN pnpm build \
  && pnpm --filter @code-tutor/server deploy --prod --legacy /app/runtime-server \
- && test -f /app/runtime-server/drizzle/meta/_journal.json
+ && test -f /app/runtime-server/drizzle/meta/_journal.json \
+ && test -f /app/runtime-server/dist/db/migrate-cli.js
 
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \

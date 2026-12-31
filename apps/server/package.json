@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx src/db/migrate-cli.ts",
+    "db:migrate": "node --conditions=code-tutor-runtime dist/db/migrate-cli.js",
+    "db:migrate:dev": "tsx src/db/migrate-cli.ts",
     "db:check": "drizzle-kit check"
   },
   "dependencies": {

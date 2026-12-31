@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -457,6 +459,21 @@ describe('Drizzle migrations infrastructure', () => {
     });
   });
 
+  it('throws when the migrations folder is missing', async () => {
+    await withTempDatabase(async (database) => {
+      const missingFolder = join(tmpdir(), `missing-migrations-${randomUUID()}`);
+      let caught: unknown;
+      try {
+        await runMigrations(database, missingFolder);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as Error).message).toContain(missingFolder);
+      expect((caught as Error).message).toContain('数据库迁移失败');
+    });
+  });
+
   it('refuses to start server and worker when migrations fail', async () => {
     const env = {
       DATABASE_URL: 'postgresql://codetutor:codetutor@127.0.0.1:1/codetutor',
@@ -474,7 +491,7 @@ describe('Drizzle migrations infrastructure', () => {
     expect(worker.stdout).not.toContain('worker runtime ready');
   });
 
-  it('runs the same migration folder and runner through the db:migrate CLI', async () => {
+  it('runs the same migration folder and runner through the migration CLI', async () => {
     await withTempDatabase(async (database, url) => {
       const result = await runProcess(['--import', 'tsx', 'src/db/migrate-cli.ts'], {
         DATABASE_URL: url,
