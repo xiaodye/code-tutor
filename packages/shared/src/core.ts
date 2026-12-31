@@ -5,8 +5,8 @@ export const ThemeModeSchema = z.enum(['dark', 'light']);
 /** 应用明暗主题取值类型 */
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
-/** 右侧动态学习舞台三标签页枚举校验（交互课件 / 源码对照 / 记忆图谱） */
-export const StageTabSchema = z.enum(['lab', 'source', 'memory']);
+/** 右侧动态学习舞台双标签页枚举校验（交互课件 / 记忆图谱） */
+export const StageTabSchema = z.enum(['lab', 'memory']);
 /** 右侧动态学习舞台标签标识 */
 export type StageTab = z.infer<typeof StageTabSchema>;
 

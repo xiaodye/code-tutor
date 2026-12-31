@@ -121,8 +121,6 @@ export const LearningSessionSchema = z.object({
   title: z.string().min(1),
   /** 当前激活的交互课件主键（UUID，无则为 null） */
   activeLabId: z.string().uuid().nullable(),
-  /** 当前绑定的源码工作区主键（UUID，无则为 null） */
-  activeWorkspaceId: z.string().uuid().nullable(),
   /** 会话最近使用的模型提供商标识 */
   modelProvider: ModelProviderSchema.nullable(),
   /** 会话最近使用的模型名称 */
@@ -143,8 +141,6 @@ export const CreateSessionInputSchema = z.object({
   modelProvider: ModelProviderSchema.optional(),
   /** 可选初始绑定的模型名称 */
   modelName: z.string().min(1).max(160).optional(),
-  /** 可选初始绑定的源码工作区 UUID */
-  activeWorkspaceId: z.string().uuid().optional(),
 });
 /** 创建新学习会话入参 */
 export type CreateSessionInput = z.infer<typeof CreateSessionInputSchema>;
@@ -183,8 +179,6 @@ export const CreateTurnInputSchema = z.object({
   snapshot: BridgeSnapshotSchema.optional(),
   /** 当前关联的交互课件 UUID */
   labId: z.string().uuid().optional(),
-  /** 当前关联的源码工作区 UUID */
-  workspaceId: z.string().uuid().optional(),
   /** 若由沙箱里程碑主动唤醒，携带结构化里程碑载荷 */
   milestone: TurnMilestoneInputSchema.optional(),
 });

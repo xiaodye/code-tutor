@@ -12,7 +12,6 @@ interface MockSession {
   id: string;
   title: string;
   activeLabId: string | null;
-  activeWorkspaceId: string | null;
   modelProvider: 'deepseek';
   modelName: 'deepseek-reasoner';
   createdAt: string;
@@ -105,7 +104,6 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
         id: SESSION_A_ID,
         title: '新学习会话',
         activeLabId: null,
-        activeWorkspaceId: null,
         modelProvider: 'deepseek',
         modelName: 'deepseek-reasoner',
         createdAt: todayIso,
@@ -115,7 +113,6 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
         id: SESSION_B_ID,
         title: '红黑树旋转不变量',
         activeLabId: null,
-        activeWorkspaceId: null,
         modelProvider: 'deepseek',
         modelName: 'deepseek-reasoner',
         createdAt: threeDaysAgoIso,
@@ -125,7 +122,6 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
         id: SESSION_C_ID,
         title: 'TCP 拥塞控制演进',
         activeLabId: null,
-        activeWorkspaceId: null,
         modelProvider: 'deepseek',
         modelName: 'deepseek-reasoner',
         createdAt: twentyDaysAgoIso,
@@ -148,7 +144,6 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
         id: SESSION_NEW_ID,
         title: '新学习会话',
         activeLabId: null,
-        activeWorkspaceId: null,
         modelProvider: 'deepseek',
         modelName: 'deepseek-reasoner',
         createdAt: new Date().toISOString(),
@@ -382,7 +377,6 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
         id: SESSION_A_ID,
         title: '跨面板联动测试',
         activeLabId: null,
-        activeWorkspaceId: null,
         modelProvider: 'deepseek',
         modelName: 'deepseek-reasoner',
         createdAt: new Date().toISOString(),

@@ -57,7 +57,6 @@ CREATE TABLE IF NOT EXISTS learning_sessions (
 );
 
 ALTER TABLE learning_sessions ADD COLUMN IF NOT EXISTS active_lab_id UUID;
-ALTER TABLE learning_sessions ADD COLUMN IF NOT EXISTS active_workspace_id UUID;
 
 CREATE TABLE IF NOT EXISTS learning_turns (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -96,22 +95,6 @@ CREATE TABLE IF NOT EXISTS interactive_labs (
 
 CREATE INDEX IF NOT EXISTS interactive_labs_session_created_idx
   ON interactive_labs (session_id, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS source_workspaces (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  session_id UUID REFERENCES learning_sessions(id) ON DELETE SET NULL,
-  name TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  root_path TEXT,
-  repo_url TEXT,
-  branch TEXT,
-  status TEXT NOT NULL DEFAULT 'ready',
-  error_message TEXT,
-  job_id TEXT,
-  file_count INTEGER NOT NULL DEFAULT 0,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
 `;
 
 /**

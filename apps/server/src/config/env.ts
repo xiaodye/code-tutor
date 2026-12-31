@@ -1,26 +1,21 @@
 import { existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 
 /** 本地默认 PostgreSQL 连接地址 */
 export const DEFAULT_DATABASE_URL = 'postgresql://codetutor:codetutor@127.0.0.1:5433/codetutor';
 /** 本地默认 Redis 连接地址 */
 export const DEFAULT_REDIS_URL = 'redis://127.0.0.1:6380';
-/** 默认受控 GitHub 仓库浅克隆缓存目录 */
-export const DEFAULT_SOURCE_CACHE_DIR = join(tmpdir(), 'codetutor-repo-cache');
 
 const EnvSchema = z.object({
   /** PostgreSQL 主库连接串 */
   DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
-  /** Redis 连接串（用于 SSE Stream、AST 缓存与 BullMQ 队列） */
+  /** Redis 连接串（用于 SSE Stream 与 BullMQ 异步任务队列） */
   REDIS_URL: z.string().min(1).default(DEFAULT_REDIS_URL),
   /** 后端 HTTP 服务监听端口 */
   SERVER_PORT: z.coerce.number().int().positive().default(3001),
   /** 后端 HTTP 服务绑定地址 */
   SERVER_HOST: z.string().min(1).default('127.0.0.1'),
-  /** 受控 GitHub 浅克隆仓库本地缓存目录 */
-  SOURCE_CACHE_DIR: z.string().min(1).default(DEFAULT_SOURCE_CACHE_DIR),
   /** 课件单次自动修复超时上限（毫秒） */
   LAB_HEAL_TIMEOUT_MS: z.coerce.number().int().positive().default(25_000),
 });
