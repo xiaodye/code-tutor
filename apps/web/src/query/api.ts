@@ -43,6 +43,10 @@ interface JsonRequestOptions<T> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** 序列化为 JSON 的请求体；省略时不发送请求体 */
   body?: unknown;
+  /** 可选中止信号，用于查询被取消时同步中止浏览器请求 */
+  signal?: AbortSignal;
+  /** 是否跳过非 2xx 状态检查并继续解析响应体（健康检查 503 降级语义专用） */
+  allowNonOk?: boolean;
   /** 响应 JSON 的解析与校验函数 */
   parse: (json: unknown) => T;
   /** 响应失败且服务端未返回 message 时使用的兜底提示 */
@@ -89,9 +93,10 @@ async function requestJson<T>(path: string, options: JsonRequestOptions<T>): Pro
     method: options.method ?? 'GET',
     credentials: 'include',
     headers,
+    ...(options.signal ? { signal: options.signal } : {}),
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
-  if (!response.ok) {
+  if (!response.ok && !options.allowNonOk) {
     const { message, code } = await readApiError(response, options.fallbackMessage);
     throw new ApiError(message, response.status, code);
   }
@@ -118,20 +123,24 @@ function parseSessionsList(json: unknown): LearningSession[] {
 /**
  * 获取健康检查状态与降级信息。
  * 保留现状语义：网络异常、离线、非 2xx 但响应体合法（如 503 降级）都不抛出，而是归一化为结果数据或错误文案。
+ * @param signal 可选中止信号（查询取消时透传）
  * @returns
  */
-export async function fetchHealthStatus(): Promise<HealthQueryResult> {
+export async function fetchHealthStatus(signal?: AbortSignal): Promise<HealthQueryResult> {
   try {
-    const response = await fetch('/api/health', {
-      headers: { Accept: 'application/json' },
+    return await requestJson('/api/health', {
+      signal,
+      allowNonOk: true,
+      parse: (json) => {
+        const parsed = HealthResponseSchema.safeParse(json);
+        return parsed.success
+          ? { health: parsed.data, error: null }
+          : { health: null, error: '健康检查响应格式异常' };
+      },
+      fallbackMessage: '无法连接后端服务',
     });
-    const json: unknown = await response.json();
-    const parsed = HealthResponseSchema.safeParse(json);
-    if (parsed.success) {
-      return { health: parsed.data, error: null };
-    }
-    return { health: null, error: '健康检查响应格式异常' };
   } catch (err) {
+    if (signal?.aborted) throw err;
     return {
       health: null,
       error: err instanceof Error ? err.message : '无法连接后端服务',
@@ -141,26 +150,31 @@ export async function fetchHealthStatus(): Promise<HealthQueryResult> {
 
 /**
  * 获取当前用户的脱敏模型配置；未配置、未登录或请求失败时返回 null，与既有初始化行为一致。
+ * @param signal
  * @returns
  */
-export async function fetchModelConfig(): Promise<PublicModelConfig | null> {
+export async function fetchModelConfig(signal?: AbortSignal): Promise<PublicModelConfig | null> {
   try {
     const parsed = await requestJson('/api/model-config', {
+      signal,
       parse: (json) => ModelConfigResponseSchema.parse(json),
       fallbackMessage: '加载模型配置失败',
     });
     return parsed.configured ? parsed.config : null;
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     return null;
   }
 }
 
 /**
  * 获取当前用户的学习会话列表。
+ * @param signal
  * @returns
  */
-export async function fetchSessions(): Promise<LearningSession[]> {
+export async function fetchSessions(signal?: AbortSignal): Promise<LearningSession[]> {
   return requestJson('/api/sessions', {
+    signal,
     parse: parseSessionsList,
     fallbackMessage: '加载学习会话失败',
   });

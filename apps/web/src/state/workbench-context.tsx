@@ -375,7 +375,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   const healthQuery = useQuery({
     queryKey: queryKeys.health,
-    queryFn: fetchHealthStatus,
+    queryFn: ({ signal }) => fetchHealthStatus(signal),
     // 仅在浏览器端取数，SSR 阶段保持既有初始 loading 语义且不发请求
     enabled: isClient,
     staleTime: 0,
@@ -387,16 +387,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const healthLoading = healthQuery.isPending || healthQuery.isFetching;
 
   const modelConfigQuery = useQuery({
-    queryKey: queryKeys.modelConfig(userId ?? 'anonymous'),
-    queryFn: fetchModelConfig,
+    queryKey: queryKeys.modelConfig(userId),
+    queryFn: ({ signal }) => fetchModelConfig(signal),
     enabled: isClient && authReady && userId !== null,
     staleTime: 5 * 60 * 1000,
   });
   const modelConfig = user ? (modelConfigQuery.data ?? null) : null;
 
   const sessionsQuery = useQuery({
-    queryKey: queryKeys.sessions(userId ?? 'anonymous'),
-    queryFn: fetchSessions,
+    queryKey: queryKeys.sessions(userId),
+    queryFn: ({ signal }) => fetchSessions(signal),
     enabled: isClient && authReady && userId !== null,
     staleTime: 30 * 1000,
     refetchOnWindowFocus: true,
@@ -404,17 +404,26 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const sessions = user ? (sessionsQuery.data ?? EMPTY_SESSIONS) : EMPTY_SESSIONS;
   const sessionsLoaded = Boolean(user) && (sessionsQuery.isSuccess || sessionsQuery.isError);
 
+  const updateSessionsCache = useCallback(
+    (updater: (previous: LearningSession[]) => LearningSession[]) => {
+      if (!userId) return;
+      const key = queryKeys.sessions(userId);
+      queryClient.setQueryData<LearningSession[]>(key, (previous) =>
+        updater(previous ?? EMPTY_SESSIONS),
+      );
+      // 以服务器返回的列表与排序为准
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
+    [queryClient, userId],
+  );
+
   const { mutateAsync: createSessionMutate } = useMutation({
     mutationFn: createSessionRequest,
     onSuccess: (created) => {
-      if (!userId) return;
-      const key = queryKeys.sessions(userId);
-      queryClient.setQueryData<LearningSession[]>(key, (prev) => [
+      updateSessionsCache((previous) => [
         created,
-        ...(prev ?? EMPTY_SESSIONS).filter((item) => item.id !== created.id),
+        ...previous.filter((item) => item.id !== created.id),
       ]);
-      // 以服务器返回的排序为准
-      void queryClient.invalidateQueries({ queryKey: key });
     },
   });
 
@@ -422,24 +431,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     mutationFn: (input: { sessionId: string; title: string }) =>
       renameSessionRequest(input.sessionId, input.title),
     onSuccess: (updated) => {
-      if (!userId) return;
-      const key = queryKeys.sessions(userId);
-      queryClient.setQueryData<LearningSession[]>(key, (prev) =>
-        (prev ?? EMPTY_SESSIONS).map((item) => (item.id === updated.id ? updated : item)),
+      updateSessionsCache((previous) =>
+        previous.map((item) => (item.id === updated.id ? updated : item)),
       );
-      void queryClient.invalidateQueries({ queryKey: key });
     },
   });
 
   const { mutateAsync: deleteSessionMutate } = useMutation({
     mutationFn: deleteSessionRequest,
     onSuccess: (_result, sessionId) => {
-      if (!userId) return;
-      const key = queryKeys.sessions(userId);
-      queryClient.setQueryData<LearningSession[]>(key, (prev) =>
-        (prev ?? EMPTY_SESSIONS).filter((item) => item.id !== sessionId),
-      );
-      void queryClient.invalidateQueries({ queryKey: key });
+      updateSessionsCache((previous) => previous.filter((item) => item.id !== sessionId));
     },
   });
 
@@ -1208,17 +1209,27 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const saved = await saveModelConfigMutate(input);
       setActiveSessionKind('live');
 
-      try {
-        if (!userId) throw new Error('缺少当前用户');
-        const list = await queryClient.fetchQuery({
-          queryKey: queryKeys.sessions(userId),
-          queryFn: fetchSessions,
-          staleTime: 0,
-        });
-        if (list[0]) {
+      let list: LearningSession[] | null = null;
+      if (userId) {
+        try {
+          list = await queryClient.fetchQuery({
+            queryKey: queryKeys.sessions(userId),
+            queryFn: ({ signal }) => fetchSessions(signal),
+            staleTime: 0,
+          });
+        } catch {
+          // 列表读取失败时仍按既有行为尝试新建会话，下面统一兜底
+        }
+      }
+      if (list?.[0]) {
+        try {
           await loadSessionDetail(list[0].id);
           return saved;
+        } catch {
+          // 详情读取失败时继续走下方兜底
         }
+      }
+      try {
         const created = await createSessionMutate({
           title: '新学习会话',
           modelProvider: saved.provider,
@@ -1280,13 +1291,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     try {
       await clearModelConfigMutate();
     } catch {
-      // 网络失败仍清空本地内存态，避免界面卡在已配置状态
+      // 清除失败时不修改查询缓存与本地会话现场，保持服务器与界面一致
+      return;
     }
-    if (userId) {
-      queryClient.setQueryData(queryKeys.modelConfig(userId), null);
-      // 保留原有「清除配置后会话侧栏清空」的本地表现，后续仍以服务器返回为准
-      queryClient.setQueryData<LearningSession[]>(queryKeys.sessions(userId), EMPTY_SESSIONS);
-    }
+    if (userId) queryClient.setQueryData(queryKeys.modelConfig(userId), null);
     cleanupLocalStream();
     setActiveSessionId(null);
     setSessionLabs([]);

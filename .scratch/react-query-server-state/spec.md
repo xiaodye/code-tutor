@@ -1,6 +1,6 @@
 # 引入 React Query 统一服务端状态规格说明书
 
-Status: ready-for-agent
+Status: implemented
 
 ## Problem Statement
 
