@@ -3,7 +3,7 @@ import { createApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { createDatabaseClient, type DatabaseClient } from '../src/db/client.js';
 import { createRedisClient, type RedisClient } from '../src/redis/client.js';
-
+import { parseEncryptionKey } from '../src/security/crypto.js';
 import type { ResearchServiceDeps } from '../src/services/research.service.js';
 
 /** 集成测试专用固定 32 字节 hex 主密钥 */
@@ -41,6 +41,7 @@ export function createIntegrationTestContext(
   const app = createApp({
     database,
     redis,
+    encryptionKey: parseEncryptionKey(env.APP_ENCRYPTION_KEY),
     corsOrigins: options.corsOrigins,
     llm: fakeLlm,
     labGenTimeoutMs: options.labGenTimeoutMs,

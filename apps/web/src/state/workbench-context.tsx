@@ -12,12 +12,13 @@ import {
   type LessonDocument,
   type LessonSelectionQuote,
   type LessonStageMode,
-  type ModelConfig,
-  ModelConfigSchema,
+  ModelConfigResponseSchema,
+  type PublicModelConfig,
   type ResearchStepRecord,
   type SandboxEmitMilestoneMessage,
   type SandboxRuntimeErrorMessage,
   type SandboxSyncStateMessage,
+  type SaveModelConfigInput,
   SessionDetailResponseSchema,
   type ThemeMode,
   type TurnToolCallRecord,
@@ -33,6 +34,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { useAuth } from '../auth/auth-context';
 import {
   consumeSseResponse,
   readActiveTurnResume,
@@ -134,9 +136,9 @@ interface WorkbenchContextValue {
   setThemePreference: (next: ThemePreference) => void;
   hasModelConfig: boolean;
   activeSessionKind: ActiveSessionKind;
-  modelConfig: ModelConfig | null;
-  saveModelConfig: (config: ModelConfig) => Promise<void>;
-  clearModelConfig: () => void;
+  modelConfig: PublicModelConfig | null;
+  saveModelConfig: (config: SaveModelConfigInput) => Promise<PublicModelConfig>;
+  clearModelConfig: () => Promise<void>;
   activeDemo: DemoId;
   selectDemoSession: (demo: DemoId) => void;
   stageMode: LessonStageMode;
@@ -215,20 +217,6 @@ interface WorkbenchContextValue {
   closeSettings: () => void;
 }
 
-const MODEL_CONFIG_STORAGE_KEY = 'codetutor.modelConfig';
-
-function readStoredModelConfig(): ModelConfig | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(MODEL_CONFIG_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = ModelConfigSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * 根据当前选中的内置只读示例生成初始苏格拉底引导消息列表。
  * @param demoId 内置精品演示课件 ID
@@ -253,7 +241,7 @@ function buildInitialMessages(demoId: DemoId): ChatMessage[] {
  * @param idSuffix 消息唯一后缀
  * @returns
  */
-function buildLiveWelcomeMessages(config: ModelConfig, idSuffix: string): ChatMessage[] {
+function buildLiveWelcomeMessages(config: PublicModelConfig, idSuffix: string): ChatMessage[] {
   return [
     {
       id: `live-welcome-${idSuffix}`,
@@ -365,8 +353,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     isCompactViewport,
     () => false,
   );
+  const { user, authReady } = useAuth();
   const [compactDrawerOpen, setCompactDrawerOpen] = useState<boolean>(false);
-  const [modelConfig, setModelConfig] = useState<ModelConfig | null>(null);
+  const [modelConfig, setModelConfig] = useState<PublicModelConfig | null>(null);
   const [activeSessionKind, setActiveSessionKind] = useState<ActiveSessionKind>('demo');
   const [activeDemo, setActiveDemoState] = useState<DemoId>('dijkstra');
   const [stageMode, setStageModeState] = useState<LessonStageMode>('reading');
@@ -621,7 +610,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const ensureLiveSession = useCallback(
-    async (cfg: ModelConfig): Promise<string> => {
+    async (cfg: PublicModelConfig): Promise<string> => {
       if (activeSessionId) return activeSessionId;
       const res = await fetch('/api/sessions', {
         method: 'POST',
@@ -935,20 +924,49 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [openStagePanel],
   );
 
-  // 客户端初始化：恢复本地模型配置、历史会话与可能中断的 SSE 断点重放
+  // 客户端初始化与登录态同步：仅从服务端拉取脱敏模型配置，登出时立即清空内存态
   useEffect(() => {
-    const stored = readStoredModelConfig();
-    if (!stored) return;
+    if (!authReady) return;
+    if (!user) {
+      let cancelled = false;
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        cleanupLocalStream();
+        setModelConfig(null);
+        setSessions([]);
+        setActiveSessionId(null);
+        setSessionLabs([]);
+        setActiveLabId(null);
+        setSessionLesson(null);
+        if (activeViewRef.current.kind === 'live') {
+          setActiveSessionKind('demo');
+          setActiveDemoState('dijkstra');
+          setHealing(INITIAL_HEALING);
+          setBridge(INITIAL_BRIDGE);
+          setMessages(buildInitialMessages('dijkstra'));
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
 
     let cancelled = false;
     void (async () => {
-      await Promise.resolve();
-      if (cancelled) return;
-      setModelConfig(stored);
-      setActiveSessionKind('live');
-
       try {
-        const res = await fetch('/api/sessions');
+        const configRes = await fetch('/api/model-config', { credentials: 'include' });
+        if (!configRes.ok || cancelled) return;
+        const parsed = ModelConfigResponseSchema.safeParse(await configRes.json());
+        if (!parsed.success || cancelled) return;
+        if (!parsed.data.configured) {
+          setModelConfig(null);
+          return;
+        }
+        const remoteConfig = parsed.data.config;
+        setModelConfig(remoteConfig);
+        setActiveSessionKind('live');
+
+        const res = await fetch('/api/sessions', { credentials: 'include' });
         if (!res.ok || cancelled) return;
         const body = (await res.json()) as { sessions: unknown[] };
         const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
@@ -962,7 +980,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           setActiveSessionId(null);
           setSessionLabs([]);
           setActiveLabId(null);
-          setMessages(buildLiveWelcomeMessages(stored, 'ready'));
+          setMessages(buildLiveWelcomeMessages(remoteConfig, 'ready'));
         }
 
         if (resume && !cancelled) {
@@ -1004,7 +1022,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [handleSseEnvelope, loadSessionDetail]);
+  }, [authReady, cleanupLocalStream, handleSseEnvelope, loadSessionDetail, user]);
 
   const createNewSession = useCallback(async () => {
     if (!modelConfig) {
@@ -1126,33 +1144,44 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   );
 
   const saveModelConfig = useCallback(
-    async (config: ModelConfig) => {
-      try {
-        window.localStorage.setItem(MODEL_CONFIG_STORAGE_KEY, JSON.stringify(config));
-      } catch {
-        // Ignore storage write errors.
+    async (input: SaveModelConfigInput): Promise<PublicModelConfig> => {
+      const saveRes = await fetch('/api/model-config', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!saveRes.ok) {
+        const errBody = (await saveRes.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(errBody?.message ?? '保存模型配置失败');
       }
-      setModelConfig(config);
+      const parsed = ModelConfigResponseSchema.parse(await saveRes.json());
+      if (!parsed.configured) {
+        throw new Error('保存模型配置失败');
+      }
+      const saved = parsed.config;
+      setModelConfig(saved);
       setActiveSessionKind('live');
 
       try {
-        const listRes = await fetch('/api/sessions');
+        const listRes = await fetch('/api/sessions', { credentials: 'include' });
         if (listRes.ok) {
           const body = (await listRes.json()) as { sessions: unknown[] };
           const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
           setSessions(list);
           if (list[0]) {
             await loadSessionDetail(list[0].id);
-            return;
+            return saved;
           }
         }
         const createRes = await fetch('/api/sessions', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: '新学习会话',
-            modelProvider: config.provider,
-            modelName: config.model,
+            modelProvider: saved.provider,
+            modelName: saved.model,
           }),
         });
         if (createRes.ok) {
@@ -1161,14 +1190,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           setActiveSessionId(created.id);
         }
       } catch {
-        // Fallback cleanly if backend isn't running yet.
+        // Fallback cleanly if session endpoints are unavailable.
       }
 
       setSessionLabs([]);
       setActiveLabId(null);
       setHealing(INITIAL_HEALING);
       setBridge(INITIAL_BRIDGE);
-      setMessages(buildLiveWelcomeMessages(config, `${Date.now()}`));
+      setMessages(buildLiveWelcomeMessages(saved, `${Date.now()}`));
+      return saved;
     },
     [loadSessionDetail],
   );
@@ -1209,12 +1239,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setPendingScrollSectionId(null);
   }, []);
 
-  const clearModelConfig = useCallback(() => {
-    try {
-      window.localStorage.removeItem(MODEL_CONFIG_STORAGE_KEY);
-    } catch {
-      // Ignore storage removal errors.
-    }
+  const clearModelConfig = useCallback(async () => {
+    await fetch('/api/model-config', {
+      method: 'DELETE',
+      credentials: 'include',
+    }).catch(() => {
+      // 网络失败仍清空本地内存态，避免界面卡在已配置状态
+    });
     cleanupLocalStream();
     setModelConfig(null);
     setSessions([]);
