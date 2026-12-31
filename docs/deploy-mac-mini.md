@@ -65,9 +65,10 @@ Tailscale ACL 需允许 `tag:ci` 访问 Mac Mini 的 22 端口。
 
 ### 3. Cloudflare Tunnel
 
-Mac Mini 上原有一条 dashboard 远程托管的 `Mac-mini-m4` tunnel，CLI 无法给它追加
-ingress，因此本项目单独创建一条本地配置 tunnel `code-tutor`，公网域名
-`tutor.x-pages.cc.cd`。脚本会复用已有 tunnel、写入配置与 LaunchAgent，并幂等更新 DNS：
+Mac Mini 上已有 dashboard 远程托管的 `Mac-mini-m4` tunnel（LaunchDaemon 常驻，承载
+`ssh`、`monitor`、`app`、`s3`、`etf` 等路由）。本项目直接复用该 tunnel，只通过
+Cloudflare tunnel 配置 API 追加一条 `tutor.x-pages.cc.cd -> http://127.0.0.1:7303`，
+不新建 tunnel、不新增 LaunchAgent。脚本会先备份现有配置，再幂等更新 ingress 与 DNS：
 
 ```bash
 cd ~/apps/code-tutor
@@ -75,11 +76,20 @@ bash scripts/setup-cloudflare-tunnel-mac-mini.sh
 # 可选覆盖：TUNNEL_HOSTNAME=tutor.example.com ORIGIN_URL=http://127.0.0.1:7303 ...
 ```
 
-生成的文件：
+统一后的 ingress：
 
-- `~/.cloudflared/code-tutor.yml`：ingress 指向 `http://127.0.0.1:7303`
-- `~/Library/LaunchAgents/com.cloudflare.cloudflared.code-tutor.plist`
-- `~/Library/Logs/cloudflared-code-tutor.{out,err}.log`
+```text
+ssh.x-pages.cc.cd      -> ssh://127.0.0.1:22
+monitor.x-pages.cc.cd  -> http://127.0.0.1:8090
+app.x-pages.cc.cd      -> http://127.0.0.1:7302
+s3.x-pages.cc.cd       -> http://127.0.0.1:7313
+etf.x-pages.cc.cd      -> http://127.0.0.1:8765
+tutor.x-pages.cc.cd    -> http://127.0.0.1:7303
+*                      -> http_status:404
+```
+
+脚本通过 `~/.cloudflared/cert.pem` 中的账号级 tunnel API token 读取和更新现有配置，
+原配置备份在 `~/.cloudflared/backups/`。
 
 隧道只监听回环端口，不直接暴露 Postgres/Redis/SearXNG；公网访问走 Cloudflare 的 HTTPS。
 如需访问控制，可在 Cloudflare Zero Trust 中给该 hostname 加 Access 策略。
@@ -142,5 +152,5 @@ ssh macmini 'cd ~/apps/code-tutor && docker compose --profile deploy ps -a'
 - **Tunnel 正常但 502/404**：
   `docker compose --profile deploy ps -a` 查看 gateway/web/server 是否 healthy；
   `docker compose --profile deploy logs --tail=100 gateway web server`；
-  `launchctl print gui/$(id -u)/com.cloudflare.cloudflared.code-tutor` 查看隧道进程。
+  `pgrep -fl cloudflared` 与 `/Library/Logs/com.cloudflare.cloudflared.err.log` 查看现有隧道进程。
 - **`.env` 缺失 `POSTGRES_PASSWORD`**：部署脚本会告警并使用 compose 默认值，公网部署应补齐随机密码。
