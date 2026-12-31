@@ -79,6 +79,44 @@ export const ResearchStepRecordSchema = z.object({
 /** 单条自主联网调研轨迹记录 */
 export type ResearchStepRecord = z.infer<typeof ResearchStepRecordSchema>;
 
+/** 持久化在 PostgreSQL 中的交互课件历史版本摘要 Schema */
+export const InteractiveLabVersionSummarySchema = z.object({
+  /** 版本快照主键（UUID） */
+  id: z.string().uuid(),
+  /** 所属交互课件主键（UUID） */
+  labId: z.string().uuid(),
+  /** 课件版本号（从 1 起递增） */
+  version: z.number().int().positive(),
+  /** 本次生成或增量迭代的变更说明 */
+  summary: z.string(),
+  /** 触发该版本的助手回合主键（可为空） */
+  turnId: z.string().uuid().nullable(),
+  /** 快照创建时间（ISO-8601 UTC 字符串） */
+  createdAt: z.string(),
+});
+/** 交互课件历史版本摘要 */
+export type InteractiveLabVersionSummary = z.infer<typeof InteractiveLabVersionSummarySchema>;
+
+/** 恢复或切换交互课件历史版本入参 Schema */
+export const RestoreLabVersionInputSchema = z.object({
+  /** 可选目标版本号；省略时默认回退至上一历史版本 */
+  version: z.number().int().positive().optional(),
+});
+/** 恢复交互课件版本入参 */
+export type RestoreLabVersionInput = z.infer<typeof RestoreLabVersionInputSchema>;
+
+/** 交互课件历史版本列表响应 Schema */
+export const LabVersionsResponseSchema = z.object({
+  /** 目标交互课件 UUID */
+  labId: z.string().uuid(),
+  /** 当前激活版本号 */
+  currentVersion: z.number().int().positive(),
+  /** 按版本号倒序排列的历史版本摘要列表 */
+  versions: z.array(InteractiveLabVersionSummarySchema),
+});
+/** 交互课件历史版本列表响应 */
+export type LabVersionsResponse = z.infer<typeof LabVersionsResponseSchema>;
+
 /** 持久化在 PostgreSQL 中的交互式 HTML/Canvas 课件实体 Schema */
 export const InteractiveLabSchema = z.object({
   /** 交互课件主键（UUID） */
@@ -113,6 +151,8 @@ export const InteractiveLabSchema = z.object({
   createdAt: z.string(),
   /** 课件最近更新时间（ISO-8601 UTC 字符串） */
   updatedAt: z.string(),
+  /** 历史版本摘要列表（按版本号倒序，可选） */
+  versions: z.array(InteractiveLabVersionSummarySchema).optional(),
 });
 /** 持久化交互式课件实体 */
 export type InteractiveLab = z.infer<typeof InteractiveLabSchema>;
@@ -232,6 +272,8 @@ export const CreateTurnInputSchema = z.object({
   milestone: TurnMilestoneInputSchema.optional(),
   /** 若由活教材划词/选段落发起追问，携带原文与章节坐标 */
   selectionQuote: LessonSelectionQuoteSchema.optional(),
+  /** 当前操作实验所属的活教材章节标识（随里程碑/对话同步） */
+  sectionId: z.string().min(1).max(120).optional(),
 });
 /** 发起对话回合入参 */
 export type CreateTurnInput = z.infer<typeof CreateTurnInputSchema>;
@@ -369,6 +411,14 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     type: z.literal('lab_generated'),
     /** 完整持久化后的交互课件对象（前端收到后自动切换至交互课件舞台） */
     lab: InteractiveLabSchema,
+  }),
+  z.object({
+    /** 交互课件原地增量迭代或版本回退后的热替换事件 */
+    type: z.literal('lab_updated'),
+    /** 更新后的完整交互课件对象（含最新版本号与可选版本列表） */
+    lab: InteractiveLabSchema,
+    /** 本次迭代或回退说明 */
+    summary: z.string(),
   }),
   z.object({
     /** 课件自修复进度状态事件 */

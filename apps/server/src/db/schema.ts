@@ -237,6 +237,30 @@ export const interactiveLabs = pgTable('interactive_labs', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+/** 交互课件历史版本快照表（记录每次生成与原地增量迭代后的 HTML，支持一键回退与切换版本） */
+export const interactiveLabVersions = pgTable('interactive_lab_versions', {
+  /** 版本快照主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属交互课件外键（级联删除） */
+  labId: uuid('lab_id')
+    .notNull()
+    .references(() => interactiveLabs.id, { onDelete: 'cascade' }),
+  /** 所属学习会话外键（级联删除） */
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => learningSessions.id, { onDelete: 'cascade' }),
+  /** 触发该版本的助手回合主键（可为空） */
+  turnId: uuid('turn_id'),
+  /** 版本编号（从 1 起递增） */
+  version: integer('version').notNull(),
+  /** 该版本完整单文件 HTML 源码 */
+  html: text('html').notNull(),
+  /** 本次变更或迭代说明 */
+  summary: text('summary').notNull().default(''),
+  /** 快照创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 /** 活教材主文档表（单会话 1:1 绑定，作为当前会话结构化知识唯一真相源） */
 export const lessonDocuments = pgTable('lesson_documents', {
   /** 活教材文档主键（UUID） */

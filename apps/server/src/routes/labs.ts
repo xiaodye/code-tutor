@@ -1,5 +1,6 @@
 import {
   HealLabInputSchema,
+  RestoreLabVersionInputSchema,
   SyncLabSnapshotInputSchema,
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
@@ -35,6 +36,42 @@ export function createLabRoutes(labService: LabService) {
       throw err;
     }
   });
+
+  router.get('/labs/:id/versions', async (c) => {
+    const id = c.req.param('id');
+    if (!UuidParamSchema.safeParse(id).success) {
+      return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
+    }
+    try {
+      const versions = await labService.listLabVersions(id);
+      return c.json(versions, 200);
+    } catch (err) {
+      if (err instanceof LabNotFoundError) {
+        return c.json({ code: err.code, message: err.message }, 404);
+      }
+      throw err;
+    }
+  });
+
+  router.post(
+    '/labs/:id/versions/restore',
+    zValidator('json', RestoreLabVersionInputSchema),
+    async (c) => {
+      const id = c.req.param('id');
+      if (!UuidParamSchema.safeParse(id).success) {
+        return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
+      }
+      try {
+        const restored = await labService.restoreLabVersion(id, c.req.valid('json').version);
+        return c.json(restored, 200);
+      } catch (err) {
+        if (err instanceof LabNotFoundError) {
+          return c.json({ code: err.code, message: err.message }, 404);
+        }
+        throw err;
+      }
+    },
+  );
 
   router.patch('/labs/:id/snapshot', zValidator('json', SyncLabSnapshotInputSchema), async (c) => {
     const id = c.req.param('id');

@@ -34,6 +34,8 @@ const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 通用全学科研究型活教�
 
 const TOOL_LABELS: Record<string, string> = {
   generate_interactive_lab: '正在生成交互式实验课件...',
+  create_interactive_lab: '正在构建新章节交互实验...',
+  update_interactive_lab: '正在原地增量迭代交互实验...',
   create_living_textbook: '正在编写活教材...',
   patch_living_textbook: '正在局部修订活教材...',
   web_search: '正在自主联网检索资料...',
@@ -187,11 +189,16 @@ export function createTutorService(deps: TutorServiceDependencies) {
       deps.sseBus.markActive(turnId);
 
       // 异步执行 Pi Agent，保证 HTTP 路由可立即挂接 SSE 流读取并支持随时中断与重连
+      const historyLabsSummary = detail.labs.map(
+        (lab) =>
+          `labId=${lab.id} sectionId=${lab.sectionId} title="${lab.title}" v${lab.version} status=${lab.status}`,
+      );
       void this.executeAgentTurn({
         sessionId,
         turnId,
         userTurnId: userTurn.id,
         historyTurns: detail.turns,
+        historyLabsSummary,
         userContent,
         input,
         latestSnapshot,
@@ -254,6 +261,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       turnId: string;
       userTurnId: string;
       historyTurns: TurnRecord[];
+      historyLabsSummary: string[];
       userContent: string;
       input: CreateTurnInput;
       latestSnapshot: BridgeSnapshot | null;
@@ -339,8 +347,168 @@ export function createTutorService(deps: TutorServiceDependencies) {
         },
       };
 
-      // 构造主 Pi Agent 工具集合：交互课件生成 + 活教材构建 + 零额外 Key 自主联网调研工具
-      const tools: AgentTool<any>[] = [generateLabTool];
+      // 构造主 Pi Agent 工具集合：交互课件生成/迭代 + 活教材构建/修订 + 零额外 Key 自主联网调研工具
+      const createInteractiveLabParams = Type.Object({
+        sectionId: Type.String({ description: '锚定在活教材中的目标章节 sectionId' }),
+        title: Type.String({ description: '实验标题' }),
+        objective: Type.String({ description: '实验教学目标摘要' }),
+        prompt: Type.String({ description: '交互参数、动态图表、模拟器或测验详细要求' }),
+      });
+
+      const createInteractiveLabTool: AgentTool<typeof createInteractiveLabParams> = {
+        name: 'create_interactive_lab',
+        label: '在章节中新增交互实验',
+        description:
+          '在活教材指定章节下新增一个轻量实验入口卡，并在后台通过独立模型子调用异步生成交互课件（严禁将 HTML 写入主对话）。',
+        parameters: createInteractiveLabParams,
+        async execute(toolCallId, params, signal) {
+          const placeholder = await deps.labService.createLabPlaceholder({
+            sessionId,
+            turnId,
+            sectionId: params.sectionId,
+            title: params.title,
+            objective: params.objective,
+            prompt: params.prompt,
+          });
+          labState.current = placeholder;
+
+          await deps.sseBus.publish(turnId, sessionId, {
+            type: 'lab_placeholder_created',
+            lab: placeholder,
+          });
+
+          const combinedSignal = signal
+            ? AbortSignal.any([signal, turnAbortController.signal])
+            : turnAbortController.signal;
+
+          const task = deps.labService
+            .populateLabPlaceholder(placeholder.id, {
+              title: params.title,
+              objective: params.objective,
+              prompt: params.prompt,
+              modelConfig: input.modelConfig,
+              signal: combinedSignal,
+            })
+            .then(async (readyLab) => {
+              labState.current = readyLab;
+              await deps.sseBus.publish(turnId, sessionId, {
+                type: 'lab_generated',
+                lab: readyLab,
+              });
+              await emitChangeCard({
+                cardId: `card-${toolCallId}-new-lab`,
+                targetType: 'lab',
+                sectionId: readyLab.sectionId,
+                labId: readyLab.id,
+                version: readyLab.version,
+                summary: `已在 §${readyLab.sectionId} 新增实验「${readyLab.title}」`,
+                changeKind: 'created',
+              });
+            })
+            .catch(async (err) => {
+              if (combinedSignal.aborted) return;
+              const reason = err instanceof Error ? err.message : String(err);
+              await deps.sseBus.publish(turnId, sessionId, {
+                type: 'lab_healing_status',
+                labId: placeholder.id,
+                status: 'failed',
+                attempt: 0,
+                maxAttempts: 2,
+                circuitBroken: false,
+                message: `交互实验后台构建失败：${reason}`,
+              });
+            });
+          backgroundLabTasks.push(task);
+
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  labId: placeholder.id,
+                  sectionId: placeholder.sectionId,
+                  title: placeholder.title,
+                  status: 'generating',
+                  note: '实验骨架占位已插入目标章节，后台独立子调用正在生成。请在对话中用 1~2 句告知用户即可，严禁输出 HTML。',
+                }),
+              },
+            ],
+            details: { labId: placeholder.id, sectionId: placeholder.sectionId },
+          };
+        },
+      };
+
+      const updateInteractiveLabParams = Type.Object({
+        labId: Type.Optional(
+          Type.String({ description: '目标交互课件 UUID（省略时默认当前活跃实验）' }),
+        ),
+        instruction: Type.String({
+          description: '对现有实验的具体增量改动要求（如新增滑块、对比模式、测验）',
+        }),
+        summary: Type.String({ description: '面向学习者的简短版本变更说明' }),
+      });
+
+      const updateInteractiveLabTool: AgentTool<typeof updateInteractiveLabParams> = {
+        name: 'update_interactive_lab',
+        label: '原地增量迭代交互实验',
+        description:
+          '通过独立模型子调用基于当前实验 HTML 与改动指令生成 v(N+1) 并热替换沙箱，保留历史快照供回退，严禁将 HTML 写入主对话。',
+        parameters: updateInteractiveLabParams,
+        async execute(toolCallId, params, signal) {
+          const targetLabId = params.labId ?? ctx.effectiveLabId ?? labState.current?.id;
+          if (!targetLabId) {
+            throw new Error('当前会话尚无可迭代的交互课件，请先调用 create_interactive_lab 创建。');
+          }
+          const updated = await deps.labService.iterateLab({
+            labId: targetLabId,
+            turnId,
+            instruction: params.instruction,
+            summary: params.summary,
+            modelConfig: input.modelConfig,
+            signal,
+          });
+          labState.current = updated;
+
+          await deps.sseBus.publish(turnId, sessionId, {
+            type: 'lab_updated',
+            lab: updated,
+            summary: params.summary,
+          });
+          await emitChangeCard({
+            cardId: `card-${toolCallId}-upd-lab`,
+            targetType: 'lab',
+            sectionId: updated.sectionId,
+            labId: updated.id,
+            version: updated.version,
+            summary: `${params.summary}（v${updated.version}）`,
+            changeKind: 'updated',
+          });
+
+          // 严禁把完整 HTML 回传主对话上下文，仅返回精简版本元数据
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  labId: updated.id,
+                  version: updated.version,
+                  title: updated.title,
+                  sectionId: updated.sectionId,
+                  summary: params.summary,
+                  note: '交互实验已原地迭代并热替换，历史版本已保留可随时回退。请在对话中仅用 2 句引导体验改动。',
+                }),
+              },
+            ],
+            details: { labId: updated.id, version: updated.version },
+          };
+        },
+      };
+
+      const tools: AgentTool<any>[] = [
+        generateLabTool,
+        createInteractiveLabTool,
+        updateInteractiveLabTool,
+      ];
 
       if (deps.lessonRepo) {
         const lessonRepo = deps.lessonRepo;
@@ -787,12 +955,15 @@ export function createTutorService(deps: TutorServiceDependencies) {
           const contextLines: string[] = [];
           if (ctx.latestSnapshot) {
             contextLines.push(
-              `[最新交互课件画布快照 syncState] ${JSON.stringify(ctx.latestSnapshot)}`,
+              `[最新交互课件画布快照 syncState] ${ctx.input.sectionId ? `sectionId=${ctx.input.sectionId} ` : ''}${JSON.stringify(ctx.latestSnapshot)}`,
             );
+          }
+          if (ctx.historyLabsSummary.length > 0) {
+            contextLines.push(`[当前会话已挂载实验] ${ctx.historyLabsSummary.join('；')}`);
           }
           if (input.milestone) {
             contextLines.push(
-              `[里程碑唤醒事件] kind=${input.milestone.kind}, summary=${input.milestone.summary}`,
+              `[里程碑唤醒事件] kind=${input.milestone.kind}${ctx.input.sectionId ? `, sectionId=${ctx.input.sectionId}` : ''}, summary=${input.milestone.summary}`,
             );
           }
           if (weakConceptSummary.length > 0) {
@@ -910,21 +1081,25 @@ export function createTutorService(deps: TutorServiceDependencies) {
           const summary =
             event.toolName === 'generate_interactive_lab' && labState.current
               ? `已生成交互课件「${labState.current.title}」`
-              : event.toolName === 'create_living_textbook' && lessonState.current
-                ? `已生成活教材《${lessonState.current.title}》（${lessonState.current.sections.length} 章）`
-                : event.toolName === 'patch_living_textbook' && lessonState.current
-                  ? `已局部修订活教材（v${lessonState.current.version}）`
-                  : event.toolName === 'web_search' && matchingStep
-                    ? matchingStep.status === 'done'
-                      ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
-                      : `检索已降级：${matchingStep.queryOrUrl}`
-                    : event.toolName === 'fetch_webpage' && matchingStep
-                      ? matchingStep.status === 'done'
-                        ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
-                        : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
-                      : event.isError
-                        ? `工具 ${event.toolName} 执行失败`
-                        : `已完成 ${event.toolName}`;
+              : event.toolName === 'create_interactive_lab' && labState.current
+                ? `已新增实验「${labState.current.title}」`
+                : event.toolName === 'update_interactive_lab' && labState.current
+                  ? `已迭代实验「${labState.current.title}」→ v${labState.current.version}`
+                  : event.toolName === 'create_living_textbook' && lessonState.current
+                    ? `已生成活教材《${lessonState.current.title}》（${lessonState.current.sections.length} 章）`
+                    : event.toolName === 'patch_living_textbook' && lessonState.current
+                      ? `已局部修订活教材（v${lessonState.current.version}）`
+                      : event.toolName === 'web_search' && matchingStep
+                        ? matchingStep.status === 'done'
+                          ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
+                          : `检索已降级：${matchingStep.queryOrUrl}`
+                        : event.toolName === 'fetch_webpage' && matchingStep
+                          ? matchingStep.status === 'done'
+                            ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
+                            : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
+                          : event.isError
+                            ? `工具 ${event.toolName} 执行失败`
+                            : `已完成 ${event.toolName}`;
           toolCalls.push({
             toolCallId: event.toolCallId,
             toolName: event.toolName,
