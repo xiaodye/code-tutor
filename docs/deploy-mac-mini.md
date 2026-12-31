@@ -91,6 +91,7 @@ bash scripts/setup-cloudflare-tunnel-mac-mini.sh
 ```dotenv
 POSTGRES_PASSWORD=<随机值>
 NPM_REGISTRY=https://registry.npmmirror.com
+SEARXNG_IMAGE=docker.m.daocloud.io/searxng/searxng:latest
 ```
 
 已有 `.env` 不会被覆盖。后续如需切换 npm 源可把 `NPM_REGISTRY` 改为
@@ -100,7 +101,8 @@ NPM_REGISTRY=https://registry.npmmirror.com
 构建下载统一走国内链路：npm 依赖使用 `.env` 中的 `NPM_REGISTRY`（默认
 `https://registry.npmmirror.com`）；Mac Mini 的 Docker Desktop 已配置
 `https://docker.1ms.run/` registry mirror，`node:22-alpine`、`nginx:1.27-alpine`、
-`postgres:17-alpine`、`redis:7-alpine` 已在本机缓存，SearXNG 首次拉取也经该镜像。
+`postgres:17-alpine`、`redis:7-alpine` 已在本机缓存。SearXNG 通过可覆盖的
+`SEARXNG_IMAGE` 使用下载更快的 `docker.m.daocloud.io`，不消耗代理流量。
 
 ## 手动部署 / 重发
 

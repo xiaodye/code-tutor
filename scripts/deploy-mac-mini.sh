@@ -53,6 +53,8 @@ if [ ! -f ".env" ]; then
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 # 国内网络使用 npm 镜像源；如镜像不可用可改为 https://registry.npmjs.org
 NPM_REGISTRY=${NPM_REGISTRY:-https://registry.npmmirror.com}
+# 国内 Docker 镜像站；SearXNG 官方镜像体积较大，使用下载更快的国内镜像
+SEARXNG_IMAGE=${SEARXNG_IMAGE:-docker.m.daocloud.io/searxng/searxng:latest}
 EOF
   chmod 600 .env
   echo "==> Created ${REPO_DIR}/.env with a random PostgreSQL password"
