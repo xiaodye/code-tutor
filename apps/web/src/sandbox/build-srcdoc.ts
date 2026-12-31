@@ -14,6 +14,9 @@ export interface BuildSandboxSrcDocInput {
   assetBaseUrl: string;
 }
 
+/** 课件源码是否引用离线 Three.js 全局命名空间标识符 */
+const THREE_REFERENCE_RE = /\bTHREE\b/;
+
 /**
  * 安全序列化内联脚本 JSON 字面量，避免 `<` 提前闭合 `<script>` 标签。
  * @param value
@@ -34,6 +37,9 @@ function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
   const versionJson = escapeInlineScriptJson(TUTOR_BRIDGE_VERSION);
   const tokenJson = escapeInlineScriptJson(input.channelToken);
   const initialThemeJson = escapeInlineScriptJson(input.theme);
+  const threeScript = THREE_REFERENCE_RE.test(input.html)
+    ? `<script src="${base}/vendor/three/three.min.js"></script>`
+    : '';
 
   return `
 <style id="warm-tutor-sandbox-theme">
@@ -44,6 +50,7 @@ ${SANDBOX_DESIGN_KIT_CSS}
 <script src="${base}/vendor/katex/katex.min.js"></script>
 <script src="${base}/vendor/mermaid/mermaid.min.js"></script>
 <script src="${base}/vendor/chartjs/chart.umd.min.js"></script>
+${threeScript}
 <script>
 (function () {
   var PROTOCOL = ${protocolJson};
@@ -114,6 +121,23 @@ ${SANDBOX_DESIGN_KIT_CSS}
     version: VERSION,
     getTheme: function () {
       return currentTheme;
+    },
+    supportsWebGL: function () {
+      try {
+        var canvas = document.createElement('canvas');
+        var gl =
+          canvas.getContext('webgl2') ||
+          canvas.getContext('webgl') ||
+          canvas.getContext('experimental-webgl');
+        if (!gl) return false;
+        var loseContext = gl.getExtension ? gl.getExtension('WEBGL_lose_context') : null;
+        if (loseContext && typeof loseContext.loseContext === 'function') {
+          loseContext.loseContext();
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
     },
     onThemeChange: function (listener) {
       if (typeof listener !== 'function') return function () {};

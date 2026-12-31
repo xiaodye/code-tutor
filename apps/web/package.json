@@ -52,8 +52,10 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.0.1",
+    "esbuild": "^0.28.2",
     "nitro": "3.0.261211-rc",
     "oxc-transform-react": "^0.164.0",
+    "three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.0.0"
   }
