@@ -93,6 +93,12 @@ const REQUIRED_3D_PROMPT_PHRASES = [
   '深空',
   '--ct-*',
   'syncState',
+  'base64',
+  '径向渐变',
+  '方块',
+  '环境光',
+  '主光源',
+  '视口优先',
 ];
 
 describe('3D interactive labs: ESM import validation & prompt orchestration', () => {
