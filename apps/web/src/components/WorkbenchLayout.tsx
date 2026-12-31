@@ -94,7 +94,6 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     }
   }, [clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
 
-  const effectiveStageMode: LessonStageMode = stageMode;
   const hasAvailableLab = activeSessionKind === 'demo' || Boolean(activeLab);
   const demoLesson = getDemoLesson(activeDemo);
   const activeLesson = activeSessionKind === 'demo' ? demoLesson.document : sessionLesson;
@@ -111,13 +110,13 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     Boolean(sessionLesson) &&
     (sessionLesson?.version ?? 0) > 1 &&
     latestLessonRevision?.changeKind !== 'undone' &&
-    effectiveStageMode !== 'lab';
+    stageMode !== 'lab';
   const showLessonHistory =
     !isMemoryRoute &&
     activeSessionKind === 'live' &&
     Boolean(sessionLesson) &&
     (lessonRevisions.length > 1 || (sessionLesson?.version ?? 0) > 1) &&
-    effectiveStageMode !== 'lab';
+    stageMode !== 'lab';
 
   const isDesktopDualSplit = !isCompact && layout.chatOpen && layout.stageOpen;
   const { containerRef, clampedChatRatio, isDragging, resizerHandlers } = useSplitResizer({
@@ -249,7 +248,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                     >
                       {STAGE_MODE_OPTIONS.map((opt) => {
                         const Icon = opt.icon;
-                        const selected = effectiveStageMode === opt.id;
+                        const selected = stageMode === opt.id;
                         const disabled = opt.id !== 'reading' && !hasAvailableLab;
                         return (
                           <button
@@ -272,7 +271,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                       })}
                     </div>
 
-                    {effectiveStageMode === 'lab' && activeLabSectionId ? (
+                    {stageMode === 'lab' && activeLabSectionId ? (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -388,7 +387,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                   </div>
                 ) : null}
 
-                {!isMemoryRoute && effectiveStageMode !== 'lab' ? (
+                {!isMemoryRoute && stageMode !== 'lab' ? (
                   <Button
                     isIconOnly
                     size="sm"

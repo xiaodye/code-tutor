@@ -93,7 +93,7 @@ test.describe('FSRS Knowledge Graph & React Flow visualization', () => {
             {
               id: 'e-3',
               conceptId: 'n-dijkstra',
-              source: 'Dijkstra 交互实验',
+              source: 'Dijkstra 交互式课件',
               verdict: 'learning',
               summary: '完成绕障寻路。',
               payload: {},

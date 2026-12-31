@@ -121,9 +121,10 @@ function summarizeToolExecution(input: {
 }): string {
   const { toolName, isError, lab, lesson, researchStep } = input;
   const formatters: Record<string, () => string | null> = {
-    generate_interactive_lab: () => (lab ? `已生成交互课件「${lab.title}」` : null),
-    create_interactive_lab: () => (lab ? `已新增实验「${lab.title}」` : null),
-    update_interactive_lab: () => (lab ? `已迭代实验「${lab.title}」→ v${lab.version}` : null),
+    generate_interactive_lab: () => (lab ? `已生成交互式课件「${lab.title}」` : null),
+    create_interactive_lab: () => (lab ? `已新增交互式课件「${lab.title}」` : null),
+    update_interactive_lab: () =>
+      lab ? `已迭代交互式课件「${lab.title}」→ v${lab.version}` : null,
     create_living_textbook: () =>
       lesson ? `已生成活教材《${lesson.title}》（${lesson.sections.length} 章）` : null,
     patch_living_textbook: () => (lesson ? `已局部修订活教材（v${lesson.version}）` : null),
