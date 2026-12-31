@@ -2,16 +2,20 @@ import type { LlmStreamPort } from '@code-tutor/shared';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { DatabaseClient } from './db/client.js';
+import { createResolveAuthMiddleware, type AuthVariables } from './middleware/auth.js';
 import type { RedisClient } from './redis/client.js';
 import { createSseEventBus } from './redis/sse-bus.js';
+import { createAuthRepository } from './repositories/auth.repository.js';
 import { createLessonRepository } from './repositories/lesson.repository.js';
 import { createMemoryRepository } from './repositories/memory.repository.js';
 import { createSessionRepository } from './repositories/session.repository.js';
+import { createAuthRoutes } from './routes/auth.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createLabRoutes } from './routes/labs.js';
 import { createMemoryRoutes } from './routes/memory.js';
 import { createObservabilityRoutes } from './routes/observability.js';
 import { createSessionRoutes } from './routes/sessions.js';
+import { createAuthService } from './services/auth.service.js';
 import { createHealthService } from './services/health.service.js';
 import { createLabService } from './services/lab.service.js';
 import { createLedgerService } from './services/ledger.service.js';
@@ -25,6 +29,8 @@ export interface AppDependencies {
   database: DatabaseClient;
   /** Redis 客户端 */
   redis: RedisClient;
+  /** 可选额外允许的 CORS Origin 列表 */
+  corsOrigins?: string[];
   /** 可选最外层 LLM 流式调用端口（集成测试中注入 Fake Stream） */
   llm?: LlmStreamPort;
   /** 可选覆盖课件生成与原地修改单次超时（毫秒，默认 90000） */
@@ -37,23 +43,50 @@ export interface AppDependencies {
   researchOptions?: Omit<ResearchServiceDeps, 'searxngBaseUrl'>;
 }
 
+const LOCAL_DEV_ORIGIN_RE = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/;
+
+function resolveCorsOrigin(
+  origin: string,
+  requestUrl: string,
+  configuredOrigins: ReadonlySet<string>,
+): string | null {
+  if (!origin) return null;
+  if (configuredOrigins.has(origin)) return origin;
+  if (LOCAL_DEV_ORIGIN_RE.test(origin)) return origin;
+  try {
+    const reqOrigin = new URL(requestUrl).origin;
+    if (origin === reqOrigin) return origin;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /**
- * 组装完整的 CodeTutor 后端 Hono 应用（健康检查、FSRS 图谱、Pi 流式私教与交互课件自修复路由）。
+ * 组装完整的 CodeTutor 后端 Hono 应用（健康检查、认证、FSRS 图谱、Pi 流式私教与交互课件自修复路由）。
  * @param deps 基础设施客户端与测试接缝配置
  * @returns
  */
 export function createApp(deps: AppDependencies) {
-  const app = new Hono();
+  const app = new Hono<{ Variables: AuthVariables }>();
+  const configuredOrigins = new Set(
+    (deps.corsOrigins ?? []).map((item) => item.trim()).filter(Boolean),
+  );
 
   app.use(
     '/api/*',
     cors({
-      origin: '*',
+      origin: (origin, c) => resolveCorsOrigin(origin, c.req.url, configuredOrigins),
+      credentials: true,
       allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Last-Event-ID', 'Authorization'],
       exposeHeaders: ['X-Turn-Id'],
     }),
   );
+
+  const authRepo = createAuthRepository(deps.database);
+  const authService = createAuthService(authRepo);
+  app.use('/api/*', createResolveAuthMiddleware(authService));
 
   const researchService = createResearchService({
     searxngBaseUrl: deps.searxngBaseUrl ?? 'http://127.0.0.1:8888',
@@ -89,6 +122,7 @@ export function createApp(deps: AppDependencies) {
   });
 
   app.route('/api', createHealthRoutes(healthService));
+  app.route('/api', createAuthRoutes(authService));
   app.route('/api', createMemoryRoutes(memoryService));
   app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
   app.route('/api', createLabRoutes(labService));

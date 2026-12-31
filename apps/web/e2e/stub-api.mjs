@@ -33,6 +33,11 @@ const server = createServer((req, res) => {
     return;
   }
 
+  if (method === 'GET' && url.pathname === '/api/auth/me') {
+    sendJson(res, 401, { code: 'UNAUTHORIZED', message: '未登录' });
+    return;
+  }
+
   if (method === 'GET' && url.pathname === '/api/memory/graph') {
     // 返回不满足 MemoryGraphResponseSchema 的 200 响应，触发前端回退到预置演示图谱；
     // 直接返回空图谱会让依赖“到期复习角标”的离线用例失去种子数据。
