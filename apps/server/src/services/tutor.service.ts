@@ -39,7 +39,8 @@ const SOCRATIC_SYSTEM_PROMPT = `你是 WarmTutor 通用全学科研究型活教�
 1. **过程与结果严格分流铁律**：所有系统性讲解、公式推导、完整代码、数据对比表格与参考来源引用，一律通过 \`create_living_textbook\` 等活教材工具写入右侧活教材；左侧对话正文仅输出 2~4 句口语化直觉点拨与启发式提问，严禁在聊天流中重复复述教材大段正文。
 2. **先调研后备课**：遇到新技术、近期概念、论文细节或用户直接贴入的 URL 时，先调用 \`web_search\` / \`fetch_webpage\` 核验权威来源，再在活教材正文中标注行内角标 \`[1]\`、\`[2]\` 并附 \`citations\` 参考来源清单。
 3. **首轮一步到位 + 核心交互实验**：首次讲解一个新主题时，一次性调用 \`create_living_textbook\` 输出结构清晰的多章节初版教材，并在最适合动手验证的章节声明 \`lab\` 占位锚点（后台将通过独立子调用异步生成交互课件，不会污染主对话上下文）。
-4. **苏格拉底式陪伴**：零碎名词确认、临时追问与反问留在左侧对话中简短回应；若上下文附带交互课件快照或里程碑事件，结合当前参数精准点拨。`;
+4. **苏格拉底式陪伴**：零碎名词确认、临时追问与反问留在左侧对话中简短回应；若上下文附带交互课件快照或里程碑事件，结合当前参数精准点拨。
+5. **2D 优先、按需 3D**：交互课件默认保持清晰高效的 Canvas 2D / SVG / Chart.js 2D 表达；仅当主题涉及三维空间几何、立体结构、天体运动、分子构型、三维物理场或多元曲面，必须借助立体视角与多角度观察才能理解时，才在课件 prompt 中明确要求使用沙箱离线注入的 window.THREE 渲染，并写清三维观察要素、预设视角与可调空间参数（如地轴倾角、公转角度）。其余概念不要为炫技滥用 3D。无论 2D 还是 3D，完整 HTML 均由独立子调用生成，主对话只回传精简元数据，严禁写入或复述 HTML。`;
 
 const TOOL_LABELS: Record<string, string> = {
   generate_interactive_lab: '正在生成交互式课件...',
@@ -462,14 +463,17 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const generateLabParams = Type.Object({
         title: Type.String({ description: '课件标题' }),
         objective: Type.String({ description: '核心教学目标' }),
-        prompt: Type.String({ description: '交互参数、步进控制与可视化细节要求' }),
+        prompt: Type.String({
+          description:
+            '交互参数、步进控制与可视化细节要求；涉及三维空间几何、天体运动、分子构型或三维物理场时，明确三维观察视角与可调空间参数并使用 window.THREE，其余概念保持 2D 表达',
+        }),
       });
 
       const generateLabTool: AgentTool<typeof generateLabParams> = {
         name: 'generate_interactive_lab',
         label: '生成交互式课件',
         description:
-          '通过独立模型子调用生成单文件自包含交互式 HTML/Canvas/SVG 实验课件，仅返回精简元数据。',
+          '通过独立模型子调用生成单文件自包含交互式 HTML/Canvas/SVG 实验课件（确需立体视角时使用沙箱离线注入的 window.THREE，2D 能讲清优先 2D），仅返回精简元数据。',
         parameters: generateLabParams,
         async execute(_toolCallId, params, signal) {
           const lab = await deps.labService.generateLab({
@@ -518,14 +522,17 @@ export function createTutorService(deps: TutorServiceDependencies) {
         sectionId: Type.String({ description: '锚定在活教材中的目标章节 sectionId' }),
         title: Type.String({ description: '实验标题' }),
         objective: Type.String({ description: '实验教学目标摘要' }),
-        prompt: Type.String({ description: '交互参数、动态图表、模拟器或测验详细要求' }),
+        prompt: Type.String({
+          description:
+            '交互参数、动态图表、模拟器或测验详细要求；确需三维空间直觉时写明三维观察视角与空间参数并使用 window.THREE，否则优先 2D',
+        }),
       });
 
       const createInteractiveLabTool: AgentTool<typeof createInteractiveLabParams> = {
         name: 'create_interactive_lab',
         label: '在章节中新增交互式课件',
         description:
-          '在活教材指定章节下新增一个交互式课件入口卡，并在后台通过独立模型子调用异步生成交互式课件（严禁将 HTML 写入主对话）。',
+          '在活教材指定章节下新增一个交互式课件入口卡，并在后台通过独立模型子调用异步生成交互式课件（空间问题可用沙箱离线注入的 window.THREE，否则优先 2D；严禁将 HTML 写入主对话）。',
         parameters: createInteractiveLabParams,
         async execute(toolCallId, params, signal) {
           const placeholder = await scheduleBackgroundLab({
@@ -563,7 +570,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
           Type.String({ description: '目标交互课件 UUID（省略时默认当前活跃实验）' }),
         ),
         instruction: Type.String({
-          description: '对现有实验的具体增量改动要求（如新增滑块、对比模式、测验）',
+          description:
+            '对现有实验的具体增量改动要求（如新增滑块、对比模式、测验，或 2D 与 3D 视角之间的原地升级）',
         }),
         summary: Type.String({ description: '面向学习者的简短修改摘要' }),
       });
