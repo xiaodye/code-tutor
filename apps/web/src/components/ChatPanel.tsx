@@ -21,9 +21,15 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getDemoDefinition } from '../demos/registry';
-import { useModelConfigState, useSessionListState } from '../query/use-server-state';
+import { useModelConfigView, useSessionListView } from '../query/use-server-state';
 import { useLayoutStore } from '../state/layout-store';
-import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
+import {
+  useChatState,
+  useSessionViewState,
+  useStageState,
+  useWorkbenchActions,
+  useWorkbenchUiState,
+} from '../state/workbench-provider';
 import { ResearchTraceCard } from './ResearchTraceCard';
 
 interface ChatPanelProps {
@@ -33,45 +39,50 @@ interface ChatPanelProps {
 }
 
 export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanelProps) {
-  const { hasModelConfig } = useModelConfigState();
-  const { sessions } = useSessionListState();
+  const { hasModelConfig } = useModelConfigView();
+  const { sessions } = useSessionListView();
   const { stageOpen, toggleStagePanel } = useLayoutStore(
     useShallow((state) => ({
       stageOpen: state.stageOpen,
       toggleStagePanel: state.toggleStagePanel,
     })),
   );
+  const { messages, isStreaming, toggleChatPanel } = useChatState(
+    useShallow((state) => ({
+      messages: state.messages,
+      isStreaming: state.isStreaming,
+      toggleChatPanel: state.toggleChatPanel,
+    })),
+  );
   const {
     activeSessionKind,
     activeSessionId,
-    messages,
-    isStreaming,
     activeDemo,
-    sessionLesson,
     pendingSelectionQuote,
     setPendingSelectionQuote,
-    selectLab,
     setStageMode,
     requestScrollToSection,
-    openSettings,
-    setCompactDrawerOpen,
-    toggleChatPanel,
-  } = useWorkbenchState(
+  } = useSessionViewState(
     useShallow((state) => ({
       activeSessionKind: state.activeSessionKind,
       activeSessionId: state.activeSessionId,
-      messages: state.messages,
-      isStreaming: state.isStreaming,
       activeDemo: state.activeDemo,
-      sessionLesson: state.sessionLesson,
       pendingSelectionQuote: state.pendingSelectionQuote,
       setPendingSelectionQuote: state.setPendingSelectionQuote,
-      selectLab: state.selectLab,
       setStageMode: state.setStageMode,
       requestScrollToSection: state.requestScrollToSection,
+    })),
+  );
+  const { sessionLesson, selectLab } = useStageState(
+    useShallow((state) => ({
+      sessionLesson: state.sessionLesson,
+      selectLab: state.selectLab,
+    })),
+  );
+  const { openSettings, setCompactDrawerOpen } = useWorkbenchUiState(
+    useShallow((state) => ({
       openSettings: state.openSettings,
       setCompactDrawerOpen: state.setCompactDrawerOpen,
-      toggleChatPanel: state.toggleChatPanel,
     })),
   );
   const { createNewSession, sendMessage, distillMessageToLesson, stopStreaming } =

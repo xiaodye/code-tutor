@@ -18,9 +18,14 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/auth-context';
-import { useHealthStatusView, useModelConfigState } from '../query/use-server-state';
+import { useHealthStatusView, useModelConfigView } from '../query/use-server-state';
 import { useResolvedTheme, useThemeStore, type ThemePreference } from '../state/theme-store';
-import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
+import {
+  useChatState,
+  useStageState,
+  useWorkbenchActions,
+  useWorkbenchUiState,
+} from '../state/workbench-provider';
 import type { SettingsTab } from '../state/workbench-store';
 
 interface SettingsModalProps {
@@ -115,8 +120,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
 function SettingsModalDialog({ onClose }: { onClose: () => void }) {
   const { isHealthDegraded } = useHealthStatusView();
-  const settingsTab = useWorkbenchState((state) => state.settingsTab);
-  const setSettingsTab = useWorkbenchState((state) => state.setSettingsTab);
+  const settingsTab = useWorkbenchUiState((state) => state.settingsTab);
+  const setSettingsTab = useWorkbenchUiState((state) => state.setSettingsTab);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -210,7 +215,7 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
 
 function ModelSettingsTab({ onClose }: { onClose: () => void }) {
   const { user, openAuthModal } = useAuth();
-  const { modelConfig, hasModelConfig } = useModelConfigState();
+  const { modelConfig, hasModelConfig } = useModelConfigView();
   const { saveModelConfig, clearModelConfig } = useWorkbenchActions();
   const [provider, setProvider] = useState<ModelProvider>(modelConfig?.provider ?? 'openai');
   const [modelName, setModelName] = useState(modelConfig?.model ?? 'gpt-4.1');
@@ -575,8 +580,8 @@ function SystemStatusTab() {
     isResearchDegraded,
     refreshHealth,
   } = useHealthStatusView();
-  const totalTokens = useWorkbenchState((state) => state.totalTokens);
-  const bridge = useWorkbenchState((state) => state.bridge);
+  const totalTokens = useChatState((state) => state.totalTokens);
+  const bridge = useStageState((state) => state.bridge);
   const { user } = useAuth();
   const [ledgerState, setLedgerState] = useState<{
     userId: string;

@@ -29,7 +29,7 @@ import {
 import { useMemo, useState } from 'react';
 import { useIsClient } from '../state/use-is-client';
 import { useResolvedTheme } from '../state/theme-store';
-import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
+import { useSessionViewState, useWorkbenchActions } from '../state/workbench-provider';
 import { computeDagLayout } from './demo-seed';
 import { useMemoryGraph } from './useMemoryGraph';
 
@@ -363,9 +363,9 @@ function resolveBuiltinDemoTarget(slug: string): { demoId: DemoId; sectionId: st
 export function MemoryGraphCanvas() {
   const isClient = useIsClient();
   const theme = useResolvedTheme();
-  const selectDemoSession = useWorkbenchState((state) => state.selectDemoSession);
-  const requestScrollToSection = useWorkbenchState((state) => state.requestScrollToSection);
-  const setStageMode = useWorkbenchState((state) => state.setStageMode);
+  const selectDemoSession = useSessionViewState((state) => state.selectDemoSession);
+  const requestScrollToSection = useSessionViewState((state) => state.requestScrollToSection);
+  const setStageMode = useSessionViewState((state) => state.setStageMode);
   const { selectSession, startTargetedReviewSession } = useWorkbenchActions();
   const navigate = useNavigate();
   const {

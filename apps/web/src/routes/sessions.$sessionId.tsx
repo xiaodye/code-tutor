@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useEffect } from 'react';
 import { useAuth } from '../auth/auth-context';
 import { LearningStage } from '../components/LearningStage';
-import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
+import { useSessionViewState, useWorkbenchActions } from '../state/workbench-provider';
 
 export const Route = createFileRoute('/sessions/$sessionId')({
   component: SessionStageRoute,
@@ -13,8 +13,8 @@ export const Route = createFileRoute('/sessions/$sessionId')({
 function SessionStageRoute() {
   const { sessionId } = Route.useParams();
   const { user, authReady } = useAuth();
-  const activeSessionId = useWorkbenchState((state) => state.activeSessionId);
-  const sessionLoadError = useWorkbenchState((state) => state.sessionLoadError);
+  const activeSessionId = useSessionViewState((state) => state.activeSessionId);
+  const sessionLoadError = useSessionViewState((state) => state.sessionLoadError);
   const { selectSession, suppressNextAutoRedirect } = useWorkbenchActions();
   const navigate = useNavigate();
 

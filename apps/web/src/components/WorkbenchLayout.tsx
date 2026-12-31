@@ -16,7 +16,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { getDemoLesson } from '../demos/demo-lessons';
 import { useIsCompact, useLayoutStore } from '../state/layout-store';
 import { useSplitResizer } from '../state/use-split-resizer';
-import { useActiveLab, useWorkbenchState } from '../state/workbench-provider';
+import {
+  useActiveLab,
+  useChatState,
+  useSessionViewState,
+  useStageState,
+  useWorkbenchUiState,
+} from '../state/workbench-provider';
 import { ChatPanel } from './ChatPanel';
 import { SessionSidebar } from './SessionSidebar';
 import { SettingsModal } from './SettingsModal';
@@ -54,41 +60,45 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
       toggleStagePanel: state.toggleStagePanel,
     })),
   );
+  const { toggleChatPanel, hasUnreadChat: hasUnreadChatState } = useChatState(
+    useShallow((state) => ({
+      toggleChatPanel: state.toggleChatPanel,
+      hasUnreadChat: state.hasUnreadChat,
+    })),
+  );
+  const { setCompactDrawerOpen, isSettingsOpen, closeSettings } = useWorkbenchUiState(
+    useShallow((state) => ({
+      setCompactDrawerOpen: state.setCompactDrawerOpen,
+      isSettingsOpen: state.isSettingsOpen,
+      closeSettings: state.closeSettings,
+    })),
+  );
   const {
-    setCompactDrawerOpen,
-    toggleChatPanel,
-    clearAutoSwitchSignal,
-    isSettingsOpen,
-    closeSettings,
     activeSessionKind,
     activeSessionId,
     activeDemo,
-    sessionLesson,
     stageMode,
     setStageMode,
     lessonTocOpen,
     setLessonTocOpen,
     requestScrollToSection,
-    lastAutoSwitchedLabId,
-    hasUnreadChat: hasUnreadChatState,
-  } = useWorkbenchState(
+  } = useSessionViewState(
     useShallow((state) => ({
-      setCompactDrawerOpen: state.setCompactDrawerOpen,
-      toggleChatPanel: state.toggleChatPanel,
-      clearAutoSwitchSignal: state.clearAutoSwitchSignal,
-      isSettingsOpen: state.isSettingsOpen,
-      closeSettings: state.closeSettings,
       activeSessionKind: state.activeSessionKind,
       activeSessionId: state.activeSessionId,
       activeDemo: state.activeDemo,
-      sessionLesson: state.sessionLesson,
       stageMode: state.stageMode,
       setStageMode: state.setStageMode,
       lessonTocOpen: state.lessonTocOpen,
       setLessonTocOpen: state.setLessonTocOpen,
       requestScrollToSection: state.requestScrollToSection,
+    })),
+  );
+  const { sessionLesson, lastAutoSwitchedLabId, clearAutoSwitchSignal } = useStageState(
+    useShallow((state) => ({
+      sessionLesson: state.sessionLesson,
       lastAutoSwitchedLabId: state.lastAutoSwitchedLabId,
-      hasUnreadChat: state.hasUnreadChat,
+      clearAutoSwitchSignal: state.clearAutoSwitchSignal,
     })),
   );
   const activeLab = useActiveLab();

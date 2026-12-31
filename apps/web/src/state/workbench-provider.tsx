@@ -50,7 +50,6 @@ import { applyThemeToDocument, useResolvedTheme } from './theme-store';
 import { useIsClient } from './use-is-client';
 import {
   buildDemoMilestoneReply,
-  buildInitialMessages,
   buildLiveWelcomeMessages,
   formatMilestoneLabel,
   type ChatMessage,
@@ -62,6 +61,10 @@ import {
   type WorkbenchStoreApi,
   type WorkbenchStoreState,
 } from './workbench-store';
+import type { ChatSlice } from './workbench-store/chat-slice';
+import type { SessionViewSlice } from './workbench-store/session-view-slice';
+import type { StageSlice } from './workbench-store/stage-slice';
+import type { WorkbenchUiSlice } from './workbench-store/ui-slice';
 
 /** 工作台异步编排动作：网络、SSE 与多步骤流程，不持有服务端缓存副本 */
 export interface WorkbenchActions {
@@ -130,7 +133,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const isClient = useIsClient();
   // 健康检查始终过期，必须由 Provider 持有唯一观察者，避免组件挂载时重复请求
   useHealthStatus();
-  const { modelConfig } = useModelConfigState();
+  useModelConfigState();
   const { sessions, isSuccess: sessionsQuerySucceeded } = useSessionListState();
 
   const theme = useResolvedTheme();
@@ -149,19 +152,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const resumeAttemptedForUserRef = useRef<string | null>(null);
   const suppressAutoRedirectRef = useRef<boolean>(false);
 
-  const modelConfigRef = useRef<PublicModelConfig | null>(modelConfig);
-  const sessionsRef = useRef<LearningSession[]>(sessions);
-  const userIdRef = useRef<string | null>(userId);
-  useEffect(() => {
-    modelConfigRef.current = modelConfig;
-  }, [modelConfig]);
-  useEffect(() => {
-    sessionsRef.current = sessions;
-  }, [sessions]);
-  useEffect(() => {
-    userIdRef.current = userId;
-  }, [userId]);
-
   const updateSessionsCache = useCallback(
     (updater: (previous: LearningSession[]) => LearningSession[]) => {
       if (!userId) return;
@@ -172,6 +162,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     },
     [queryClient, userId],
   );
+
+  const getModelConfig = useCallback((): PublicModelConfig | null => {
+    if (!userId) return null;
+    return (
+      queryClient.getQueryData<PublicModelConfig | null>(queryKeys.modelConfig(userId)) ?? null
+    );
+  }, [queryClient, userId]);
+
+  const getSessions = useCallback((): LearningSession[] => {
+    if (!userId) return [];
+    return queryClient.getQueryData<LearningSession[]>(queryKeys.sessions(userId)) ?? [];
+  }, [queryClient, userId]);
 
   const { mutateAsync: createSessionMutate } = useMutation({
     mutationFn: createSessionRequest,
@@ -222,7 +224,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, [store]);
 
   const refreshSessionsList = useCallback(async (): Promise<LearningSession[]> => {
-    const uid = userIdRef.current;
+    const uid = userId;
     if (!uid) return [];
     const key = queryKeys.sessions(uid);
     try {
@@ -231,16 +233,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     } catch {
       return queryClient.getQueryData<LearningSession[]>(key) ?? [];
     }
-  }, [queryClient]);
+  }, [queryClient, userId]);
 
   const loadSessionDetail = useCallback(
     async (sessionId: string): Promise<'ok' | 'not_found' | 'error'> => {
       const res = await fetch(`/api/sessions/${sessionId}`, { credentials: 'include' });
       if (!res.ok) {
         if (res.status === 404) {
-          const failed = store.getState();
-          failed.setSessionLoadError('not_found');
-          failed.setActiveSessionId(null);
+          const state = store.getState();
+          state.setSessionLoadError('not_found');
+          state.setActiveSessionId(null);
           return 'not_found';
         }
         store.getState().setSessionLoadError('error');
@@ -427,9 +429,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       } else if (payload.type === 'lesson_stream_delta') {
         const d = payload.delta;
         useLayoutStore.getState().openStagePanel();
-        store.setState((state) => ({
-          stageMode: state.stageMode === 'lab' ? 'reading' : state.stageMode,
-        }));
+        if (store.getState().stageMode === 'lab') {
+          store.getState().setStageModeDirect('reading');
+        }
         s.setSessionLesson((prev) => {
           const base: LessonDocument = prev ?? {
             id: `streaming-${envelope.sessionId}`,
@@ -479,9 +481,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           summary: payload.summary,
         });
         useLayoutStore.getState().openStagePanel();
-        store.setState((state) => ({
-          stageMode: state.stageMode === 'lab' ? 'reading' : state.stageMode,
-        }));
+        if (store.getState().stageMode === 'lab') {
+          store.getState().setStageModeDirect('reading');
+        }
       } else if (payload.type === 'lesson_change_card') {
         const card = payload.card;
         s.setMessages((prev) =>
@@ -629,20 +631,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       if (!user) {
         cleanupLocalStream();
         const s = store.getState();
-        s.setSessionLoadError(null);
         // 未登录且不在会话路由时，默认内置示例才是真实的当前视图；会话路由则等待登录回跳
         s.setIsDemoViewConfirmed(!window.location.pathname.startsWith('/sessions/'));
-        s.setActiveSessionId(null);
-        s.setSessionLabs([]);
-        s.setActiveLabId(null);
-        s.setSessionLesson(null);
-        if (s.activeSessionKind === 'live') {
-          s.setActiveSessionKind('demo');
-          s.setActiveDemo('dijkstra');
-          s.setHealing(INITIAL_HEALING);
-          s.setBridge(INITIAL_BRIDGE);
-          s.setMessages(buildInitialMessages('dijkstra'));
-        }
+        s.resetSessionRuntime({
+          mode: 'demo',
+          demoId: s.activeSessionKind === 'live' ? 'dijkstra' : s.activeDemo,
+        });
         return;
       }
       // 显式携带 ?demo= 时保留示例激活态；否则由会话定位流程决定是否高亮默认示例
@@ -717,7 +711,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   ]);
 
   const createNewSession = useCallback(async (): Promise<LearningSession | null> => {
-    const config = modelConfigRef.current;
+    const config = getModelConfig();
     if (!config) {
       store.getState().openSettings('model');
       return null;
@@ -746,7 +740,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     s.setBridge(INITIAL_BRIDGE);
     s.setMessages(buildLiveWelcomeMessages(config, created.id));
     return created;
-  }, [createSessionMutate, store]);
+  }, [createSessionMutate, getModelConfig, store]);
 
   const selectSession = loadSessionDetail;
 
@@ -761,8 +755,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const enterEmptyLiveState = useCallback(() => {
-    store.getState().enterEmptyLiveState(modelConfigRef.current);
-  }, [store]);
+    store.getState().resetSessionRuntime({
+      mode: 'live-empty',
+      modelConfig: getModelConfig(),
+    });
+  }, [getModelConfig, store]);
 
   const renameSession = useCallback(
     async (sessionId: string, nextTitle: string) => {
@@ -802,7 +799,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       store.getState().setActiveSessionKind('live');
 
       let list: LearningSession[] | null = null;
-      const uid = userIdRef.current;
+      const uid = userId;
       if (uid) {
         try {
           list = await queryClient.fetchQuery({
@@ -841,7 +838,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       s.setMessages(buildLiveWelcomeMessages(saved, `${Date.now()}`));
       return saved;
     },
-    [createSessionMutate, loadSessionDetail, queryClient, saveModelConfigMutate, store],
+    [createSessionMutate, loadSessionDetail, queryClient, saveModelConfigMutate, store, userId],
   );
 
   const clearModelConfig = useCallback(async () => {
@@ -851,24 +848,19 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       // 清除失败时不修改查询缓存与本地会话现场，保持服务器与界面一致
       return;
     }
-    const uid = userIdRef.current;
+    const uid = userId;
     if (uid) queryClient.setQueryData(queryKeys.modelConfig(uid), null);
     cleanupLocalStream();
     const s = store.getState();
-    s.setActiveSessionId(null);
-    s.setSessionLabs([]);
-    s.setActiveLabId(null);
-    s.setSessionLesson(null);
-
-    if (s.activeSessionKind === 'live') {
-      s.setActiveSessionKind('demo');
-      s.setActiveDemo('dijkstra');
+    const wasLive = s.activeSessionKind === 'live';
+    s.resetSessionRuntime({
+      mode: 'demo',
+      demoId: wasLive ? 'dijkstra' : s.activeDemo,
+    });
+    if (wasLive) {
       s.setIsDemoViewConfirmed(true);
-      s.setHealing(INITIAL_HEALING);
-      s.setBridge(INITIAL_BRIDGE);
-      s.setMessages(buildInitialMessages('dijkstra'));
     }
-  }, [cleanupLocalStream, clearModelConfigMutate, queryClient, store]);
+  }, [cleanupLocalStream, clearModelConfigMutate, queryClient, store, userId]);
 
   const runLiveTurn = useCallback(
     async (options: {
@@ -878,13 +870,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       selectionQuote?: LessonSelectionQuote;
       sessionIdOverride?: string;
     }) => {
-      const config = modelConfigRef.current;
+      const config = getModelConfig();
       if (!config) return;
       const sessionId = options.sessionIdOverride ?? (await ensureLiveSession(config));
       const existingState = store.getState();
       existingState.setActiveSessionKind('live');
       existingState.setActiveSessionId(sessionId);
-      const existingSession = sessionsRef.current.find((item) => item.id === sessionId);
+      const existingSession = getSessions().find((item) => item.id === sessionId);
       const shouldSyncTitle =
         !options.sessionIdOverride && (!existingSession || existingSession.title === '新学习会话');
 
@@ -1001,7 +993,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           writeActiveTurnResume(null);
         });
     },
-    [ensureLiveSession, handleSseEnvelope, refreshSessionsList, store],
+    [ensureLiveSession, getModelConfig, getSessions, handleSseEnvelope, refreshSessionsList, store],
   );
 
   const sendMessage = useCallback(
@@ -1009,25 +1001,25 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const trimmed = text.trim();
       if (!trimmed) return;
       const s = store.getState();
-      if (s.activeSessionKind !== 'live' || !modelConfigRef.current) return;
+      if (s.activeSessionKind !== 'live' || !getModelConfig()) return;
       const quote = options?.selectionQuote ?? s.pendingSelectionQuote ?? undefined;
       s.setPendingSelectionQuote(null);
       await runLiveTurn({ userDisplayText: trimmed, message: trimmed, selectionQuote: quote });
     },
-    [runLiveTurn, store],
+    [getModelConfig, runLiveTurn, store],
   );
 
   const distillMessageToLesson = useCallback(
     async (text: string) => {
       const excerpt = text.trim().slice(0, 600);
       const s = store.getState();
-      if (!excerpt || s.activeSessionKind !== 'live' || !modelConfigRef.current) return;
+      if (!excerpt || s.activeSessionKind !== 'live' || !getModelConfig()) return;
       await runLiveTurn({
         userDisplayText: `请将刚才这条洞察沉淀到右侧活教材的合适章节：${excerpt.slice(0, 80)}${excerpt.length > 80 ? '…' : ''}`,
         message: `请调用 patch_living_textbook 将以下对话洞察整理并局部沉淀到右侧活教材最合适的章节（保留未改动章节）：\n\n${excerpt}`,
       });
     },
-    [runLiveTurn, store],
+    [getModelConfig, runLiveTurn, store],
   );
 
   const startTargetedReviewSession = useCallback(
@@ -1037,7 +1029,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       notes?: string;
       evidenceSummary?: string;
     }): Promise<boolean> => {
-      const config = modelConfigRef.current;
+      const config = getModelConfig();
       if (!config) {
         store.getState().openSettings('model');
         return false;
@@ -1084,7 +1076,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       });
       return true;
     },
-    [createSessionMutate, runLiveTurn, store],
+    [createSessionMutate, getModelConfig, runLiveTurn, store],
   );
 
   const stopStreaming = useCallback(async () => {
@@ -1147,7 +1139,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         s.setHasUnreadChat(true);
       }
 
-      if (s.activeSessionKind === 'live' && modelConfigRef.current) {
+      if (s.activeSessionKind === 'live' && getModelConfig()) {
         void runLiveTurn({
           userDisplayText: msg.summary,
           milestone: msg,
@@ -1167,12 +1159,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         },
       ]);
     },
-    [runLiveTurn, store],
+    [getModelConfig, runLiveTurn, store],
   );
 
   const executeLabHeal = useCallback(
     async (labId: string, runtimeErr: SandboxRuntimeErrorMessage, manualRetry: boolean) => {
-      if (!modelConfigRef.current || healInFlightRef.current) return;
+      if (!getModelConfig() || healInFlightRef.current) return;
 
       const currentAttempts = autoHealAttemptsForLabRef.current.get(labId) ?? 0;
       if (!manualRetry && currentAttempts >= 2) {
@@ -1297,7 +1289,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           healInFlightRef.current = false;
         });
     },
-    [store],
+    [getModelConfig, store],
   );
 
   const handleSandboxRuntimeError = useCallback(
@@ -1317,7 +1309,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   const regenerateLab = useCallback(
     async (labId: string) => {
-      if (!modelConfigRef.current) {
+      if (!getModelConfig()) {
         store.getState().openSettings('model');
         return;
       }
@@ -1403,7 +1395,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           }
         });
     },
-    [store],
+    [getModelConfig, store],
   );
 
   const actions = useMemo<WorkbenchActions>(
@@ -1473,6 +1465,42 @@ function useWorkbenchStoreInstance(): WorkbenchStoreApi {
  */
 export function useWorkbenchState<T>(selector: (state: WorkbenchStoreState) => T): T {
   return useStore(useWorkbenchStoreInstance(), selector);
+}
+
+/**
+ * 订阅会话视图切片（当前会话来源、示例选择、舞台模式与划词引用）。
+ * @param selector 从会话视图切片中选择字段
+ * @returns
+ */
+export function useSessionViewState<T>(selector: (state: SessionViewSlice) => T): T {
+  return useWorkbenchState(selector);
+}
+
+/**
+ * 订阅对话切片（消息流、流式状态、累计 Token 与未读提示）。
+ * @param selector 从对话切片中选择字段
+ * @returns
+ */
+export function useChatState<T>(selector: (state: ChatSlice) => T): T {
+  return useWorkbenchState(selector);
+}
+
+/**
+ * 订阅课件与教材切片（交互课件、活教材、自愈与桥接遥测）。
+ * @param selector 从课件与教材切片中选择字段
+ * @returns
+ */
+export function useStageState<T>(selector: (state: StageSlice) => T): T {
+  return useWorkbenchState(selector);
+}
+
+/**
+ * 订阅工作台界面切片（窄屏会话抽屉与设置弹窗）。
+ * @param selector 从工作台界面切片中选择字段
+ * @returns
+ */
+export function useWorkbenchUiState<T>(selector: (state: WorkbenchUiSlice) => T): T {
+  return useWorkbenchState(selector);
 }
 
 /**

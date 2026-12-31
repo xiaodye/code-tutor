@@ -87,6 +87,14 @@ async function installAuthenticatedSessionApi(page: Page) {
     });
   });
 
+  await page.route(`**/api/sessions/${SESSION_ID}`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ session, turns: [], labs: [], lesson: null }),
+    });
+  });
+
   return session;
 }
 
@@ -235,6 +243,58 @@ test.describe('Zustand client state', () => {
 
     await page.waitForTimeout(300);
     expect(apiPaths).toHaveLength(before);
+  });
+
+  test('does not refetch sessions or model config when chat or settings remount after data becomes stale', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+      const realNow = Date.now.bind(Date);
+      let offset = 0;
+      (window as unknown as { advanceClientClock: (ms: number) => void }).advanceClientClock = (
+        ms,
+      ) => {
+        offset += ms;
+      };
+      Date.now = () => realNow() + offset;
+    });
+    await mockHealthyHealth(page);
+    await installAuthenticatedSessionApi(page);
+
+    const requestCounts = { sessions: 0, modelConfig: 0 };
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === '/api/sessions') requestCounts.sessions += 1;
+      if (url.pathname === '/api/model-config') requestCounts.modelConfig += 1;
+    });
+
+    await page.goto(`/sessions/${SESSION_ID}`);
+    await expect(page.getByTestId('chat-input')).toBeVisible();
+    await expect(page.getByTestId('sidebar-model-summary')).toContainText(
+      'deepseek/deepseek-reasoner',
+    );
+    await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
+    const before = { ...requestCounts };
+
+    await page.evaluate(() => {
+      (window as unknown as { advanceClientClock: (ms: number) => void }).advanceClientClock(
+        6 * 60 * 1000,
+      );
+    });
+
+    await page.getByTestId('collapse-chat-btn').click();
+    await expect(page.getByTestId('chat-panel')).toHaveCount(0);
+    await page.getByTestId('expand-chat-btn').click();
+    await expect(page.getByTestId('chat-panel')).toBeVisible();
+
+    await page.getByTestId('open-settings-btn').click();
+    await expect(page.getByTestId('settings-panel-model')).toBeVisible();
+    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('close-settings-btn').click();
+    await page.waitForTimeout(300);
+
+    expect(requestCounts).toEqual(before);
   });
 
   test('keeps streaming and messages intact across layout toggles, then clears runtime state on logout', async ({

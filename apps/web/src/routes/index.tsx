@@ -4,8 +4,8 @@ import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAuth } from '../auth/auth-context';
 import { LearningStage } from '../components/LearningStage';
-import { useSessionListState } from '../query/use-server-state';
-import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
+import { useSessionListView } from '../query/use-server-state';
+import { useSessionViewState, useWorkbenchActions } from '../state/workbench-provider';
 
 interface LabRouteSearch {
   demo?: string;
@@ -21,8 +21,8 @@ export const Route = createFileRoute('/')({
 function IndexStageRoute() {
   const { demo } = Route.useSearch();
   const { user, authReady } = useAuth();
-  const { sessions, sessionsLoaded } = useSessionListState();
-  const { activeDemo, selectDemoSession } = useWorkbenchState(
+  const { sessions, sessionsLoaded } = useSessionListView();
+  const { activeDemo, selectDemoSession } = useSessionViewState(
     useShallow((state) => ({
       activeDemo: state.activeDemo,
       selectDemoSession: state.selectDemoSession,

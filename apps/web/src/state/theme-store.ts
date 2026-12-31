@@ -1,7 +1,8 @@
 import type { ThemeMode } from '@code-tutor/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { persist, type PersistStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
+import { createLegacyPersistStorage } from './persisted-storage';
 
 /** 用户外观主题偏好（支持跟随操作系统、浅色或深色） */
 export type ThemePreference = 'system' | ThemeMode;
@@ -107,35 +108,15 @@ export interface ThemeStoreState {
 /**
  * 以现有原始字符串格式（light / dark / system）读写主题偏好，兼容历史数据并接入版本迁移入口。
  */
-const themeStorage: PersistStorage<PersistedThemeState> = {
-  getItem: (name) => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const raw = window.localStorage.getItem(name);
-      if (raw === null) return null;
-      return { state: { themePreference: parseThemePreference(raw) }, version: 0 };
-    } catch {
-      return null;
-    }
-  },
-  setItem: (name, value) => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(name, value.state.themePreference);
-    } catch {
-      // 忽略受限环境的存储写入异常
-    }
-  },
-  removeItem: (name) => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.removeItem(name);
-    } catch {
-      // 忽略受限环境的存储删除异常
-    }
-  },
-};
+const themeStorage = createLegacyPersistStorage<PersistedThemeState>({
+  decode: (raw) => ({ themePreference: parseThemePreference(raw) }),
+  encode: (state) => state.themePreference,
+});
 
+/**
+ * 订阅主题偏好 store；组件应按字段使用选择器，避免无关状态导致重渲染。
+ * @returns
+ */
 export const useThemeStore = create<ThemeStoreState>()(
   persist(
     (set) => ({

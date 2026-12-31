@@ -110,11 +110,13 @@ export function useHealthStatusView(): HealthStatusState {
 }
 
 /**
- * 读取当前登录用户的模型配置查询结果；未登录时不发请求。
- * 脱敏配置只存在查询缓存中，由本 Hook 暴露给展示与编排逻辑，不复制进客户端 store。
+ * 内部模型配置查询实现。
+ * Provider 以 enableFetch=true 持有唯一观察者；组件视图以 enableFetch=false 只读取缓存，
+ * 避免重新展开面板或重开设置时因新观察者挂载而二次请求。
+ * @param enableFetch 是否允许该观察者发起查询
  * @returns
  */
-export function useModelConfigState(): ModelConfigState {
+function useModelConfigQueryState(enableFetch: boolean): ModelConfigState {
   const { user, authReady } = useAuth();
   const isClient = useIsClient();
   const userId = user?.id ?? null;
@@ -122,7 +124,7 @@ export function useModelConfigState(): ModelConfigState {
   const modelConfigQuery = useQuery({
     queryKey: queryKeys.modelConfig(userId),
     queryFn: ({ signal }) => fetchModelConfig(signal),
-    enabled: isClient && authReady && userId !== null,
+    enabled: enableFetch && isClient && authReady && userId !== null,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -131,11 +133,29 @@ export function useModelConfigState(): ModelConfigState {
 }
 
 /**
- * 读取当前登录用户的会话列表查询结果；未登录时不发请求。
- * 列表只在查询缓存中维护，由本 Hook 暴露「已加载」等既有语义，不复制进客户端 store。
+ * 在 Provider 层持有当前登录用户模型配置的唯一查询观察者；未登录时不发请求。
  * @returns
  */
-export function useSessionListState(): SessionListState {
+export function useModelConfigState(): ModelConfigState {
+  return useModelConfigQueryState(true);
+}
+
+/**
+ * 读取全局模型配置查询结果供界面展示，不因组件挂载而发起新请求。
+ * @returns
+ */
+export function useModelConfigView(): ModelConfigState {
+  return useModelConfigQueryState(false);
+}
+
+/**
+ * 内部会话列表查询实现。
+ * Provider 以 enableFetch=true 持有唯一观察者；组件视图以 enableFetch=false 只读取缓存，
+ * 避免对话面板或路由组件重新挂载时因新观察者挂载而二次请求。
+ * @param enableFetch 是否允许该观察者发起查询
+ * @returns
+ */
+function useSessionListQueryState(enableFetch: boolean): SessionListState {
   const { user, authReady } = useAuth();
   const isClient = useIsClient();
   const userId = user?.id ?? null;
@@ -143,7 +163,7 @@ export function useSessionListState(): SessionListState {
   const sessionsQuery = useQuery({
     queryKey: queryKeys.sessions(userId),
     queryFn: ({ signal }) => fetchSessions(signal),
-    enabled: isClient && authReady && userId !== null,
+    enabled: enableFetch && isClient && authReady && userId !== null,
     staleTime: 30 * 1000,
     refetchOnWindowFocus: true,
   });
@@ -151,4 +171,20 @@ export function useSessionListState(): SessionListState {
   const sessions = user ? (sessionsQuery.data ?? EMPTY_SESSIONS) : EMPTY_SESSIONS;
   const sessionsLoaded = Boolean(user) && (sessionsQuery.isSuccess || sessionsQuery.isError);
   return { sessions, sessionsLoaded, isSuccess: sessionsQuery.isSuccess };
+}
+
+/**
+ * 在 Provider 层持有当前登录用户会话列表的唯一查询观察者；未登录时不发请求。
+ * @returns
+ */
+export function useSessionListState(): SessionListState {
+  return useSessionListQueryState(true);
+}
+
+/**
+ * 读取全局会话列表查询结果供侧栏、对话与路由展示，不因组件挂载而发起新请求。
+ * @returns
+ */
+export function useSessionListView(): SessionListState {
+  return useSessionListQueryState(false);
 }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { persist, type PersistStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
+import { createLegacyPersistStorage } from './persisted-storage';
 
 /** 工作台面板显隐与分屏比例持久化状态 */
 export interface PanelLayoutState {
@@ -159,39 +160,22 @@ export interface LayoutStoreState extends PanelLayoutState {
  * 以现有原始 JSON 格式读写布局偏好，既保留存储键与数据结构，也接入 zustand persist 的版本迁移入口。
  * 读取时执行旧数据兼容与不变量修复；写入时同样先校验再落盘。
  */
-const layoutStorage: PersistStorage<PanelLayoutState> = {
-  getItem: (name) => {
-    if (typeof window === 'undefined') return null;
+const layoutStorage = createLegacyPersistStorage<PanelLayoutState>({
+  decode: (raw) => {
     try {
-      const raw = window.localStorage.getItem(name);
-      if (!raw) return null;
       const parsed: unknown = JSON.parse(raw);
-      return {
-        state: sanitizePanelLayout(parsed as Partial<PanelLayoutState>, false),
-        version: 0,
-      };
+      return sanitizePanelLayout(parsed as Partial<PanelLayoutState>, false);
     } catch {
       return null;
     }
   },
-  setItem: (name, value) => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(name, JSON.stringify(sanitizePanelLayout(value.state, false)));
-    } catch {
-      // 忽略隐私模式或受限环境的存储写入异常
-    }
-  },
-  removeItem: (name) => {
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.removeItem(name);
-    } catch {
-      // 忽略受限环境的存储删除异常
-    }
-  },
-};
+  encode: (state) => JSON.stringify(sanitizePanelLayout(state, false)),
+});
 
+/**
+ * 订阅工作台布局偏好 store；组件应按字段使用选择器，避免无关布局变化导致重渲染。
+ * @returns
+ */
 export const useLayoutStore = create<LayoutStoreState>()(
   persist(
     (set) => ({

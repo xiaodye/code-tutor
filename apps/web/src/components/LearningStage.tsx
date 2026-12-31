@@ -19,7 +19,12 @@ import { LivingTextbookReader } from '../lesson/LivingTextbookReader';
 import { SandboxFrame } from '../sandbox/SandboxFrame';
 import { SANDBOX_DIAGNOSTICS_HTML } from '../sandbox/diagnostics-lab';
 import { useResolvedTheme } from '../state/theme-store';
-import { useActiveLab, useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
+import {
+  useActiveLab,
+  useSessionViewState,
+  useStageState,
+  useWorkbenchActions,
+} from '../state/workbench-provider';
 
 export interface LearningStageProps {
   demo?: string;
@@ -54,15 +59,8 @@ export function LearningStage({ demo }: LearningStageProps) {
     setLessonTocOpen,
     pendingScrollSectionId,
     clearScrollToSection,
-    sessionLabs,
-    sessionLesson,
-    recentLessonChange,
-    clearRecentLessonChange,
     setPendingSelectionQuote,
-    selectLab,
-    healing,
-    regeneratingLabId,
-  } = useWorkbenchState(
+  } = useSessionViewState(
     useShallow((state) => ({
       activeSessionKind: state.activeSessionKind,
       activeDemo: state.activeDemo,
@@ -72,11 +70,23 @@ export function LearningStage({ demo }: LearningStageProps) {
       setLessonTocOpen: state.setLessonTocOpen,
       pendingScrollSectionId: state.pendingScrollSectionId,
       clearScrollToSection: state.clearScrollToSection,
+      setPendingSelectionQuote: state.setPendingSelectionQuote,
+    })),
+  );
+  const {
+    sessionLabs,
+    sessionLesson,
+    recentLessonChange,
+    clearRecentLessonChange,
+    selectLab,
+    healing,
+    regeneratingLabId,
+  } = useStageState(
+    useShallow((state) => ({
       sessionLabs: state.sessionLabs,
       sessionLesson: state.sessionLesson,
       recentLessonChange: state.recentLessonChange,
       clearRecentLessonChange: state.clearRecentLessonChange,
-      setPendingSelectionQuote: state.setPendingSelectionQuote,
       selectLab: state.selectLab,
       healing: state.healing,
       regeneratingLabId: state.regeneratingLabId,

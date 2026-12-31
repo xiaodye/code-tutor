@@ -23,12 +23,16 @@ import { DEMO_LIST } from '../demos/registry';
 import { useDueReviewCount } from '../memory/use-due-review-count';
 import {
   useHealthStatusView,
-  useModelConfigState,
-  useSessionListState,
+  useModelConfigView,
+  useSessionListView,
 } from '../query/use-server-state';
 import { useIsCompact, useLayoutStore } from '../state/layout-store';
 import { formatRelativeSessionTime, groupSessionsByTime } from '../state/session-grouping';
-import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
+import {
+  useSessionViewState,
+  useWorkbenchActions,
+  useWorkbenchUiState,
+} from '../state/workbench-provider';
 import { BrandMark } from './BrandMark';
 import { DeleteSessionModal } from './DeleteSessionModal';
 
@@ -62,9 +66,9 @@ function SettingsTriggerButton({
 }
 
 export function SessionSidebar() {
-  const { hasModelConfig, modelConfig } = useModelConfigState();
+  const { hasModelConfig, modelConfig } = useModelConfigView();
   const { isHealthDegraded } = useHealthStatusView();
-  const { sessions, sessionsLoaded } = useSessionListState();
+  const { sessions, sessionsLoaded } = useSessionListView();
   const { sidebarOpen, setSidebarOpen, openStagePanel } = useLayoutStore(
     useShallow((state) => ({
       sidebarOpen: state.sidebarOpen,
@@ -76,25 +80,25 @@ export function SessionSidebar() {
   const dueReviewCount = useDueReviewCount();
   const {
     openSettings,
-    activeSessionKind,
-    activeDemo,
-    isDemoViewConfirmed,
-    selectDemoSession,
-    activeSessionId,
     compactDrawerOpen: compactDrawerOpenState,
     setCompactDrawerOpen,
-  } = useWorkbenchState(
+  } = useWorkbenchUiState(
     useShallow((state) => ({
       openSettings: state.openSettings,
-      activeSessionKind: state.activeSessionKind,
-      activeDemo: state.activeDemo,
-      isDemoViewConfirmed: state.isDemoViewConfirmed,
-      selectDemoSession: state.selectDemoSession,
-      activeSessionId: state.activeSessionId,
       compactDrawerOpen: state.compactDrawerOpen,
       setCompactDrawerOpen: state.setCompactDrawerOpen,
     })),
   );
+  const { activeSessionKind, activeDemo, isDemoViewConfirmed, selectDemoSession, activeSessionId } =
+    useSessionViewState(
+      useShallow((state) => ({
+        activeSessionKind: state.activeSessionKind,
+        activeDemo: state.activeDemo,
+        isDemoViewConfirmed: state.isDemoViewConfirmed,
+        selectDemoSession: state.selectDemoSession,
+        activeSessionId: state.activeSessionId,
+      })),
+    );
   const {
     createNewSession,
     selectSession,
