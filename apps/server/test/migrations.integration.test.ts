@@ -430,7 +430,7 @@ describe('Drizzle migrations infrastructure', () => {
 
   it('refuses to start server and worker when migrations fail', async () => {
     const env = {
-      DATABASE_URL: 'postgresql://codetutor:codetutor@127.0.0.1:1/codetutor',
+      DATABASE_URL: 'postgresql://warm-tutor:warm-tutor@127.0.0.1:1/warm-tutor',
       APP_ENCRYPTION_KEY: testEncryptionKey,
       SERVER_PORT: '39999',
     };

@@ -61,7 +61,7 @@ EOF
 fi
 
 if ! grep -qE '^POSTGRES_PASSWORD=.+' .env; then
-  echo "::warning::.env 未设置 POSTGRES_PASSWORD，将使用 compose 默认值 codetutor（仅建议本地使用）"
+  echo "::warning::.env 未设置 POSTGRES_PASSWORD，将使用 compose 默认值 warm-tutor（仅建议本地使用）"
 fi
 
 CURRENT_SHA="$(git rev-parse HEAD 2>/dev/null || echo 'unknown')"

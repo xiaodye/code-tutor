@@ -151,7 +151,9 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
 
     await page.getByTestId('landing-theme-toggle').click();
     await expect(html).toHaveAttribute('data-theme', 'light');
-    expect(await page.evaluate(() => window.localStorage.getItem('codetutor.theme'))).toBe('light');
+    expect(await page.evaluate(() => window.localStorage.getItem('warm-tutor.theme'))).toBe(
+      'light',
+    );
 
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'light');
@@ -167,7 +169,7 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
   test('显式“跟随系统”偏好被落地页尊重并实时跟随系统明暗变化', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.addInitScript(() => {
-      window.localStorage.setItem('codetutor.theme', 'system');
+      window.localStorage.setItem('warm-tutor.theme', 'system');
     });
 
     await page.goto('/');

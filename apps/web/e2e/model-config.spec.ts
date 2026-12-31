@@ -130,7 +130,7 @@ test('model config saves encrypted via API, shows masked last4, preserves key on
   // localStorage 中绝不写入明文 API Key
   const localStorageDump = await page.evaluate(() => JSON.stringify(window.localStorage));
   expect(localStorageDump).not.toContain('sk-secret-key-4321');
-  expect(localStorageDump).not.toContain('codetutor.modelConfig');
+  expect(localStorageDump).not.toContain('modelConfig');
 
   // 重新打开设置：回显脱敏掩码 ••••4321，且留空 Key 修改模型名可保留原 Key
   await page.getByTestId('open-settings-btn').click();

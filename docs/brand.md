@@ -21,16 +21,13 @@
 | Node runtime condition | `warm-tutor-runtime` |
 | Docker 镜像 | `warm-tutor-app:latest` |
 | 部署日志 | `/tmp/warm-tutor-deploy.log`、`/tmp/warm-tutor-deploy.exit` |
+| 数据库用户 / 库名 / 连接串默认值 | `warm-tutor` |
+| Docker 卷 | `warm-tutor_pgdata`、`warm-tutor_redisdata` |
+| 容器名 | `warm-tutor-postgres`、`warm-tutor-redis`、`warm-tutor-searxng` |
+| Mac Mini 部署目录与 CI 默认值 | `apps/warm-tutor`（即 `~/apps/warm-tutor`） |
+| 浏览器主题存储键 | `warm-tutor.theme` |
 
-以下运行资源名是**有意保留的历史标识**，避免线上数据、部署或入口断裂；迁移时需要单独安排数据/部署步骤：
-
-- 数据库用户、库名、连接串默认值：`codetutor`
-- Docker 卷：`codetutor_pgdata`、`codetutor_redisdata`
-- 容器名：`codetutor-postgres`、`codetutor-redis`、`codetutor-searxng`
-- SearXNG 本地配置
-- Mac Mini 部署目录与 CI 默认值：`apps/code-tutor`（即 `~/apps/code-tutor`）
-- 公开域名：`tutor.x-pages.cc.cd`
-- 浏览器主题存储键：`codetutor.theme`
+公网域名保持 `tutor.x-pages.cc.cd`。`.scratch/` 下的历史规格与工单保留当时的称谓，不回写；既有 Mac Mini 部署的资源迁移步骤见 [Mac Mini 部署文档](deploy-mac-mini.md)。
 
 ## 标志
 

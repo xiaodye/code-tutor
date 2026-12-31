@@ -140,7 +140,7 @@ export const SANDBOX_DIAGNOSTICS_HTML = `<!DOCTYPE html>
         parentBlocked = true;
       }
       try {
-        void window.localStorage.getItem('codetutor.theme');
+        void window.localStorage.getItem('warm-tutor.theme');
       } catch (_) {
         storageBlocked = true;
       }
