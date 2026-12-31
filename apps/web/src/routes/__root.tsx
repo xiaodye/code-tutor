@@ -1,9 +1,11 @@
 import { HeadContent, Link, Scripts, createRootRoute, useRouter } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import { RouterProvider } from 'react-aria-components';
 import { AuthProvider } from '../auth/auth-context';
 import { AuthModal } from '../components/AuthModal';
 import { WorkbenchLayout } from '../components/WorkbenchLayout';
+import { createQueryClient } from '../query/query-client';
 import { THEME_INIT_SCRIPT } from '../state/theme-storage';
 import { WorkbenchProvider } from '../state/workbench-context';
 import appCss from '../styles.css?url';
@@ -48,6 +50,8 @@ function RootNotFound() {
 
 function RootDocument({ children }: { children: ReactNode }) {
   const router = useRouter();
+  // 每个页面加载 / SSR 请求单独创建查询客户端，避免缓存跨请求或跨账号共享
+  const [queryClient] = useState(() => createQueryClient());
 
   return (
     <html lang="zh-CN" suppressHydrationWarning>
@@ -62,12 +66,14 @@ function RootDocument({ children }: { children: ReactNode }) {
           }}
           useHref={(to) => (to ? router.buildLocation({ to }).href : '')}
         >
-          <AuthProvider>
-            <WorkbenchProvider>
-              <WorkbenchLayout>{children}</WorkbenchLayout>
-              <AuthModal />
-            </WorkbenchProvider>
-          </AuthProvider>
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <WorkbenchProvider>
+                <WorkbenchLayout>{children}</WorkbenchLayout>
+                <AuthModal />
+              </WorkbenchProvider>
+            </AuthProvider>
+          </QueryClientProvider>
         </RouterProvider>
         <Scripts />
       </body>
