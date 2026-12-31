@@ -1,6 +1,6 @@
 # CodeTutor — Agent 协作指南
 
-CodeTutor 是一个面向编程与 CS 深度学习的 TypeScript Monorepo（前端：TanStack Start + HeroUI v3 + Tailwind CSS v4；后端：独立 Hono + Pi Agent + Drizzle/PostgreSQL + Redis/BullMQ）。
+CodeTutor 是一个面向计算机、数学、物理、金融等硬核概念的 TypeScript Monorepo（前端：TanStack Start + HeroUI v3 + Tailwind CSS v4；后端：独立 Hono + Pi Agent + Drizzle/PostgreSQL + Redis/BullMQ）。
 
 ## Git 与 PR 工作流
 

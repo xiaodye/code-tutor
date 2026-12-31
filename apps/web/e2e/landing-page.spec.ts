@@ -69,8 +69,9 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
 
   test('禁用 JavaScript 时核心内容、示例与 CTA 仍可读，旧链接仍被服务端重定向', async ({
     browser,
+    baseURL,
   }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
     const page = await context.newPage();
 
     await page.goto('/');
