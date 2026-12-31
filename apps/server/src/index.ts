@@ -1,8 +1,8 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
-import { ensureSchema } from './db/bootstrap.js';
 import { createDatabaseClient } from './db/client.js';
+import { runMigrations } from './db/migrate.js';
 import { createRedisClient } from './redis/client.js';
 import { parseEncryptionKey } from './security/crypto.js';
 
@@ -11,9 +11,13 @@ const encryptionKey = parseEncryptionKey(env.APP_ENCRYPTION_KEY);
 const database = createDatabaseClient(env.DATABASE_URL);
 const redis = createRedisClient(env.REDIS_URL);
 
-await ensureSchema(database.pool).catch((err: unknown) => {
-  console.error('[code-tutor/server] Failed to bootstrap PostgreSQL schema:', err);
-});
+try {
+  await runMigrations(database);
+} catch (error) {
+  console.error('[code-tutor/server] Database migrations failed; refusing to start:', error);
+  await Promise.allSettled([database.close(), redis.close()]);
+  process.exit(1);
+}
 
 const app = createApp({
   database,

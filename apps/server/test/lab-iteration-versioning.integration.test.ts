@@ -4,7 +4,7 @@ import {
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
@@ -106,7 +106,7 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
   let sessionId = '';
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterAll(async () => {

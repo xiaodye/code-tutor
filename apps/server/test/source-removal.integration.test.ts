@@ -1,6 +1,6 @@
 import { LearningSessionSchema } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createWorkerRuntime } from '../src/queue/worker-runtime.js';
 import { createIntegrationTestContext } from './harness.js';
 
@@ -20,7 +20,7 @@ describe('Retired source stage removal & agent tool contraction', () => {
   const cleanupSessionIds: string[] = [];
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterAll(async () => {

@@ -6,7 +6,7 @@ import {
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 function parseSseFrames(raw: string): TutorSseEnvelope[] {
@@ -87,7 +87,7 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
   );
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterAll(async () => {

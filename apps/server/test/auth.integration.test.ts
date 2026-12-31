@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { userSessions, users } from '../src/db/schema.js';
 import {
   decryptSecret,
@@ -34,7 +34,7 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
   }
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterEach(async () => {

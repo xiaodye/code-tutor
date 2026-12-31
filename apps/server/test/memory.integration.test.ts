@@ -4,7 +4,7 @@ import {
   MemoryGraphResponseSchema,
 } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureMemorySchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => {
@@ -12,7 +12,7 @@ describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => 
   const createdNodeIds: string[] = [];
 
   beforeAll(async () => {
-    await ensureMemorySchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterAll(async () => {

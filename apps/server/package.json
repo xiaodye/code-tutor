@@ -10,7 +10,11 @@
     "start": "node --conditions=code-tutor-runtime dist/index.js",
     "start:worker": "node --conditions=code-tutor-runtime dist/worker.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --conditions=code-tutor-runtime dist/db/migrate-cli.js",
+    "db:migrate:dev": "tsx src/db/migrate-cli.ts",
+    "db:check": "drizzle-kit check"
   },
   "dependencies": {
     "@code-tutor/shared": "workspace:*",

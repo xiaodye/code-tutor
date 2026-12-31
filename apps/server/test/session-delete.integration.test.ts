@@ -4,7 +4,7 @@ import {
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 function parseSseFrames(raw: string): TutorSseEnvelope[] {
@@ -24,7 +24,7 @@ describe('DELETE /api/sessions/:id integration', () => {
   const cleanupSessionIds: string[] = [];
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterAll(async () => {

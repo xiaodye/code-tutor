@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
-import { interactiveLabs, learningSessions, users } from '../src/db/schema.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { interactiveLabs, users } from '../src/db/schema.js';
 import { createIntegrationTestContext } from './harness.js';
 
 describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', () => {
@@ -24,7 +24,7 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
   }
 
   beforeAll(async () => {
-    await ensureSchema(ctx.database.pool);
+    await runMigrations(ctx.database);
   });
 
   afterEach(async () => {
@@ -240,58 +240,5 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     });
     expect(noModelRegenRes.status).toBe(400);
     expect(((await noModelRegenRes.json()) as { code: string }).code).toBe('MODEL_CONFIG_REQUIRED');
-  });
-
-  it('cleans up legacy null user_id rows once and stays idempotent on subsequent restarts', async () => {
-    const alice = await ctx.authenticate(`migrate-alice-${randomUUID()}@example.com`);
-    createdUserIds.push(alice.userId);
-    const [ownedSession] = await ctx.database.db
-      .insert(learningSessions)
-      .values({ userId: alice.userId, title: 'Alice 保留会话' })
-      .returning();
-
-    // 模拟旧库：放宽 NOT NULL 并插入无主测试行
-    await ctx.database.pool.query(
-      'ALTER TABLE learning_sessions ALTER COLUMN user_id DROP NOT NULL',
-    );
-    await ctx.database.pool.query(
-      "INSERT INTO learning_sessions (user_id, title) VALUES (NULL, '遗留无主会话')",
-    );
-    await ctx.database.pool.query(
-      'ALTER TABLE token_usage_ledger ALTER COLUMN user_id DROP NOT NULL',
-    );
-    await ctx.database.pool.query(
-      "INSERT INTO token_usage_ledger (user_id, scene, input_tokens, output_tokens, duration_ms) VALUES (NULL, 'tutor', 10, 10, 100)",
-    );
-
-    // 首次升级迁移：清理无主行并收紧 NOT NULL
-    await ensureSchema(ctx.database.pool);
-
-    const remainingSessions = await ctx.database.db
-      .select()
-      .from(learningSessions)
-      .where(eq(learningSessions.userId, alice.userId));
-    expect(remainingSessions.map((s) => s.id)).toEqual([ownedSession!.id]);
-
-    const nullCheck = await ctx.database.pool.query(`
-      SELECT table_name, is_nullable
-      FROM information_schema.columns
-      WHERE table_schema = 'public'
-        AND column_name = 'user_id'
-        AND table_name IN ('learning_sessions', 'token_usage_ledger')
-      ORDER BY table_name
-    `);
-    expect(nullCheck.rows).toEqual([
-      { table_name: 'learning_sessions', is_nullable: 'NO' },
-      { table_name: 'token_usage_ledger', is_nullable: 'NO' },
-    ]);
-
-    // 二次重启完全幂等，绝不误删真实用户数据
-    await ensureSchema(ctx.database.pool);
-    const [stillThere] = await ctx.database.db
-      .select()
-      .from(learningSessions)
-      .where(eq(learningSessions.id, ownedSession!.id));
-    expect(stillThere?.title).toBe('Alice 保留会话');
   });
 });

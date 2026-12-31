@@ -34,6 +34,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check Drizzle migration drift
+        run: |
+          pnpm --filter @code-tutor/server db:generate
+          pnpm --filter @code-tutor/server db:check
+          if [ -n "$(git status --porcelain -- apps/server/drizzle)" ]; then
+            echo "::error::apps/server/drizzle 与 schema.ts 不一致，请运行 pnpm --filter @code-tutor/server db:generate 并提交生成的迁移。"
+            git status --short -- apps/server/drizzle
+            git diff -- apps/server/drizzle
+            exit 1
+          fi
+
       - name: OXC Lint
         run: pnpm lint
 

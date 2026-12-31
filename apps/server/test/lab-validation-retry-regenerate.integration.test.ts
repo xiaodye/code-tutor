@@ -6,7 +6,7 @@ import {
   TokenLedgerResponseSchema,
 } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ensureSchema } from '../src/db/bootstrap.js';
+import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
 const MODEL_CONFIG = {
@@ -59,7 +59,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
 
   beforeAll(async () => {
     const initCtx = createIntegrationTestContext([], { defaultAuth: true });
-    await ensureSchema(initCtx.database.pool);
+    await runMigrations(initCtx.database);
     await initCtx.cleanup();
   });
 
