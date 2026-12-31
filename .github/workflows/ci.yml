@@ -212,7 +212,7 @@ jobs:
             -o ServerAliveInterval=15 \
             -o ServerAliveCountMax=20 \
             "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && rm -f /tmp/code-tutor-deploy.exit && { nohup env EXPECTED_SHA='${EXPECTED_SHA}' bash scripts/deploy-mac-mini.sh > /tmp/code-tutor-deploy.log 2>&1 < /dev/null & echo 'Deployment started in background'; }"
+            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && rm -f /tmp/code-tutor-deploy.exit && { nohup env EXPECTED_SHA='${EXPECTED_SHA}' bash scripts/run-deploy-mac-mini.sh > /dev/null 2>&1 < /dev/null & echo 'Deployment started in background'; }"
 
       - name: Wait for deployment to finish
         env:
@@ -220,18 +220,22 @@ jobs:
           MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
         run: |
           for attempt in $(seq 1 90); do
-            STATUS="$(ssh -i ~/.ssh/deploy_key \
+            STATUS="$(timeout 20 ssh -i ~/.ssh/deploy_key \
               -o BatchMode=yes \
               -o StrictHostKeyChecking=yes \
               -o ConnectTimeout=10 \
+              -o ServerAliveInterval=5 \
+              -o ServerAliveCountMax=2 \
               "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
               'cat /tmp/code-tutor-deploy.exit 2>/dev/null' 2>/dev/null || true)"
             if [ -n "${STATUS}" ]; then
               echo "Deployment finished with exit code ${STATUS}"
-              ssh -i ~/.ssh/deploy_key \
+              timeout 20 ssh -i ~/.ssh/deploy_key \
                 -o BatchMode=yes \
                 -o StrictHostKeyChecking=yes \
                 -o ConnectTimeout=10 \
+                -o ServerAliveInterval=5 \
+                -o ServerAliveCountMax=2 \
                 "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
                 'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
               if [ "${STATUS}" = "0" ]; then
@@ -243,10 +247,12 @@ jobs:
             sleep 20
           done
           echo "::error::Deployment did not finish within 30 minutes"
-          ssh -i ~/.ssh/deploy_key \
+          timeout 20 ssh -i ~/.ssh/deploy_key \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=10 \
+            -o ServerAliveInterval=5 \
+            -o ServerAliveCountMax=2 \
             "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
             'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
           exit 1
