@@ -1367,82 +1367,83 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       streamingSessionIdRef.current = sessionId;
       setIsStreaming(true);
 
-      try {
-        const currentActiveLab = sessionLabsRef.current.find((l) => l.id === activeLabId);
-        const response = await fetch(`/api/sessions/${sessionId}/turns`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'text/event-stream',
-          },
-          body: JSON.stringify({
-            ...(options.message ? { message: options.message } : {}),
-            ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
-            ...(activeLabId ? { labId: activeLabId } : {}),
-            ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
-            ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
-            ...(options.milestone
-              ? {
-                  milestone: {
-                    kind: options.milestone.kind,
-                    summary: options.milestone.summary,
-                    snapshot: options.milestone.snapshot ?? bridge.snapshot ?? undefined,
-                  },
-                }
-              : {}),
-          }),
-          signal: controller.signal,
-        });
-
-        const headerTurnId = response.headers.get('x-turn-id');
-        if (headerTurnId) {
-          activeTurnIdRef.current = headerTurnId;
-          writeActiveTurnResume({
-            turnId: headerTurnId,
-            sessionId,
-            lastEventId: null,
-          });
-        }
-
-        if (!response.ok) {
-          const errJson = (await response.json().catch(() => ({}))) as {
-            code?: string;
-            message?: string;
-          };
-          if (response.status === 400 && errJson.code === 'MODEL_CONFIG_REQUIRED') {
-            setSettingsTab('model');
-            setIsSettingsOpen(true);
+      const currentActiveLab = sessionLabsRef.current.find((l) => l.id === activeLabId);
+      await fetch(`/api/sessions/${sessionId}/turns`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({
+          ...(options.message ? { message: options.message } : {}),
+          ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
+          ...(activeLabId ? { labId: activeLabId } : {}),
+          ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
+          ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
+          ...(options.milestone
+            ? {
+                milestone: {
+                  kind: options.milestone.kind,
+                  summary: options.milestone.summary,
+                  snapshot: options.milestone.snapshot ?? bridge.snapshot ?? undefined,
+                },
+              }
+            : {}),
+        }),
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          const headerTurnId = response.headers.get('x-turn-id');
+          if (headerTurnId) {
+            activeTurnIdRef.current = headerTurnId;
+            writeActiveTurnResume({
+              turnId: headerTurnId,
+              sessionId,
+              lastEventId: null,
+            });
           }
-          throw new Error(errJson.message || `请求失败（HTTP ${response.status}）`);
-        }
 
-        if (shouldSyncTitle) {
-          void refreshSessionsList();
-        }
+          if (!response.ok) {
+            const errJson = (await response.json().catch(() => ({}))) as {
+              code?: string;
+              message?: string;
+            };
+            if (response.status === 400 && errJson.code === 'MODEL_CONFIG_REQUIRED') {
+              setSettingsTab('model');
+              setIsSettingsOpen(true);
+            }
+            throw new Error(errJson.message || `请求失败（HTTP ${response.status}）`);
+          }
 
-        await consumeSseResponse(
-          response,
-          (env) => handleSseEnvelope(assistantMsgId, env),
-          controller.signal,
-        );
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === 'AbortError')) {
-          const msg = err instanceof Error ? err.message : '流式连接中断';
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantMsgId
-                ? { ...m, tag: 'Pi 私教 · 异常', text: `[错误] ${msg}`, status: 'error' }
-                : m,
-            ),
+          if (shouldSyncTitle) {
+            void refreshSessionsList();
+          }
+
+          await consumeSseResponse(
+            response,
+            (env) => handleSseEnvelope(assistantMsgId, env),
+            controller.signal,
           );
-        }
-      } finally {
-        streamAbortRef.current = null;
-        streamingSessionIdRef.current = null;
-        setIsStreaming(false);
-        writeActiveTurnResume(null);
-      }
+        })
+        .catch((err) => {
+          if (!(err instanceof DOMException && err.name === 'AbortError')) {
+            const msg = err instanceof Error ? err.message : '流式连接中断';
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? { ...m, tag: 'Pi 私教 · 异常', text: `[错误] ${msg}`, status: 'error' }
+                  : m,
+              ),
+            );
+          }
+        })
+        .finally(() => {
+          streamAbortRef.current = null;
+          streamingSessionIdRef.current = null;
+          setIsStreaming(false);
+          writeActiveTurnResume(null);
+        });
     },
     [
       activeLabId,
@@ -1665,93 +1666,95 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         lastRuntimeError: runtimeErr,
       });
 
-      try {
-        const res = await fetch(`/api/labs/${labId}/heal`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'text/event-stream',
-          },
-          body: JSON.stringify({
-            errorMessage: runtimeErr.message,
-            line: runtimeErr.line,
-            col: runtimeErr.col,
-            stack: runtimeErr.stack,
-            manualRetry,
-          }),
-        });
-        if (res.status === 400) {
-          const errBody = (await res
-            .clone()
-            .json()
-            .catch(() => null)) as { code?: string } | null;
-          if (errBody?.code === 'MODEL_CONFIG_REQUIRED') {
-            setSettingsTab('model');
-            setIsSettingsOpen(true);
-            setHealing(INITIAL_HEALING);
-            return;
-          }
-        }
-
-        const contentType = res.headers.get('content-type') ?? '';
-        if (contentType.includes('text/event-stream')) {
-          await consumeSseResponse(res, (envelope) => {
-            const payload = envelope.payload;
-            if (payload.type === 'lab_healed') {
-              const healedLab = payload.lab;
-              setSessionLabs((prev) =>
-                prev.map((item) => (item.id === healedLab.id ? healedLab : item)),
-              );
-            } else if (payload.type === 'lab_healing_status') {
-              setHealing((prev) => ({
-                ...prev,
-                status: payload.status,
-                attempt: payload.attempt,
-                maxAttempts: payload.maxAttempts,
-                circuitBroken: payload.circuitBroken,
-                message: payload.message ?? prev.message,
-              }));
+      await fetch(`/api/labs/${labId}/heal`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({
+          errorMessage: runtimeErr.message,
+          line: runtimeErr.line,
+          col: runtimeErr.col,
+          stack: runtimeErr.stack,
+          manualRetry,
+        }),
+      })
+        .then(async (res) => {
+          if (res.status === 400) {
+            const errBody = (await res
+              .clone()
+              .json()
+              .catch(() => null)) as { code?: string } | null;
+            if (errBody?.code === 'MODEL_CONFIG_REQUIRED') {
+              setSettingsTab('model');
+              setIsSettingsOpen(true);
+              setHealing(INITIAL_HEALING);
+              return;
             }
-          });
-        } else {
-          const json = (await res.json()) as {
-            lab?: InteractiveLab;
-            healed?: boolean;
-            circuitBroken?: boolean;
-            attempt?: number;
-            maxAttempts?: number;
-            error?: string;
-          };
-          if (json.lab) {
-            const updatedLab = json.lab;
-            setSessionLabs((prev) =>
-              prev.map((item) => (item.id === updatedLab.id ? updatedLab : item)),
-            );
           }
+
+          const contentType = res.headers.get('content-type') ?? '';
+          if (contentType.includes('text/event-stream')) {
+            await consumeSseResponse(res, (envelope) => {
+              const payload = envelope.payload;
+              if (payload.type === 'lab_healed') {
+                const healedLab = payload.lab;
+                setSessionLabs((prev) =>
+                  prev.map((item) => (item.id === healedLab.id ? healedLab : item)),
+                );
+              } else if (payload.type === 'lab_healing_status') {
+                setHealing((prev) => ({
+                  ...prev,
+                  status: payload.status,
+                  attempt: payload.attempt,
+                  maxAttempts: payload.maxAttempts,
+                  circuitBroken: payload.circuitBroken,
+                  message: payload.message ?? prev.message,
+                }));
+              }
+            });
+          } else {
+            const json = (await res.json()) as {
+              lab?: InteractiveLab;
+              healed?: boolean;
+              circuitBroken?: boolean;
+              attempt?: number;
+              maxAttempts?: number;
+              error?: string;
+            };
+            if (json.lab) {
+              const updatedLab = json.lab;
+              setSessionLabs((prev) =>
+                prev.map((item) => (item.id === updatedLab.id ? updatedLab : item)),
+              );
+            }
+            setHealing({
+              status: json.healed ? 'healed' : 'failed',
+              attempt: json.attempt ?? nextAttempt,
+              maxAttempts: json.maxAttempts ?? 2,
+              circuitBroken: Boolean(json.circuitBroken),
+              message: json.healed
+                ? `课件已自动修复（第 ${json.attempt ?? nextAttempt} 次）`
+                : (json.error ?? '课件修复失败'),
+              lastRuntimeError: runtimeErr,
+            });
+          }
+        })
+        .catch((err) => {
           setHealing({
-            status: json.healed ? 'healed' : 'failed',
-            attempt: json.attempt ?? nextAttempt,
-            maxAttempts: json.maxAttempts ?? 2,
-            circuitBroken: Boolean(json.circuitBroken),
-            message: json.healed
-              ? `课件已自动修复（第 ${json.attempt ?? nextAttempt} 次）`
-              : (json.error ?? '课件修复失败'),
+            status: 'failed',
+            attempt: nextAttempt,
+            maxAttempts: 2,
+            circuitBroken: !manualRetry && nextAttempt >= 2,
+            message: err instanceof Error ? err.message : '课件自动修复请求失败',
             lastRuntimeError: runtimeErr,
           });
-        }
-      } catch (err) {
-        setHealing({
-          status: 'failed',
-          attempt: nextAttempt,
-          maxAttempts: 2,
-          circuitBroken: !manualRetry && nextAttempt >= 2,
-          message: err instanceof Error ? err.message : '课件自动修复请求失败',
-          lastRuntimeError: runtimeErr,
+        })
+        .finally(() => {
+          healInFlightRef.current = false;
         });
-      } finally {
-        healInFlightRef.current = false;
-      }
     },
     [modelConfig],
   );
@@ -1792,54 +1795,60 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         );
       };
 
-      try {
-        const res = await fetch(`/api/labs/${labId}/regenerate`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-        const body = (await res.json().catch(() => null)) as
-          | { lab?: unknown; message?: string; code?: string }
-          | unknown;
-        if (
-          res.status === 400 &&
-          body &&
-          typeof body === 'object' &&
-          'code' in body &&
-          body.code === 'MODEL_CONFIG_REQUIRED'
-        ) {
-          setSettingsTab('model');
-          setIsSettingsOpen(true);
-          return;
-        }
-        if (res.ok) {
-          const regenerated = InteractiveLabSchema.parse(body);
-          setSessionLabs((prev) =>
-            prev.map((item) => (item.id === regenerated.id ? regenerated : item)),
-          );
-          setActiveLabId(regenerated.id);
-          setStageModeState('lab');
-          openStagePanel();
-          autoHealAttemptsForLabRef.current.delete(regenerated.id);
-          return;
-        }
+      await fetch(`/api/labs/${labId}/regenerate`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+        .then(async (res) => {
+          const body = (await res.json().catch(() => null)) as
+            | { lab?: unknown; message?: string; code?: string }
+            | unknown;
+          if (
+            res.status === 400 &&
+            body &&
+            typeof body === 'object' &&
+            'code' in body &&
+            body.code === 'MODEL_CONFIG_REQUIRED'
+          ) {
+            setSettingsTab('model');
+            setIsSettingsOpen(true);
+            return;
+          }
+          if (res.ok) {
+            const regenerated = InteractiveLabSchema.parse(body);
+            setSessionLabs((prev) =>
+              prev.map((item) => (item.id === regenerated.id ? regenerated : item)),
+            );
+            setActiveLabId(regenerated.id);
+            setStageModeState('lab');
+            openStagePanel();
+            autoHealAttemptsForLabRef.current.delete(regenerated.id);
+            return;
+          }
 
-        const errBody =
-          body && typeof body === 'object' ? (body as { lab?: unknown; message?: string }) : null;
-        const parsedFailedLab = errBody?.lab ? InteractiveLabSchema.safeParse(errBody.lab) : null;
-        if (parsedFailedLab?.success) {
-          setSessionLabs((prev) =>
-            prev.map((item) => (item.id === parsedFailedLab.data.id ? parsedFailedLab.data : item)),
-          );
-        } else {
-          markRegenerateFailed(errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`);
-        }
-      } catch (err) {
-        markRegenerateFailed(err instanceof Error ? err.message : '交互式课件重新生成请求失败');
-      } finally {
-        setRegeneratingLabId((prev) => (prev === labId ? null : prev));
-      }
+          const errBody =
+            body && typeof body === 'object' ? (body as { lab?: unknown; message?: string }) : null;
+          const parsedFailedLab = errBody?.lab ? InteractiveLabSchema.safeParse(errBody.lab) : null;
+          if (parsedFailedLab?.success) {
+            setSessionLabs((prev) =>
+              prev.map((item) =>
+                item.id === parsedFailedLab.data.id ? parsedFailedLab.data : item,
+              ),
+            );
+          } else {
+            markRegenerateFailed(
+              errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`,
+            );
+          }
+        })
+        .catch((err) => {
+          markRegenerateFailed(err instanceof Error ? err.message : '交互式课件重新生成请求失败');
+        })
+        .finally(() => {
+          setRegeneratingLabId((prev) => (prev === labId ? null : prev));
+        });
     },
     [modelConfig, openStagePanel],
   );

@@ -174,17 +174,17 @@ export function useMemoryGraph(): UseMemoryGraphResult {
   }, [applyFetchedGraph]);
 
   const updateNode = useCallback(
-    async (id: string, input: UpdateConceptNodeInput): Promise<boolean> => {
+    (id: string, input: UpdateConceptNodeInput): Promise<boolean> => {
       setSaving(true);
       setError(null);
 
-      try {
-        if (sourceMode === 'backend') {
-          const response = await fetch(`/api/memory/nodes/${id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(input),
-          });
+      let updatePromise: Promise<boolean>;
+      if (sourceMode === 'backend') {
+        updatePromise = fetch(`/api/memory/nodes/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(input),
+        }).then(async (response) => {
           if (!response.ok) {
             throw new Error(`保存失败（HTTP ${response.status}）`);
           }
@@ -193,8 +193,8 @@ export function useMemoryGraph(): UseMemoryGraphResult {
           setGraph({ ...graph, nodes: nextNodes });
           notifyMemoryGraphChanged(nextNodes);
           return true;
-        }
-
+        });
+      } else {
         // Offline no-Key demo fallback: update local state and persist in localStorage
         const nextNodes = graph.nodes.map((node) => {
           if (node.id !== id) return node;
@@ -242,13 +242,17 @@ export function useMemoryGraph(): UseMemoryGraphResult {
         setGraph(nextGraph);
         writeLocalDemoGraph(nextGraph);
         notifyMemoryGraphChanged(nextNodes);
-        return true;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : '保存概念修改失败');
-        return false;
-      } finally {
-        setSaving(false);
+        updatePromise = Promise.resolve(true);
       }
+
+      return updatePromise
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : '保存概念修改失败');
+          return false;
+        })
+        .finally(() => {
+          setSaving(false);
+        });
     },
     [graph, sourceMode],
   );
