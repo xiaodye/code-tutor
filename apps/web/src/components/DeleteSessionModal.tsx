@@ -10,16 +10,30 @@ interface DeleteSessionModalProps {
 }
 
 export function DeleteSessionModal({ session, onCancel, onConfirm }: DeleteSessionModalProps) {
+  if (!session) return null;
+  return (
+    <DeleteSessionDialog
+      key={session.id}
+      session={session}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
+  );
+}
+
+function DeleteSessionDialog({
+  session,
+  onCancel,
+  onConfirm,
+}: {
+  session: LearningSession;
+  onCancel: () => void;
+  onConfirm: (sessionId: string) => Promise<void>;
+}) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!session) {
-      setSubmitting(false);
-      setErrorMsg(null);
-      return;
-    }
-
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !submitting) {
         onCancel();
@@ -29,9 +43,7 @@ export function DeleteSessionModal({ session, onCancel, onConfirm }: DeleteSessi
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onCancel, session, submitting]);
-
-  if (!session) return null;
+  }, [onCancel, submitting]);
 
   const handleConfirm = async () => {
     if (submitting) return;

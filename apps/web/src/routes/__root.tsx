@@ -2,6 +2,7 @@ import { HeadContent, Link, Scripts, createRootRoute, useRouter } from '@tanstac
 import type { ReactNode } from 'react';
 import { RouterProvider } from 'react-aria-components';
 import { WorkbenchLayout } from '../components/WorkbenchLayout';
+import { THEME_INIT_SCRIPT } from '../state/theme-storage';
 import { WorkbenchProvider } from '../state/workbench-context';
 import appCss from '../styles.css?url';
 
@@ -49,8 +50,9 @@ function RootDocument({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   return (
-    <html lang="zh-CN" className="dark" data-theme="dark" suppressHydrationWarning>
+    <html lang="zh-CN" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <HeadContent />
       </head>
       <body suppressHydrationWarning>

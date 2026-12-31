@@ -6,20 +6,54 @@ import {
   ChevronRight,
   Lock,
   PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
+  Settings,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_LIST } from '../demos/registry';
-import { isCompactViewport } from '../state/layout-storage';
 import { formatRelativeSessionTime, groupSessionsByTime } from '../state/session-grouping';
 import { useWorkbench } from '../state/workbench-context';
+import { BrandMark } from './BrandMark';
 import { DeleteSessionModal } from './DeleteSessionModal';
+
+function SettingsTriggerButton({
+  isHealthDegraded,
+  onPress,
+}: {
+  isHealthDegraded: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Button
+      isIconOnly
+      size="sm"
+      variant="ghost"
+      data-testid="open-settings-btn"
+      aria-label="打开设置"
+      onPress={onPress}
+      className="relative h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+    >
+      <Settings className="h-4 w-4" strokeWidth={1.5} />
+      {isHealthDegraded ? (
+        <span
+          data-testid="settings-health-dot"
+          aria-label="后端服务异常"
+          className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--ct-red)]"
+        />
+      ) : null}
+    </Button>
+  );
+}
 
 export function SessionSidebar() {
   const {
     hasModelConfig,
+    modelConfig,
+    isHealthDegraded,
+    openSettings,
     activeSessionKind,
     activeDemo,
     selectDemoSession,
@@ -29,6 +63,10 @@ export function SessionSidebar() {
     selectSession,
     renameSession,
     deleteSession,
+    layout,
+    isCompact,
+    compactDrawerOpen,
+    setCompactDrawerOpen,
     setSidebarOpen,
   } = useWorkbench();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -50,8 +88,16 @@ export function SessionSidebar() {
     }
   }, [editingSessionId]);
 
-  const closeDrawerOnCompactViewport = () => {
-    if (isCompactViewport()) {
+  const closeCompactDrawer = () => {
+    if (isCompact) {
+      setCompactDrawerOpen(false);
+    }
+  };
+
+  const handleCollapse = () => {
+    if (isCompact) {
+      setCompactDrawerOpen(false);
+    } else {
       setSidebarOpen(false);
     }
   };
@@ -82,50 +128,117 @@ export function SessionSidebar() {
     }
   };
 
+  // 窄屏（< 768px）：默认完全隐藏（不渲染 52px 图标条），由主面板顶栏按钮唤起覆盖抽屉
+  if (isCompact && !compactDrawerOpen) {
+    return null;
+  }
+
+  // 桌面端收起态：原地折叠为 52px 固定极窄图标条
+  if (!isCompact && !layout.sidebarOpen) {
+    return (
+      <aside
+        aria-label="学习会话图标条"
+        data-testid="sidebar-rail"
+        className="hidden h-full w-[52px] shrink-0 flex-col items-center border-r border-[var(--ct-border)] bg-[var(--ct-surface)] md:flex"
+      >
+        <div className="flex h-10 w-full shrink-0 items-center justify-center border-b border-[var(--ct-border)]">
+          <button
+            type="button"
+            data-testid="expand-sidebar-btn"
+            aria-label="展开侧边栏"
+            title="展开侧边栏"
+            onClick={() => setSidebarOpen(true)}
+            className="group flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ct-text-2)] transition-colors hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]"
+          >
+            <BrandMark className="group-hover:hidden" />
+            <PanelLeftOpen className="hidden h-4 w-4 group-hover:block" strokeWidth={1.5} />
+          </button>
+        </div>
+
+        <div className="flex flex-1 flex-col items-center gap-2 py-3">
+          <Button
+            isIconOnly
+            size="sm"
+            variant="outline"
+            data-testid="new-session-btn"
+            aria-label="新建会话"
+            onPress={() => void createNewSession()}
+            className="h-8 w-8 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text-2)] hover:border-[var(--ct-border-strong)] hover:text-[var(--ct-text)]"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.5} />
+          </Button>
+        </div>
+
+        <div className="flex w-full shrink-0 flex-col items-center border-t border-[var(--ct-border)] py-2">
+          <SettingsTriggerButton
+            isHealthDegraded={isHealthDegraded}
+            onPress={() => openSettings(isHealthDegraded ? 'status' : 'model')}
+          />
+        </div>
+      </aside>
+    );
+  }
+
+  const modelSummary =
+    hasModelConfig && modelConfig ? `${modelConfig.provider}/${modelConfig.model}` : '未配置模型';
+
   return (
     <>
-      <div
-        data-testid="session-sidebar-backdrop"
-        onClick={() => setSidebarOpen(false)}
-        className="fixed inset-x-0 top-12 bottom-0 z-30 bg-black/50 md:hidden"
-      />
+      {isCompact ? (
+        <div
+          data-testid="session-sidebar-backdrop"
+          onClick={() => setCompactDrawerOpen(false)}
+          className="fixed inset-0 z-30 bg-black/50 md:hidden"
+        />
+      ) : null}
 
       <aside
         aria-label="学习会话侧边栏"
         data-testid="session-sidebar"
-        className="fixed inset-y-12 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-[var(--ct-border)] bg-[var(--ct-surface)] md:static md:inset-auto md:z-auto md:w-56"
+        className={
+          isCompact
+            ? 'fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col border-r border-[var(--ct-border)] bg-[var(--ct-surface)] shadow-xl'
+            : 'hidden h-full w-[240px] shrink-0 flex-col border-r border-[var(--ct-border)] bg-[var(--ct-surface)] md:flex'
+        }
       >
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] px-3">
-          <Button
-            size="sm"
-            variant="outline"
-            data-testid="new-session-btn"
-            onPress={() => {
-              void createNewSession();
-              closeDrawerOnCompactViewport();
-            }}
-            className="h-7 flex-1 justify-start gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 text-xs font-medium text-[var(--ct-text)] hover:border-[var(--ct-border-strong)]"
-          >
-            <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
-            <span>新建会话</span>
-          </Button>
+          <div className="flex min-w-0 items-center gap-2">
+            <BrandMark />
+            <span className="truncate text-sm font-medium text-[var(--ct-text)]">CodeTutor</span>
+          </div>
 
           <Button
             isIconOnly
             size="sm"
             variant="ghost"
             data-testid="collapse-sidebar-btn"
-            aria-label="收起会话侧边栏"
-            onPress={() => setSidebarOpen(false)}
+            aria-label="收起侧边栏"
+            onPress={handleCollapse}
             className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
           >
             <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
           </Button>
         </div>
 
+        <div className="shrink-0 px-3 pt-3 pb-1">
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="new-session-btn"
+            onPress={() => {
+              void createNewSession();
+              closeCompactDrawer();
+            }}
+            className="h-8 w-full justify-start gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2.5 text-xs font-medium text-[var(--ct-text)] hover:border-[var(--ct-border-strong)]"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+            <span>新建会话</span>
+          </Button>
+        </div>
+
         <div
           data-testid="personal-sessions-list"
-          className="min-h-0 flex-1 overflow-y-auto px-2 py-3"
+          className="min-h-0 flex-1 overflow-y-auto px-2 py-2"
         >
           <div className="mb-2 flex items-center justify-between px-2">
             <span className="text-xs font-medium text-[var(--ct-text-3)]">我的会话</span>
@@ -198,7 +311,7 @@ export function SessionSidebar() {
                                 type="button"
                                 onClick={() => {
                                   void selectSession(session.id);
-                                  closeDrawerOnCompactViewport();
+                                  closeCompactDrawer();
                                 }}
                                 className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2 py-2 text-left"
                               >
@@ -301,7 +414,7 @@ export function SessionSidebar() {
                         if (pathname !== '/') {
                           void navigate({ to: '/' });
                         }
-                        closeDrawerOnCompactViewport();
+                        closeCompactDrawer();
                       }}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-2 text-left text-xs transition-colors ${
                         isActive
@@ -325,6 +438,40 @@ export function SessionSidebar() {
               })}
             </ul>
           ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 border-t border-[var(--ct-border)] px-2 py-2">
+          <button
+            type="button"
+            data-testid="sidebar-model-btn"
+            onClick={() => {
+              openSettings('model');
+              closeCompactDrawer();
+            }}
+            title={modelSummary}
+            className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-xs text-[var(--ct-text-2)] transition-colors hover:border-[var(--ct-border)] hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                hasModelConfig ? 'bg-[var(--ct-accent-ink)]' : 'bg-[var(--ct-text-3)]'
+              }`}
+            />
+            <span
+              data-testid="sidebar-model-summary"
+              className={`truncate ${hasModelConfig ? 'font-mono text-[var(--ct-text)]' : ''}`}
+            >
+              {modelSummary}
+            </span>
+          </button>
+
+          <SettingsTriggerButton
+            isHealthDegraded={isHealthDegraded}
+            onPress={() => {
+              openSettings(isHealthDegraded ? 'status' : 'model');
+              closeCompactDrawer();
+            }}
+          />
         </div>
       </aside>
 

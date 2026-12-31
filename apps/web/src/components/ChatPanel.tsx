@@ -6,7 +6,9 @@ import {
   KeyRound,
   Lock,
   MessageSquare,
+  PanelLeft,
   PanelLeftClose,
+  PanelRightOpen,
   Plus,
   Radio,
   Send,
@@ -17,7 +19,13 @@ import { useState, type FormEvent } from 'react';
 import { getDemoDefinition } from '../demos/registry';
 import { useWorkbench } from '../state/workbench-context';
 
-export function ChatPanel() {
+interface ChatPanelProps {
+  activeStageLabel: string;
+  widthStyle?: string;
+  isCompact: boolean;
+}
+
+export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanelProps) {
   const {
     hasModelConfig,
     activeSessionKind,
@@ -25,8 +33,10 @@ export function ChatPanel() {
     activeSessionId,
     createNewSession,
     openSettings,
+    setCompactDrawerOpen,
     layout,
     toggleChatPanel,
+    toggleStagePanel,
     canCollapseChat,
     messages,
     sendMessage,
@@ -63,12 +73,27 @@ export function ChatPanel() {
       aria-label="苏格拉底私教对话区"
       data-testid="chat-panel"
       data-solo={isSoloExpanded ? 'true' : 'false'}
+      style={widthStyle ? { width: widthStyle } : undefined}
       className={`flex min-h-0 min-w-0 flex-col bg-[var(--ct-surface)] ${
-        isSoloExpanded ? '' : 'border-r border-[var(--ct-border)]'
-      }`}
+        widthStyle ? 'shrink-0' : 'flex-1'
+      } ${isCompact && layout.stageOpen ? 'border-b border-[var(--ct-border)]' : ''}`}
     >
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] px-4">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] px-3">
         <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-[var(--ct-text)]">
+          {isCompact ? (
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              data-testid="compact-open-sidebar-btn"
+              aria-label="展开侧边栏"
+              onPress={() => setCompactDrawerOpen(true)}
+              className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)] md:hidden"
+            >
+              <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
+            </Button>
+          ) : null}
+
           <MessageSquare className="h-4 w-4 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
           <span data-testid="chat-panel-title" title={headerTitle} className="truncate">
             {headerTitle}
@@ -83,18 +108,31 @@ export function ChatPanel() {
           ) : null}
         </div>
 
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          data-testid="collapse-chat-btn"
-          aria-label="收起私教对话区"
-          isDisabled={!canCollapseChat}
-          onPress={toggleChatPanel}
-          className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
-        >
-          <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
-        </Button>
+        {canCollapseChat ? (
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            data-testid="collapse-chat-btn"
+            aria-label="收起私教对话区"
+            onPress={toggleChatPanel}
+            className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+          >
+            <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="expand-stage-btn"
+            aria-label="展开舞台"
+            onPress={toggleStagePanel}
+            className="h-7 shrink-0 gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+          >
+            <span>展开舞台 · {activeStageLabel}</span>
+            <PanelRightOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </Button>
+        )}
       </div>
 
       <div data-testid="chat-messages" className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -218,7 +256,7 @@ export function ChatPanel() {
                 if (hasModelConfig) {
                   void createNewSession();
                 } else {
-                  openSettings();
+                  openSettings('model');
                 }
               }}
               className="h-8 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-medium"

@@ -48,6 +48,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
       await route.abort();
     });
 
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
@@ -114,8 +115,11 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
     await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
     await expect(page.getByTestId('chat-message-milestone')).toContainText('错因诊断');
 
-    // Theme toggle syncs cleanly into Event Loop iframe
-    await page.getByTestId('theme-toggle').click();
+    // Theme switch syncs cleanly into Event Loop iframe
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('theme-option-light').click();
+    await page.getByTestId('close-settings-btn').click();
     const bgLight = await elFrame
       .locator('body')
       .evaluate((el) => getComputedStyle(el).backgroundColor);

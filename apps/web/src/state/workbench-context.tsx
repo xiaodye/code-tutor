@@ -13,7 +13,6 @@ import {
   type SandboxSyncStateMessage,
   SessionDetailResponseSchema,
   type ThemeMode,
-  ThemeModeSchema,
   type TurnToolCallRecord,
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
@@ -34,13 +33,29 @@ import {
 } from '../chat/sse-client';
 import { getDemoDefinition } from '../demos/registry';
 import {
+  DEFAULT_CHAT_WIDTH_RATIO,
   DEFAULT_PANEL_LAYOUT,
+  getPanelLayoutSnapshot,
   isCompactViewport,
   type PanelLayoutState,
-  readStoredPanelLayout,
   sanitizePanelLayout,
+  subscribeCompactViewport,
+  subscribePanelLayout,
   writeStoredPanelLayout,
 } from './layout-storage';
+import {
+  applyThemeToDocument,
+  readStoredThemePreference,
+  readSystemTheme,
+  resolveThemeMode,
+  subscribeSystemTheme,
+  subscribeThemePreference,
+  type ThemePreference,
+  writeStoredThemePreference,
+} from './theme-storage';
+
+/** 统一设置弹窗内部的一级分区标签 */
+export type SettingsTab = 'model' | 'appearance' | 'status';
 
 /** 当前激活会话的来源分类（内置只读示例或个人可写会话） */
 export type ActiveSessionKind = 'demo' | 'live';
@@ -96,9 +111,12 @@ export interface LabHealingState {
 }
 
 interface WorkbenchContextValue {
+  /** 当前实际生效的二态主题（用于 CSS Token 与沙箱 TutorBridge 同步） */
   theme: ThemeMode;
-  toggleTheme: () => void;
-  setTheme: (next: ThemeMode) => void;
+  /** 用户选择的三态主题偏好（跟随系统 / 浅色 / 深色） */
+  themePreference: ThemePreference;
+  /** 更新并持久化用户的三态主题偏好 */
+  setThemePreference: (next: ThemePreference) => void;
   hasModelConfig: boolean;
   activeSessionKind: ActiveSessionKind;
   modelConfig: ModelConfig | null;
@@ -109,6 +127,7 @@ interface WorkbenchContextValue {
   health: HealthResponse | null;
   healthError: string | null;
   healthLoading: boolean;
+  isHealthDegraded: boolean;
   refreshHealth: () => Promise<void>;
   sessions: LearningSession[];
   activeSessionId: string | null;
@@ -117,11 +136,16 @@ interface WorkbenchContextValue {
   renameSession: (sessionId: string, nextTitle: string) => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   layout: PanelLayoutState;
+  isCompact: boolean;
+  compactDrawerOpen: boolean;
+  setCompactDrawerOpen: (open: boolean) => void;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
   toggleChatPanel: () => void;
   toggleStagePanel: () => void;
   openStagePanel: () => void;
+  setChatWidthRatio: (ratio: number) => void;
+  resetChatWidthRatio: () => void;
   canCollapseChat: boolean;
   canCollapseStage: boolean;
   hasUnreadChat: boolean;
@@ -143,23 +167,13 @@ interface WorkbenchContextValue {
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
   recordMilestone: (msg: SandboxEmitMilestoneMessage) => void;
   isSettingsOpen: boolean;
-  openSettings: () => void;
+  settingsTab: SettingsTab;
+  openSettings: (tab?: SettingsTab) => void;
+  setSettingsTab: (tab: SettingsTab) => void;
   closeSettings: () => void;
 }
 
-const THEME_STORAGE_KEY = 'codetutor.theme';
 const MODEL_CONFIG_STORAGE_KEY = 'codetutor.modelConfig';
-const themeListeners = new Set<() => void>();
-
-function readStoredTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'dark';
-  try {
-    const parsed = ThemeModeSchema.safeParse(window.localStorage.getItem(THEME_STORAGE_KEY));
-    return parsed.success ? parsed.data : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
 
 function readStoredModelConfig(): ModelConfig | null {
   if (typeof window === 'undefined') return null;
@@ -171,32 +185,6 @@ function readStoredModelConfig(): ModelConfig | null {
   } catch {
     return null;
   }
-}
-
-function subscribeTheme(listener: () => void): () => void {
-  themeListeners.add(listener);
-  return () => {
-    themeListeners.delete(listener);
-  };
-}
-
-function writeStoredTheme(next: ThemeMode): void {
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, next);
-  } catch {
-    // Ignore storage access errors in restricted environments.
-  }
-  for (const listener of themeListeners) {
-    listener();
-  }
-}
-
-function applyThemeToDocument(mode: ThemeMode) {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  root.classList.remove('dark', 'light');
-  root.classList.add(mode);
-  root.dataset.theme = mode;
 }
 
 /**
@@ -313,7 +301,29 @@ async function fetchHealthStatus(): Promise<{
 }
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
-  const theme = useSyncExternalStore<ThemeMode>(subscribeTheme, readStoredTheme, () => 'dark');
+  const themePreference = useSyncExternalStore<ThemePreference>(
+    subscribeThemePreference,
+    readStoredThemePreference,
+    () => 'system',
+  );
+  // 仅在偏好为「跟随系统」时订阅 prefers-color-scheme 变化，切换手动主题时立即清理监听
+  const subscribeActiveSystemTheme = useCallback(
+    (listener: () => void) =>
+      themePreference === 'system' ? subscribeSystemTheme(listener) : () => {},
+    [themePreference],
+  );
+  const systemTheme = useSyncExternalStore<ThemeMode>(
+    subscribeActiveSystemTheme,
+    readSystemTheme,
+    () => 'dark',
+  );
+  const theme = resolveThemeMode(themePreference, systemTheme);
+  const isCompact = useSyncExternalStore<boolean>(
+    subscribeCompactViewport,
+    isCompactViewport,
+    () => false,
+  );
+  const [compactDrawerOpen, setCompactDrawerOpen] = useState<boolean>(false);
   const [modelConfig, setModelConfig] = useState<ModelConfig | null>(null);
   const [activeSessionKind, setActiveSessionKind] = useState<ActiveSessionKind>('demo');
   const [activeDemo, setActiveDemoState] = useState<DemoId>('dijkstra');
@@ -322,7 +332,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [healthLoading, setHealthLoading] = useState<boolean>(true);
   const [sessions, setSessions] = useState<LearningSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [layout, setLayout] = useState<PanelLayoutState>(DEFAULT_PANEL_LAYOUT);
+  const layout = useSyncExternalStore<PanelLayoutState>(
+    subscribePanelLayout,
+    getPanelLayoutSnapshot,
+    () => DEFAULT_PANEL_LAYOUT,
+  );
   const [hasUnreadChat, setHasUnreadChat] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => buildInitialMessages('dijkstra'));
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
@@ -333,6 +347,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [healing, setHealing] = useState<LabHealingState>(INITIAL_HEALING);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('model');
 
   const activeTurnIdRef = useRef<string | null>(null);
   const streamingSessionIdRef = useRef<string | null>(null);
@@ -348,9 +363,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     chatOpenRef.current = layout.chatOpen;
-    if (layout.chatOpen) {
-      setHasUnreadChat(false);
-    }
   }, [layout.chatOpen]);
 
   useEffect(() => {
@@ -360,18 +372,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     activeViewRef.current = { kind: activeSessionKind, sessionId: activeSessionId };
   }, [activeSessionId, activeSessionKind]);
-
-  // 客户端安全恢复持久化三区面板折叠偏好（避免 SSR Hydration 偏差）
-  useEffect(() => {
-    const storedLayout = readStoredPanelLayout();
-    if (storedLayout) {
-      setLayout(storedLayout);
-      return;
-    }
-    if (isCompactViewport()) {
-      setLayout(sanitizePanelLayout(undefined, true));
-    }
-  }, []);
 
   const cleanupLocalStream = useCallback(() => {
     streamAbortRef.current?.abort();
@@ -387,11 +387,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   const updateLayout = useCallback((updater: (prev: PanelLayoutState) => PanelLayoutState) => {
-    setLayout((prev) => {
-      const next = sanitizePanelLayout(updater(prev));
-      writeStoredPanelLayout(next);
-      return next;
-    });
+    const current = getPanelLayoutSnapshot();
+    const next = sanitizePanelLayout(updater(current), false);
+    writeStoredPanelLayout(next);
   }, []);
 
   const toggleSidebar = useCallback(() => {
@@ -408,7 +406,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const toggleChatPanel = useCallback(() => {
     updateLayout((prev) => {
       if (prev.chatOpen && !prev.stageOpen) return prev;
-      return { ...prev, chatOpen: !prev.chatOpen };
+      const nextChatOpen = !prev.chatOpen;
+      if (nextChatOpen) {
+        setHasUnreadChat(false);
+      }
+      return { ...prev, chatOpen: nextChatOpen };
     });
   }, [updateLayout]);
 
@@ -423,13 +425,20 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     updateLayout((prev) => (prev.stageOpen ? prev : { ...prev, stageOpen: true }));
   }, [updateLayout]);
 
-  const setTheme = useCallback((next: ThemeMode) => {
-    writeStoredTheme(next);
-  }, []);
+  const setChatWidthRatio = useCallback(
+    (ratio: number) => {
+      updateLayout((prev) => ({ ...prev, chatWidthRatio: ratio }));
+    },
+    [updateLayout],
+  );
 
-  const toggleTheme = useCallback(() => {
-    writeStoredTheme(theme === 'dark' ? 'light' : 'dark');
-  }, [theme]);
+  const resetChatWidthRatio = useCallback(() => {
+    updateLayout((prev) => ({ ...prev, chatWidthRatio: DEFAULT_CHAT_WIDTH_RATIO }));
+  }, [updateLayout]);
+
+  const setThemePreference = useCallback((next: ThemePreference) => {
+    writeStoredThemePreference(next);
+  }, []);
 
   const refreshHealth = useCallback(async () => {
     setHealthLoading(true);
@@ -775,6 +784,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   const createNewSession = useCallback(async () => {
     if (!modelConfig) {
+      setSettingsTab('model');
       setIsSettingsOpen(true);
       return;
     }
@@ -1321,17 +1331,27 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   );
 
   const clearAutoSwitchSignal = useCallback(() => setLastAutoSwitchedLabId(null), []);
-  const openSettings = useCallback(() => setIsSettingsOpen(true), []);
+  const openSettings = useCallback((tab: SettingsTab = 'model') => {
+    setSettingsTab(tab);
+    setIsSettingsOpen(true);
+  }, []);
   const closeSettings = useCallback(() => setIsSettingsOpen(false), []);
 
   const activeLab = sessionLabs.find((lab) => lab.id === activeLabId) ?? null;
+  const isHealthDegraded =
+    !healthLoading &&
+    (healthError !== null ||
+      health === null ||
+      health.status !== 'ok' ||
+      !health.services.postgres.ok ||
+      !health.services.redis.ok);
 
   return (
     <WorkbenchContext.Provider
       value={{
         theme,
-        toggleTheme,
-        setTheme,
+        themePreference,
+        setThemePreference,
         hasModelConfig: modelConfig !== null,
         activeSessionKind,
         modelConfig,
@@ -1342,6 +1362,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         health,
         healthError,
         healthLoading,
+        isHealthDegraded,
         refreshHealth,
         sessions,
         activeSessionId,
@@ -1350,14 +1371,19 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         renameSession,
         deleteSession,
         layout,
+        isCompact,
+        compactDrawerOpen: isCompact && compactDrawerOpen,
+        setCompactDrawerOpen,
         toggleSidebar,
         setSidebarOpen,
         toggleChatPanel,
         toggleStagePanel,
         openStagePanel,
+        setChatWidthRatio,
+        resetChatWidthRatio,
         canCollapseChat: layout.stageOpen,
         canCollapseStage: layout.chatOpen,
-        hasUnreadChat,
+        hasUnreadChat: !layout.chatOpen && hasUnreadChat,
         messages,
         appendMessage,
         sendMessage,
@@ -1376,7 +1402,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         recordSyncState,
         recordMilestone,
         isSettingsOpen,
+        settingsTab,
         openSettings,
+        setSettingsTab,
         closeSettings,
       }}
     >

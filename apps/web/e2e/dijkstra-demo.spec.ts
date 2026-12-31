@@ -48,6 +48,7 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
       await route.abort();
     });
 
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
 
     // Wait for client hydration (client-only sandbox iframe mounts once hydrated)
@@ -55,13 +56,14 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await expect(iframeEl).toBeVisible();
     await expect(iframeEl).toHaveAttribute('title', 'Dijkstra / A* 寻路步进实验');
 
-    // 1. Unified read-only demo session & one-click Model Settings entry
-    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('配置模型');
+    // 1. Unified read-only demo session & one-click Settings entry from sidebar footer
+    await expect(page.getByTestId('sidebar-model-summary')).toContainText('未配置模型');
     await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
-    await page.getByTestId('demo-mode-settings-btn').click();
-    await expect(page.getByTestId('model-settings-modal')).toBeVisible();
+    await page.getByTestId('sidebar-model-btn').click();
+    await expect(page.getByTestId('settings-modal')).toBeVisible();
+    await expect(page.getByTestId('settings-tab-model')).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('button', { name: '先看内置示例' }).click();
-    await expect(page.getByTestId('model-settings-modal')).toBeHidden();
+    await expect(page.getByTestId('settings-modal')).toBeHidden();
 
     // 2. Dijkstra / A* lab renders inside isolated iframe with offline KaTeX formula
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
@@ -101,8 +103,11 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await expect(page.getByTestId('bridge-milestone-count')).toHaveText('2 milestones');
     await expect(page.getByTestId('chat-message-milestone').last()).toContainText('实验通关');
 
-    // 7. Theme toggle syncs cleanly into Dijkstra iframe without overflow or console errors
-    await page.getByTestId('theme-toggle').click();
+    // 7. Theme option syncs cleanly into Dijkstra iframe without overflow or console errors
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('theme-option-light').click();
+    await page.getByTestId('close-settings-btn').click();
     const bgLight = await frame
       .locator('body')
       .evaluate((el) => getComputedStyle(el).backgroundColor);

@@ -32,15 +32,21 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
       });
     });
 
+    // Explicit dark OS preference to verify graphite dark baseline before toggling to light
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
 
     // Dual-column layout renders cleanly
     await expect(page.getByTestId('chat-panel')).toBeVisible();
     await expect(page.getByTestId('stage-panel')).toBeVisible();
     await expect(page.getByTestId('stage-view-lab')).toBeVisible();
+    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
-    // Real-time health indicator reflects backend PG + Redis status
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+    // Real-time health indicator inside Unified Settings -> System Status reflects backend PG + Redis status
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-status').click();
+    await expect(page.getByTestId('health-status-summary')).toContainText('PG + Redis 就绪');
+    await page.getByTestId('close-settings-btn').click();
 
     // SPA navigation via HeroUI Tabs bridged to TanStack Router (no full reload)
     await page.evaluate(() => {
@@ -65,13 +71,16 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
     );
     expect(spaPreserved).toBe(true);
 
-    // Dark / Light theme toggle updates root document class, data-theme, and computed CSS styles
+    // Dark / Light theme switch via Unified Settings updates root document class, data-theme, and computed CSS styles
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'dark');
     const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(darkBg).toBe('rgb(17, 18, 20)');
 
-    await page.getByTestId('theme-toggle').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('theme-option-light').click();
+    await page.getByTestId('close-settings-btn').click();
     await expect(html).toHaveAttribute('data-theme', 'light');
     await expect(html).toHaveClass(/light/);
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);

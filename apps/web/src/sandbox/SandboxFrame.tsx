@@ -51,7 +51,7 @@ function createThemeChangeMessage(channelToken: string, theme: ThemeMode): HostT
   };
 }
 
-export function SandboxFrame({
+function ClientSandboxIframe({
   html,
   title,
   theme,
@@ -61,8 +61,8 @@ export function SandboxFrame({
   onMilestone,
   onRuntimeError,
 }: SandboxFrameProps) {
-  const isClient = useIsClient();
   const [channelToken] = useState<string>(createChannelToken);
+  // 仅在客户端挂载时初始化，直接捕获已解析的客户端实际主题，避免深色闪屏
   const [initialTheme] = useState<ThemeMode>(theme);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const currentThemeRef = useRef<ThemeMode>(theme);
@@ -76,28 +76,24 @@ export function SandboxFrame({
 
   // Only rebuild srcDoc when the lab HTML changes (never reload iframe on theme toggle)
   const srcDoc = useMemo(() => {
-    if (!isClient) return '';
     return buildSandboxSrcDoc({
       html,
       theme: initialTheme,
       channelToken,
       assetBaseUrl: window.location.origin,
     });
-  }, [html, isClient, channelToken, initialTheme]);
+  }, [html, channelToken, initialTheme]);
 
   // Sync theme changes live into the sandbox without reloading iframe state
   useEffect(() => {
-    if (!isClient) return;
     currentThemeRef.current = theme;
     const targetWindow = iframeRef.current?.contentWindow;
     if (!targetWindow) return;
     targetWindow.postMessage(createThemeChangeMessage(channelToken, theme), '*');
-  }, [theme, isClient, channelToken]);
+  }, [theme, channelToken]);
 
   // Listen to strict validated postMessage events from this exact iframe only
   useEffect(() => {
-    if (!isClient) return;
-
     const handleMessage = (event: MessageEvent) => {
       const iframeWindow = iframeRef.current?.contentWindow;
       if (!iframeWindow || event.source !== iframeWindow) return;
@@ -148,7 +144,22 @@ export function SandboxFrame({
         debounceTimerRef.current = null;
       }
     };
-  }, [isClient, channelToken, syncDebounceMs]);
+  }, [channelToken, syncDebounceMs]);
+
+  return (
+    <iframe
+      ref={iframeRef}
+      title={title}
+      data-testid="sandbox-iframe"
+      sandbox="allow-scripts"
+      srcDoc={srcDoc}
+      className="h-full w-full border-0 bg-[var(--ct-canvas-bg)]"
+    />
+  );
+}
+
+export function SandboxFrame(props: SandboxFrameProps) {
+  const isClient = useIsClient();
 
   if (!isClient) {
     return (
@@ -161,14 +172,5 @@ export function SandboxFrame({
     );
   }
 
-  return (
-    <iframe
-      ref={iframeRef}
-      title={title}
-      data-testid="sandbox-iframe"
-      sandbox="allow-scripts"
-      srcDoc={srcDoc}
-      className="h-full w-full border-0 bg-[var(--ct-canvas-bg)]"
-    />
-  );
+  return <ClientSandboxIframe {...props} />;
 }

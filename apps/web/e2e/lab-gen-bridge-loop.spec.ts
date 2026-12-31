@@ -212,9 +212,9 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
 
     // Start on /memory to verify auto-switch back to / when lab_generated arrives
     await page.goto('/memory');
-    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+    await expect(page.getByTestId('memory-graph-root')).toBeVisible();
 
-    await page.getByTestId('demo-mode-settings-btn').click();
+    await page.getByTestId('sidebar-model-btn').click();
     await page.getByTestId('provider-btn-anthropic').click();
     await page.getByTestId('api-key-input').fill('sk-ant-e2e');
     await page.getByTestId('save-model-settings-btn').click();
