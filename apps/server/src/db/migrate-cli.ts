@@ -7,9 +7,9 @@ const database = createDatabaseClient(env.DATABASE_URL);
 
 try {
   await runMigrations(database);
-  console.log('[code-tutor/db] migrations applied');
+  console.log('[warm-tutor/db] migrations applied');
 } catch (error) {
-  console.error('[code-tutor/db] migrations failed:', error);
+  console.error('[warm-tutor/db] migrations failed:', error);
   process.exitCode = 1;
 } finally {
   await database.close();

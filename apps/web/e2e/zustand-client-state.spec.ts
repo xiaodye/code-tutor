@@ -107,7 +107,7 @@ test.describe('Zustand client state', () => {
     await page.addInitScript(() => {
       window.localStorage.setItem('codetutor.theme', 'not-a-theme');
       window.localStorage.setItem(
-        'codetutor.layoutState',
+        'warm-tutor.layoutState',
         JSON.stringify({
           sidebarOpen: false,
           chatOpen: false,
@@ -140,7 +140,7 @@ test.describe('Zustand client state', () => {
     await page.getByTestId('expand-sidebar-btn').click();
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
     const rawLayout = (await page.evaluate(() =>
-      JSON.parse(window.localStorage.getItem('codetutor.layoutState') ?? 'null'),
+      JSON.parse(window.localStorage.getItem('warm-tutor.layoutState') ?? 'null'),
     )) as Record<string, unknown>;
     expect(rawLayout).toMatchObject({ sidebarOpen: true, chatOpen: true, stageOpen: true });
     expect(rawLayout).not.toHaveProperty('state');

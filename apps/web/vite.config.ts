@@ -23,7 +23,7 @@ function applyVendorCors(
  */
 function vendorCorsPlugin(): Plugin {
   return {
-    name: 'codetutor-vendor-cors',
+    name: 'warm-tutor-vendor-cors',
     configureServer(server) {
       server.middlewares.use(applyVendorCors);
     },

@@ -46,7 +46,7 @@ function databaseUrlFor(url: string, databaseName: string): string {
 async function createTempDatabase(): Promise<TempDatabase> {
   const admin = new Client({ connectionString: databaseUrlFor(baseDatabaseUrl, 'postgres') });
   await admin.connect();
-  const name = `codetutor_mig_${randomUUID().replaceAll('-', '')}`;
+  const name = `warm_tutor_mig_${randomUUID().replaceAll('-', '')}`;
   await admin.query(`CREATE DATABASE "${name}"`);
   return { name, url: databaseUrlFor(baseDatabaseUrl, name), admin };
 }

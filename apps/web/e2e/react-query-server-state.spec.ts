@@ -568,7 +568,7 @@ test('列表失效重取不会再次启动断线续传', async ({ page }) => {
 
   await page.addInitScript(
     (resume) => {
-      window.sessionStorage.setItem('codetutor.activeTurnResume', JSON.stringify(resume));
+      window.sessionStorage.setItem('warm-tutor.activeTurnResume', JSON.stringify(resume));
     },
     { turnId: TURN_ID, sessionId: SESSION_ID, lastEventId: null },
   );
@@ -591,7 +591,7 @@ test('列表失效重取不会再次启动断线续传', async ({ page }) => {
     '恢复中的会话（已改名）',
   );
   await expect
-    .poll(() => page.evaluate(() => window.sessionStorage.getItem('codetutor.activeTurnResume')))
+    .poll(() => page.evaluate(() => window.sessionStorage.getItem('warm-tutor.activeTurnResume')))
     .toBeNull();
   expect(streamRequests).toBe(1);
 });

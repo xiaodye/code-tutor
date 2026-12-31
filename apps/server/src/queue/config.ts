@@ -1,9 +1,9 @@
 import type { ConnectionOptions, JobsOptions } from 'bullmq';
 
 /** 耗尽重试次数后的统一死信隔离队列名称 */
-export const DEAD_LETTER_QUEUE_NAME = 'codetutor-dead-letter';
+export const DEAD_LETTER_QUEUE_NAME = 'warm-tutor-dead-letter';
 /** Redis 中用于按原始 jobId 快速查询死信记录的键前缀 */
-export const DLQ_RECORD_PREFIX = 'codetutor:dlq:';
+export const DLQ_RECORD_PREFIX = 'warm-tutor:dlq:';
 /** 死信记录在 Redis 中的保留时长（7 天，单位：秒） */
 export const DLQ_RECORD_TTL_SECONDS = 7 * 24 * 3600;
 

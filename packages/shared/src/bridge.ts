@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ThemeModeSchema } from './core.js';
 
 /** TutorBridge 跨源消息协议固定标识 */
-export const TUTOR_BRIDGE_PROTOCOL = 'codetutor.bridge' as const;
+export const TUTOR_BRIDGE_PROTOCOL = 'warm-tutor.bridge' as const;
 /** TutorBridge 协议当前版本号 */
 export const TUTOR_BRIDGE_VERSION = 1 as const;
 
@@ -22,7 +22,7 @@ export const BridgeSnapshotSchema = z.record(z.string(), z.unknown());
 export type BridgeSnapshot = z.infer<typeof BridgeSnapshotSchema>;
 
 const BridgeEnvelopeBaseSchema = z.object({
-  /** 协议标识，必须严格等于 codetutor.bridge */
+  /** 协议标识，必须严格等于 warm-tutor.bridge */
   protocol: z.literal(TUTOR_BRIDGE_PROTOCOL),
   /** 协议版本，用于兼容校验与丢弃非法版本 */
   version: z.literal(TUTOR_BRIDGE_VERSION),

@@ -10,7 +10,7 @@ export interface ActiveTurnResumeState {
   lastEventId: string | null;
 }
 
-const RESUME_STORAGE_KEY = 'codetutor.activeTurnResume';
+const RESUME_STORAGE_KEY = 'warm-tutor.activeTurnResume';
 
 /**
  * 读取浏览器 `sessionStorage` 中记录的未完成回合断点信息。

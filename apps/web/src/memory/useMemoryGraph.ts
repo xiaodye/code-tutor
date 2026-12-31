@@ -9,8 +9,8 @@ import {
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from 'react';
 import { PREBUILT_DEMO_MEMORY_GRAPH } from './demo-seed';
 
-const LOCAL_DEMO_GRAPH_KEY = 'codetutor.memoryGraph.demo';
-const MEMORY_GRAPH_CHANGED_EVENT = 'codetutor:memory-graph-changed';
+const LOCAL_DEMO_GRAPH_KEY = 'warm-tutor.memoryGraph.demo';
+const MEMORY_GRAPH_CHANGED_EVENT = 'warm-tutor:memory-graph-changed';
 
 /**
  * 统计知识图谱中当前到期或薄弱待复习的概念数量（用于左侧导航角标展示）。

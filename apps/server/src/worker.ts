@@ -14,7 +14,7 @@ const ledger = createLedgerService(database);
 try {
   await runMigrations(database);
 } catch (error) {
-  console.error('[code-tutor/worker] Database migrations failed; refusing to start:', error);
+  console.error('[warm-tutor/worker] Database migrations failed; refusing to start:', error);
   await Promise.allSettled([database.close(), redis.close()]);
   process.exit(1);
 }
@@ -31,10 +31,10 @@ const distillWorker = createMemoryDistillWorker({
 });
 await distillWorker.waitUntilReady();
 
-console.log('[code-tutor/worker] BullMQ worker runtime ready (memory distillation active)');
+console.log('[warm-tutor/worker] BullMQ worker runtime ready (memory distillation active)');
 
 async function shutdown(signal: string): Promise<void> {
-  console.log(`[code-tutor/worker] received ${signal}, shutting down...`);
+  console.log(`[warm-tutor/worker] received ${signal}, shutting down...`);
   await Promise.allSettled([
     distillWorker.close(),
     runtime.close(),

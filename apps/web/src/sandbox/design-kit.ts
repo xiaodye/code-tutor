@@ -240,7 +240,7 @@ html, body {
  * 兜底防止模型在局部 `<style>` 或行内样式中刷成突兀纯黑/纯白底色或刺眼渐变。
  */
 export const SANDBOX_TRAILING_GUARDRAIL = `
-<style id="codetutor-theme-guardrail">
+<style id="warm-tutor-theme-guardrail">
 html, body {
   background: var(--ct-canvas-bg) !important;
   background-color: var(--ct-canvas-bg) !important;

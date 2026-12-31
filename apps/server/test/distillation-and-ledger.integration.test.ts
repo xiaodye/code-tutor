@@ -10,7 +10,7 @@ import { createIntegrationTestContext } from './harness.js';
 
 describe('BullMQ async memory distillation section links & fine-grained token ledger', () => {
   const ctx = createIntegrationTestContext([], { defaultAuth: true });
-  const testQueueName = `codetutor-distill-test-${Date.now()}`;
+  const testQueueName = `warm-tutor-distill-test-${Date.now()}`;
   const slug = `distilled-fisher-${Date.now()}`;
   const sessionId = 'aaaaaaaa-0000-4000-8000-000000000001';
   const turnId = 'bbbbbbbb-0000-4000-8000-000000000002';

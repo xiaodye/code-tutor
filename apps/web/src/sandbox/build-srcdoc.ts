@@ -36,7 +36,7 @@ function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
   const initialThemeJson = escapeInlineScriptJson(input.theme);
 
   return `
-<style id="codetutor-sandbox-theme">
+<style id="warm-tutor-sandbox-theme">
 ${formatCssVarBlock(input.theme)}
 ${SANDBOX_DESIGN_KIT_CSS}
 </style>

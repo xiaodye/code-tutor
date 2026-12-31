@@ -16,7 +16,7 @@ export interface PanelLayoutState {
 }
 
 /** 本地持久化存储键 */
-export const LAYOUT_STORAGE_KEY = 'codetutor.layoutState';
+export const LAYOUT_STORAGE_KEY = 'warm-tutor.layoutState';
 
 /** 默认对话栏与学习舞台宽度分配比例（40 / 60） */
 export const DEFAULT_CHAT_WIDTH_RATIO = 0.4;
