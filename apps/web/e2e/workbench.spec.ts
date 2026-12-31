@@ -47,9 +47,10 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
       (window as unknown as Record<string, boolean>).ctSpaMarker = true;
     });
 
-    await page.getByTestId('stage-tab-source').click();
-    await expect(page).toHaveURL(/\/source$/);
-    await expect(page.getByTestId('stage-view-source')).toBeVisible();
+    // Dual-stage tabs: only lab and memory exist (no source tab)
+    await expect(page.getByTestId('stage-tab-lab')).toBeVisible();
+    await expect(page.getByTestId('stage-tab-memory')).toBeVisible();
+    await expect(page.getByTestId('stage-tab-source')).toHaveCount(0);
 
     await page.getByTestId('stage-tab-memory').click();
     await expect(page).toHaveURL(/\/memory$/);
@@ -76,8 +77,38 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(lightBg).toBe('rgb(247, 247, 245)');
 
-    // Zero runtime or React hydration errors
+    // Zero runtime or React hydration errors on valid routes
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('renders root 404 fallback cleanly when visiting retired /source route', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => {
+      pageErrors.push(err.message);
+    });
+
+    await page.route('**/api/health', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 'ok',
+          timestamp: '2026-12-31T00:00:00.000Z',
+          services: {
+            postgres: { ok: true, latencyMs: 4 },
+            redis: { ok: true, latencyMs: 2 },
+          },
+        }),
+      });
+    });
+
+    const response = await page.goto('/source');
+    expect(response?.status()).toBe(404);
+    await expect(page.getByTestId('route-not-found')).toBeVisible();
+    await expect(page.getByTestId('stage-view-source')).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
   });
 });

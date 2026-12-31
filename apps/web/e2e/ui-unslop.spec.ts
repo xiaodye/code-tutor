@@ -54,15 +54,11 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     expect(saveModelRadius).toBeLessThanOrEqual(10);
     await page.getByLabel('关闭模型配置弹窗').click();
 
-    // Source stage button radius & zero Sparkles
-    await page.getByTestId('stage-tab-source').click();
-    await expect(page.getByTestId('stage-view-source')).toBeVisible();
+    // Dual-stage tabs only (no source stage) and zero Sparkles
+    await expect(page.getByTestId('stage-tab-source')).toHaveCount(0);
+    await page.getByTestId('stage-tab-memory').click();
+    await expect(page.getByTestId('stage-view-memory')).toBeVisible();
     await expect(page.locator('svg.lucide-sparkles')).toHaveCount(0);
-    const mountRadius = await page
-      .getByTestId('mount-local-btn')
-      .evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius));
-    expect(mountRadius).toBeGreaterThanOrEqual(6);
-    expect(mountRadius).toBeLessThanOrEqual(10);
 
     // Theme toggle switches to warm-graphite light background
     await page.getByTestId('theme-toggle').click();

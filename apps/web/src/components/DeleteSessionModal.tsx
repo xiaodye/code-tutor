@@ -88,9 +88,7 @@ export function DeleteSessionModal({ session, onCancel, onConfirm }: DeleteSessi
             即将删除会话{' '}
             <span className="font-medium text-[var(--ct-text)]">「{session.title}」</span>。
           </p>
-          <p>
-            删除后将同时移除该会话下的全部对话记录与已生成的交互课件，且无法撤销。已挂载的源码工作区仅解除关联，不会被删除。
-          </p>
+          <p>删除后将同时移除该会话下的全部对话记录与已生成的交互课件，且无法撤销。</p>
         </div>
 
         {errorMsg ? (

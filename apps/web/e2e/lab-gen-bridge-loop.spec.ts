@@ -211,8 +211,8 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
       });
     });
 
-    // Start on /source to verify auto-switch back to / when lab_generated arrives
-    await page.goto('/source');
+    // Start on /memory to verify auto-switch back to / when lab_generated arrives
+    await page.goto('/memory');
     await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
 
     await page.getByTestId('demo-mode-settings-btn').click();

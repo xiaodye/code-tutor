@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n server,worker,web -c cyan,yellow,magenta \"pnpm --filter @code-tutor/server dev\" \"pnpm --filter @code-tutor/server dev:worker\" \"pnpm --filter @code-tutor/web dev\"",
+    "dev": "concurrently -n server,worker,web -c cyan,yellow,magenta \"pnpm --filter @code-tutor/server dev\" \"pnpm --filter @code-tutor/server dev:worker\" \"pnpm --filter @code-tutor/web dev --port 4000\"",
     "dev:infra": "docker compose up -d --wait",
     "dev:all": "docker compose up -d --wait && pnpm dev",
     "build": "pnpm --filter @code-tutor/shared build && pnpm --filter @code-tutor/server build && pnpm --filter @code-tutor/web build",
