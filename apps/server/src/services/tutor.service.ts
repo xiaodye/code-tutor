@@ -1,6 +1,7 @@
 import type {
   BridgeSnapshot,
   CreateTurnInput,
+  ModelConfig,
   InteractiveLab,
   LessonChangeCard,
   LessonCitation,
@@ -199,14 +200,16 @@ export function createTutorService(deps: TutorServiceDependencies) {
      * 启动一轮实时私教流式对话（或课件里程碑主动点拨）：
      * 立即在 PostgreSQL 创建用户回合与流式助手回合，并在后台异步驱动 Pi Agent 写入 Redis Stream。
      * @param sessionId 目标学习会话 UUID
-     * @param input 用户问题或里程碑载荷、模型配置与画布快照
+     * @param input 用户问题或里程碑载荷、后端解密的模型配置与画布快照
+     * @param userId 可选当前登录用户 UUID（用于归属校验）
      * @returns 助手回合 UUID 与用户输入回合 UUID
      */
     async startTurn(
       sessionId: string,
-      input: CreateTurnInput,
+      input: CreateTurnInput & { modelConfig: ModelConfig },
+      userId?: string,
     ): Promise<{ turnId: string; userTurnId: string; sessionId: string }> {
-      const detail = await deps.sessionRepo.getSessionDetail(sessionId);
+      const detail = await deps.sessionRepo.getSessionDetail(sessionId, userId);
       if (!detail) throw new SessionNotFoundError(sessionId);
 
       const effectiveLabId = input.labId ?? detail.session.activeLabId ?? null;
@@ -289,17 +292,21 @@ export function createTutorService(deps: TutorServiceDependencies) {
      * @param turnId 正在执行的助手回合 UUID
      * @returns 是否成功命中并触发活跃回合中断
      */
-    async abortTurn(turnId: string): Promise<{ aborted: boolean; status: string }> {
+    async abortTurn(
+      turnId: string,
+      userId?: string,
+    ): Promise<{ aborted: boolean; status: string }> {
+      const existing = await deps.sessionRepo.getTurnById(turnId, userId);
+      if (!existing) {
+        return { aborted: false, status: 'not_found' };
+      }
+
       const handle = activeTurns.get(turnId);
       if (handle) {
         handle.abort();
         return { aborted: true, status: 'aborting' };
       }
 
-      const existing = await deps.sessionRepo.getTurnById(turnId);
-      if (!existing) {
-        return { aborted: false, status: 'not_found' };
-      }
       if (existing.status === 'streaming') {
         await deps.sessionRepo.updateTurn(turnId, { status: 'aborted' });
         await deps.sseBus.publish(turnId, existing.sessionId, {
@@ -339,7 +346,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       historyTurns: TurnRecord[];
       historyLabsSummary: string[];
       userContent: string;
-      input: CreateTurnInput;
+      input: CreateTurnInput & { modelConfig: ModelConfig };
       latestSnapshot: BridgeSnapshot | null;
       effectiveLabId: string | null;
     }): Promise<void> {

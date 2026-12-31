@@ -367,8 +367,9 @@ export function createLabService(deps: LabServiceDependencies) {
       labId: string,
       modelConfig: ModelConfig,
       signal?: AbortSignal,
+      userId?: string,
     ): Promise<RegenerateLabResult> {
-      const current = await deps.sessionRepo.getLabById(labId);
+      const current = await deps.sessionRepo.getLabById(labId, userId);
       if (!current) throw new LabNotFoundError(labId);
 
       await deps.sessionRepo.updateLab(labId, {
@@ -464,10 +465,11 @@ export function createLabService(deps: LabServiceDependencies) {
     /**
      * 按 ID 读取持久化交互课件详情。
      * @param labId 课件 UUID
+     * @param userId 可选当前登录用户 UUID（用于归属校验）
      * @returns
      */
-    async getLab(labId: string): Promise<InteractiveLab> {
-      const lab = await deps.sessionRepo.getLabById(labId);
+    async getLab(labId: string, userId?: string): Promise<InteractiveLab> {
+      const lab = await deps.sessionRepo.getLabById(labId, userId);
       if (!lab) throw new LabNotFoundError(labId);
       return lab;
     },
@@ -476,27 +478,38 @@ export function createLabService(deps: LabServiceDependencies) {
      * 静默持久化前端通过 `TutorBridge.syncState` 防抖上报的最新画布状态快照。
      * @param labId 课件 UUID
      * @param snapshot 最新画布快照对象
+     * @param userId 可选当前登录用户 UUID（用于归属校验）
      * @returns
      */
-    async syncSnapshot(labId: string, snapshot: BridgeSnapshot): Promise<InteractiveLab> {
+    async syncSnapshot(
+      labId: string,
+      snapshot: BridgeSnapshot,
+      userId?: string,
+    ): Promise<InteractiveLab> {
+      if (userId) {
+        const existing = await deps.sessionRepo.getLabById(labId, userId);
+        if (!existing) throw new LabNotFoundError(labId);
+      }
       return deps.sessionRepo.updateLab(labId, { snapshot });
     },
 
     /**
      * 执行交互课件 Self-Healing 自动修复（含 2 次自动修复硬熔断上限、HTML 强校验+1 次定向重试与单次超时控制）。
      * @param labId 目标课件 UUID
-     * @param input 运行时报错信息、堆栈与模型配置
+     * @param input 运行时报错信息与堆栈（含后端解密后的模型配置）
      * @param emit 可选进度事件回调（用于通过 SSE 实时推送修复进度与热替换 HTML）
      * @param signal 可选外部中止信号
+     * @param userId 可选当前登录用户 UUID（用于归属校验）
      * @returns
      */
     async healLab(
       labId: string,
-      input: HealLabInput,
+      input: HealLabInput & { modelConfig: ModelConfig },
       emit?: (payload: TutorSsePayload) => Promise<void> | void,
       signal?: AbortSignal,
+      userId?: string,
     ): Promise<HealLabResult> {
-      const lab = await deps.sessionRepo.getLabById(labId);
+      const lab = await deps.sessionRepo.getLabById(labId, userId);
       if (!lab) throw new LabNotFoundError(labId);
 
       const maxAttempts = lab.maxRepairs;

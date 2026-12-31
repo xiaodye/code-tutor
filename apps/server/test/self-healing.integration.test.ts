@@ -42,7 +42,7 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
     {
       chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
     },
-  ]);
+  ], { defaultAuth: true });
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
@@ -148,8 +148,7 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
           delayMs: 300,
           chunks: [{ type: 'text_delta', text: HEALED_LAB_HTML }, { type: 'done' }],
         },
-      ],
-      { healTimeoutMs: 50 },
+      ], { defaultAuth: true, healTimeoutMs: 50 },
     );
 
     let sessionId: string | null = null;

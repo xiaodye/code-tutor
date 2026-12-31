@@ -94,7 +94,7 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
         { type: 'done' },
       ],
     },
-  ]);
+  ], { defaultAuth: true });
 
   let sessionId = '';
 

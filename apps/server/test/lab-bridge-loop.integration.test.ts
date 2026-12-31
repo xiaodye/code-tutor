@@ -81,7 +81,7 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
         { type: 'done' },
       ],
     },
-  ]);
+  ], { defaultAuth: true });
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);

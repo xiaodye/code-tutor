@@ -20,7 +20,7 @@ function parseSseFrames(raw: string): TutorSseEnvelope[] {
 }
 
 describe('DELETE /api/sessions/:id integration', () => {
-  const ctx = createIntegrationTestContext();
+  const ctx = createIntegrationTestContext([], { defaultAuth: true });
   const cleanupSessionIds: string[] = [];
 
   beforeAll(async () => {
@@ -104,18 +104,21 @@ describe('DELETE /api/sessions/:id integration', () => {
   });
 
   it('gracefully aborts an actively streaming turn before deleting the session', async () => {
-    const slowCtx = createIntegrationTestContext([
-      {
-        delayMs: 80,
-        chunks: [
-          { type: 'text_delta', text: '第一段输出。' },
-          { type: 'text_delta', text: '第二段输出。' },
-          { type: 'text_delta', text: '第三段不应完整输出。' },
-          { type: 'text_delta', text: '第四段绝不应输出。' },
-          { type: 'done' },
-        ],
-      },
-    ]);
+    const slowCtx = createIntegrationTestContext(
+      [
+        {
+          delayMs: 80,
+          chunks: [
+            { type: 'text_delta', text: '第一段输出。' },
+            { type: 'text_delta', text: '第二段输出。' },
+            { type: 'text_delta', text: '第三段不应完整输出。' },
+            { type: 'text_delta', text: '第四段绝不应输出。' },
+            { type: 'done' },
+          ],
+        },
+      ],
+      { defaultAuth: true },
+    );
 
     let sessionId: string | null = null;
     try {
