@@ -27,7 +27,7 @@
 | Mac Mini 部署目录与 CI 默认值 | `apps/warm-tutor`（即 `~/apps/warm-tutor`） |
 | 浏览器主题存储键 | `warm-tutor.theme` |
 
-公网域名保持 `tutor.x-pages.cc.cd`。`.scratch/` 下的历史规格与工单保留当时的称谓，不回写；既有 Mac Mini 部署的资源迁移步骤见 [Mac Mini 部署文档](deploy-mac-mini.md)。
+公网域名保持 `tutor.x-pages.cc.cd`。`.scratch/` 下的历史规格与工单保留当时的称谓，不回写。
 
 ## 标志
 
