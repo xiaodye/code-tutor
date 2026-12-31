@@ -1,5 +1,8 @@
 import type { Pool } from 'pg';
 
+/** 串行化多进程并发建表的 PostgreSQL advisory lock 键 */
+const SCHEMA_BOOTSTRAP_LOCK_KEY = 72_400_101;
+
 const BOOTSTRAP_SQL = `
 CREATE TABLE IF NOT EXISTS system_settings (
   key TEXT PRIMARY KEY,
@@ -180,7 +183,20 @@ CREATE INDEX IF NOT EXISTS lesson_revisions_lesson_version_idx
  * @param pool PostgreSQL 连接池实例
  */
 export async function ensureSchema(pool: Pool): Promise<void> {
-  await pool.query(BOOTSTRAP_SQL);
+  const client = await pool.connect();
+  try {
+    // server、worker 与测试进程可能同时启动；并发 CREATE TABLE/INDEX 会在全新库上竞争 catalog。
+    await client.query('SELECT pg_advisory_lock($1)', [SCHEMA_BOOTSTRAP_LOCK_KEY]);
+    try {
+      await client.query(BOOTSTRAP_SQL);
+    } finally {
+      await client.query('SELECT pg_advisory_unlock($1)', [SCHEMA_BOOTSTRAP_LOCK_KEY]).catch(() => {
+        // 连接异常断开时 PostgreSQL 会自动释放会话级锁。
+      });
+    }
+  } finally {
+    client.release();
+  }
 }
 
 /**

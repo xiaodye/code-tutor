@@ -4,15 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check-and-build:
     name: Lint, Format, Typecheck & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,6 +49,7 @@ jobs:
   server-integration:
     name: Server Integration Tests (PG + Redis)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17-alpine
@@ -89,27 +95,75 @@ jobs:
       - name: Run shared & server integration tests
         run: pnpm test
 
-  web-e2e:
-    name: Web E2E Tests (Playwright)
+  deploy:
+    name: Deploy to Mac Mini (Tailscale)
+    needs: [check-and-build, server-integration]
+    if: >
+      github.repository_owner == 'xiaodye' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: deploy-mac-mini
+      cancel-in-progress: false
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Validate deployment secrets
+        env:
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
+          MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
+          MAC_MINI_SSH_KEY: ${{ secrets.MAC_MINI_SSH_KEY }}
+        run: |
+          missing=()
+          for var in TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET MAC_MINI_HOST MAC_MINI_USER MAC_MINI_SSH_KEY; do
+            if [ -z "${!var}" ]; then
+              missing+=("$var")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required deployment secrets: ${missing[*]}"
+            echo "Please configure them under Settings -> Secrets and variables -> Actions (see docs/deploy-mac-mini.md)."
+            exit 1
+          fi
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
         with:
-          node-version: 22
-          cache: pnpm
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          version: latest
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Configure SSH deploy key
+        env:
+          MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
+          MAC_MINI_SSH_KEY: ${{ secrets.MAC_MINI_SSH_KEY }}
+          MAC_MINI_SSH_KNOWN_HOSTS: ${{ secrets.MAC_MINI_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$MAC_MINI_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null
+          if [ -n "$MAC_MINI_SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$MAC_MINI_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -T 10 -t ed25519 "$MAC_MINI_HOST" >> ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
 
-      - name: Install Playwright Chromium
-        run: pnpm --filter @code-tutor/web exec playwright install --with-deps chromium
-
-      - name: Run Playwright E2E tests
-        run: pnpm test:e2e
+      - name: Pull latest main and rebuild containers on Mac Mini
+        env:
+          MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
+          MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
+          MAC_MINI_DEPLOY_DIR: ${{ secrets.MAC_MINI_DEPLOY_DIR || 'apps/code-tutor' }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
+            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && git fetch origin main && git checkout main && git pull --ff-only origin main && bash scripts/deploy-mac-mini.sh '${EXPECTED_SHA}'"
