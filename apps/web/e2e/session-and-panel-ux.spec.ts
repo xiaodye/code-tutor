@@ -526,12 +526,44 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId('stage-panel')).toBeVisible();
     await expect(page.getByTestId('lab-history-bar')).toContainText('自动展开验证课件');
 
-    // 6. Collapse stage again -> clicking source citation auto-expands stage panel & navigates to /source
+    // 6. Collapse stage again -> clicking reopen-message-lab-btn auto-expands stage panel
+    await page.getByTestId('collapse-stage-btn').click();
+    await expect(page.getByTestId('stage-panel')).toHaveCount(0);
+
+    await page.getByTestId('reopen-message-lab-btn').click();
+    await expect(page.getByTestId('stage-panel')).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+
+    // 7. Collapse stage again -> clicking source citation auto-expands stage panel & navigates to /source
     await page.getByTestId('collapse-stage-btn').click();
     await expect(page.getByTestId('stage-panel')).toHaveCount(0);
 
     await page.getByTestId('source-citation-link').click();
     await expect(page.getByTestId('stage-panel')).toBeVisible();
     await expect(page).toHaveURL(/\/source$/);
+  });
+
+  test('defaults sidebar closed on compact (< md) viewports and opens/auto-closes overlay drawer on session pick', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 800 });
+    await page.goto('/');
+    await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
+
+    // Compact viewport defaults sidebar closed
+    await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
+
+    // Opening sidebar shows overlay drawer + backdrop
+    await page.getByTestId('toggle-sidebar-btn').click();
+    await expect(page.getByTestId('session-sidebar')).toBeVisible();
+    await expect(page.getByTestId('session-sidebar-backdrop')).toBeVisible();
+
+    // Selecting a demo session auto-closes the compact overlay drawer
+    await page.getByTestId('session-demo-raft').click();
+    await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
+    await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
+      'title',
+      'Raft 选主与网络分区模拟器',
+    );
   });
 });

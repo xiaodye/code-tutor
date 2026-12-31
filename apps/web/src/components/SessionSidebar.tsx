@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_LIST } from '../demos/registry';
+import { isCompactViewport } from '../state/layout-storage';
 import { formatRelativeSessionTime, groupSessionsByTime } from '../state/session-grouping';
 import { useWorkbench } from '../state/workbench-context';
 import { DeleteSessionModal } from './DeleteSessionModal';
@@ -38,6 +39,7 @@ export function SessionSidebar() {
   const [editingTitle, setEditingTitle] = useState('');
   const [pendingDelete, setPendingDelete] = useState<LearningSession | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const renameSettledRef = useRef<boolean>(false);
 
   const groupedSections = useMemo(() => groupSessionsByTime(sessions), [sessions]);
 
@@ -49,22 +51,26 @@ export function SessionSidebar() {
   }, [editingSessionId]);
 
   const closeDrawerOnCompactViewport = () => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    if (isCompactViewport()) {
       setSidebarOpen(false);
     }
   };
 
   const startRename = (session: LearningSession) => {
+    renameSettledRef.current = false;
     setEditingSessionId(session.id);
     setEditingTitle(session.title);
   };
 
   const cancelRename = () => {
+    renameSettledRef.current = true;
     setEditingSessionId(null);
     setEditingTitle('');
   };
 
   const commitRename = async (session: LearningSession) => {
+    if (renameSettledRef.current) return;
+    renameSettledRef.current = true;
     const trimmed = editingTitle.trim();
     setEditingSessionId(null);
     setEditingTitle('');
@@ -98,7 +104,7 @@ export function SessionSidebar() {
               void createNewSession();
               closeDrawerOnCompactViewport();
             }}
-            className="h-7 flex-1 justify-start gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2.5 text-xs font-medium text-[var(--ct-text)] hover:border-[var(--ct-border-strong)]"
+            className="h-7 flex-1 justify-start gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 text-xs font-medium text-[var(--ct-text)] hover:border-[var(--ct-border-strong)]"
           >
             <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
             <span>新建会话</span>
@@ -136,8 +142,8 @@ export function SessionSidebar() {
               className="rounded-lg border border-dashed border-[var(--ct-border)] px-3 py-3 text-xs leading-relaxed text-[var(--ct-text-3)]"
             >
               {hasModelConfig
-                ? '暂无历史会话，点击上方「新建会话」或直接提问开始。'
-                : '配置模型后可创建个人私教会话，或先体验下方内置示例。'}
+                ? '暂无历史会话，点击上方「新建会话」或直接提问开始'
+                : '配置模型后可创建个人私教会话，或先体验下方内置示例'}
             </div>
           ) : (
             <div className="space-y-4">
@@ -173,6 +179,7 @@ export function SessionSidebar() {
                                 maxLength={120}
                                 onChange={(e) => setEditingTitle(e.target.value)}
                                 onKeyDown={(e) => {
+                                  if (e.nativeEvent.isComposing) return;
                                   if (e.key === 'Enter') {
                                     e.preventDefault();
                                     void commitRename(session);
@@ -193,7 +200,7 @@ export function SessionSidebar() {
                                   void selectSession(session.id);
                                   closeDrawerOnCompactViewport();
                                 }}
-                                className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-2 text-left"
+                                className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2 py-2 text-left"
                               >
                                 <span
                                   title={session.title}
@@ -221,7 +228,7 @@ export function SessionSidebar() {
                                     e.stopPropagation();
                                     startRename(session);
                                   }}
-                                  className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ct-text-3)] transition-colors hover:bg-[var(--ct-surface-3)] hover:text-[var(--ct-text)]"
+                                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ct-text-3)] transition-colors hover:bg-[var(--ct-surface-3)] hover:text-[var(--ct-text)]"
                                 >
                                   <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 </button>
@@ -233,7 +240,7 @@ export function SessionSidebar() {
                                     e.stopPropagation();
                                     setPendingDelete(session);
                                   }}
-                                  className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ct-text-3)] transition-colors hover:bg-[var(--ct-red-soft)] hover:text-[var(--ct-red)]"
+                                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ct-text-3)] transition-colors hover:bg-[var(--ct-red-soft)] hover:text-[var(--ct-red)]"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 </button>
@@ -252,7 +259,7 @@ export function SessionSidebar() {
 
         <div
           data-testid="demo-sessions-section"
-          className="shrink-0 border-t border-[var(--ct-border)] bg-[var(--ct-bg)]/50 px-2 py-2.5"
+          className="shrink-0 border-t border-[var(--ct-border)] bg-[var(--ct-bg)]/50 px-2 py-2"
         >
           <button
             type="button"
@@ -270,7 +277,7 @@ export function SessionSidebar() {
               <span>内置示例</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="rounded border border-[var(--ct-border)] bg-[var(--ct-surface)] px-1.5 py-0.5 text-[10px] font-normal text-[var(--ct-text-3)]">
+              <span className="rounded border border-[var(--ct-border)] bg-[var(--ct-surface)] px-1.5 py-0.5 text-[11px] font-normal text-[var(--ct-text-3)]">
                 只读
               </span>
               <span className="font-mono text-xs tabular-nums text-[var(--ct-text-3)]">
@@ -280,7 +287,7 @@ export function SessionSidebar() {
           </button>
 
           {demosExpanded ? (
-            <ul className="mt-1.5 space-y-0.5">
+            <ul className="mt-2 space-y-0.5">
               {DEMO_LIST.map((item) => {
                 const isActive = activeSessionKind === 'demo' && activeDemo === item.id;
                 return (
@@ -296,7 +303,7 @@ export function SessionSidebar() {
                         }
                         closeDrawerOnCompactViewport();
                       }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-2 text-left text-xs transition-colors ${
                         isActive
                           ? 'border-[var(--ct-border-strong)] bg-[var(--ct-surface-2)] font-medium text-[var(--ct-text)]'
                           : 'border-transparent text-[var(--ct-text-2)] hover:bg-[var(--ct-surface-2)]/70 hover:text-[var(--ct-text)]'
@@ -308,7 +315,7 @@ export function SessionSidebar() {
                           strokeWidth={1.5}
                         />
                         <span className="truncate" title={item.title}>
-                          {item.shortLabel}
+                          {item.title}
                         </span>
                       </span>
                       <span className="shrink-0 text-[11px] text-[var(--ct-text-3)]">只读</span>

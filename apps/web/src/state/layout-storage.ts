@@ -42,6 +42,17 @@ export function sanitizePanelLayout(
   return { sidebarOpen, chatOpen, stageOpen };
 }
 
+/** 桌面与窄屏抽屉切换的断点宽度（对应 Tailwind md: 768px） */
+export const COMPACT_VIEWPORT_BREAKPOINT_PX = 768;
+
+/**
+ * 判断当前浏览器视口是否小于 md 断点（窄屏模式下侧边栏以覆盖抽屉呈现）。
+ * @returns 是否处于窄屏视口
+ */
+export function isCompactViewport(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth < COMPACT_VIEWPORT_BREAKPOINT_PX;
+}
+
 /**
  * 从 localStorage 读取持久化的三区面板显隐状态；无记录或解析失败时返回 null。
  * @returns 已保存的布局状态或 null
@@ -53,7 +64,7 @@ export function readStoredPanelLayout(): PanelLayoutState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PanelLayoutState>;
     if (!parsed || typeof parsed !== 'object') return null;
-    return sanitizePanelLayout(parsed, window.innerWidth < 768);
+    return sanitizePanelLayout(parsed, isCompactViewport());
   } catch {
     return null;
   }

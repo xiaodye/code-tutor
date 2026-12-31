@@ -35,6 +35,7 @@ import {
 import { getDemoDefinition } from '../demos/registry';
 import {
   DEFAULT_PANEL_LAYOUT,
+  isCompactViewport,
   type PanelLayoutState,
   readStoredPanelLayout,
   sanitizePanelLayout,
@@ -115,7 +116,6 @@ interface WorkbenchContextValue {
   clearModelConfig: () => void;
   activeDemo: DemoId;
   selectDemoSession: (demo: DemoId) => void;
-  setActiveDemo: (demo: DemoId) => void;
   health: HealthResponse | null;
   healthError: string | null;
   healthLoading: boolean;
@@ -352,6 +352,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
   const activeTurnIdRef = useRef<string | null>(null);
+  const streamingSessionIdRef = useRef<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const healInFlightRef = useRef<boolean>(false);
   const autoHealAttemptsForLabRef = useRef<Map<string, number>>(new Map());
@@ -384,9 +385,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setLayout(storedLayout);
       return;
     }
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    if (isCompactViewport()) {
       setLayout(sanitizePanelLayout(undefined, true));
     }
+  }, []);
+
+  const cleanupLocalStream = useCallback(() => {
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    activeTurnIdRef.current = null;
+    streamingSessionIdRef.current = null;
+    writeActiveTurnResume(null);
+    setIsStreaming(false);
   }, []);
 
   useEffect(() => {
@@ -580,6 +590,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         ) {
           writeActiveTurnResume(null);
           activeTurnIdRef.current = null;
+          streamingSessionIdRef.current = null;
           setIsStreaming(false);
         }
         return;
@@ -653,6 +664,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       } else if (payload.type === 'turn_completed') {
         writeActiveTurnResume(null);
         activeTurnIdRef.current = null;
+        streamingSessionIdRef.current = null;
         setIsStreaming(false);
         if (!chatOpenRef.current) {
           setHasUnreadChat(true);
@@ -673,6 +685,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       } else if (payload.type === 'turn_aborted') {
         writeActiveTurnResume(null);
         activeTurnIdRef.current = null;
+        streamingSessionIdRef.current = null;
         setIsStreaming(false);
         setMessages((prev) =>
           prev.map((m) =>
@@ -689,6 +702,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       } else if (payload.type === 'error') {
         writeActiveTurnResume(null);
         activeTurnIdRef.current = null;
+        streamingSessionIdRef.current = null;
         setIsStreaming(false);
         setMessages((prev) =>
           prev.map((m) =>
@@ -743,6 +757,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           const assistantMsgId = `resume-${resume.turnId}`;
           setIsStreaming(true);
           activeTurnIdRef.current = resume.turnId;
+          streamingSessionIdRef.current = resume.sessionId;
           setMessages((prev) => {
             if (prev.some((m) => m.id === resume.turnId)) return prev;
             return [
@@ -827,7 +842,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       throw new Error(errJson.message || '重命名会话失败');
     }
     const updated = LearningSessionSchema.parse(await res.json());
-    setSessions((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    setSessions((prev) =>
+      prev
+        .map((item) => (item.id === updated.id ? updated : item))
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()),
+    );
   }, []);
 
   const deleteSession = useCallback(
@@ -835,12 +854,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const deletingActiveLive =
         activeViewRef.current.kind === 'live' && activeViewRef.current.sessionId === sessionId;
 
-      if (deletingActiveLive && isStreaming) {
-        streamAbortRef.current?.abort();
-        streamAbortRef.current = null;
-        activeTurnIdRef.current = null;
-        writeActiveTurnResume(null);
-        setIsStreaming(false);
+      if (streamingSessionIdRef.current === sessionId) {
+        cleanupLocalStream();
       }
 
       const res = await fetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
@@ -849,9 +864,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         throw new Error(errJson.message || '删除学习会话失败');
       }
 
-      const currentList = sessionsRef.current;
-      const deletedIdx = currentList.findIndex((item) => item.id === sessionId);
-      const remaining = currentList.filter((item) => item.id !== sessionId);
+      const sortedCurrent = [...sessionsRef.current].sort(
+        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
+      const deletedIdx = sortedCurrent.findIndex((item) => item.id === sessionId);
+      const remaining = sortedCurrent.filter((item) => item.id !== sessionId);
       setSessions(remaining);
 
       if (!deletingActiveLive) {
@@ -888,7 +905,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             ],
       );
     },
-    [isStreaming, loadSessionDetail, modelConfig],
+    [cleanupLocalStream, loadSessionDetail, modelConfig],
   );
 
   const saveModelConfig = useCallback(
@@ -939,18 +956,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [loadSessionDetail],
   );
 
-  const selectDemoSession = useCallback(
-    (nextDemo: DemoId) => {
-      setActiveSessionKind('demo');
-      setActiveDemoState(nextDemo);
-      setActiveLabId(null);
-      setHealing(INITIAL_HEALING);
-      setBridge(INITIAL_BRIDGE);
-      setMessages(buildInitialMessages(nextDemo));
-      openStagePanel();
-    },
-    [openStagePanel],
-  );
+  const selectDemoSession = useCallback((nextDemo: DemoId) => {
+    setActiveSessionKind('demo');
+    setActiveDemoState(nextDemo);
+    setActiveLabId(null);
+    setHealing(INITIAL_HEALING);
+    setBridge(INITIAL_BRIDGE);
+    setMessages(buildInitialMessages(nextDemo));
+  }, []);
 
   const clearModelConfig = useCallback(() => {
     try {
@@ -958,20 +971,21 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage removal errors.
     }
-    streamAbortRef.current?.abort();
-    streamAbortRef.current = null;
-    activeTurnIdRef.current = null;
-    writeActiveTurnResume(null);
-    setIsStreaming(false);
+    cleanupLocalStream();
     setModelConfig(null);
-    setActiveSessionKind('demo');
+    setSessions([]);
     setActiveSessionId(null);
     setSessionLabs([]);
     setActiveLabId(null);
-    setHealing(INITIAL_HEALING);
-    setBridge(INITIAL_BRIDGE);
-    setMessages(buildInitialMessages(activeDemo));
-  }, [activeDemo]);
+
+    if (activeViewRef.current.kind === 'live') {
+      setActiveSessionKind('demo');
+      setActiveDemoState('dijkstra');
+      setHealing(INITIAL_HEALING);
+      setBridge(INITIAL_BRIDGE);
+      setMessages(buildInitialMessages('dijkstra'));
+    }
+  }, [cleanupLocalStream]);
 
   const appendMessage = useCallback((msg: Omit<ChatMessage, 'id' | 'timestamp'>) => {
     setMessages((prev) => [
@@ -1020,6 +1034,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
       const controller = new AbortController();
       streamAbortRef.current = controller;
+      streamingSessionIdRef.current = sessionId;
       setIsStreaming(true);
 
       try {
@@ -1085,6 +1100,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         }
       } finally {
         streamAbortRef.current = null;
+        streamingSessionIdRef.current = null;
         setIsStreaming(false);
         writeActiveTurnResume(null);
       }
@@ -1115,11 +1131,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     if (turnId) {
       await fetch(`/api/turns/${turnId}/abort`, { method: 'POST' }).catch(() => {});
     }
-    streamAbortRef.current?.abort();
-    streamAbortRef.current = null;
-    activeTurnIdRef.current = null;
-    writeActiveTurnResume(null);
-    setIsStreaming(false);
+    cleanupLocalStream();
     setMessages((prev) =>
       prev.map((m) =>
         m.status === 'streaming'
@@ -1132,7 +1144,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           : m,
       ),
     );
-  }, []);
+  }, [cleanupLocalStream]);
 
   const recordSyncState = useCallback(
     (msg: SandboxSyncStateMessage) => {
@@ -1359,7 +1371,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         clearModelConfig,
         activeDemo,
         selectDemoSession,
-        setActiveDemo: selectDemoSession,
         health,
         healthError,
         healthLoading,

@@ -325,7 +325,7 @@ function ConceptDetailDrawer({
 
 export function MemoryGraphCanvas() {
   const isClient = useIsClient();
-  const { theme, setActiveDemo } = useWorkbench();
+  const { theme, selectDemoSession } = useWorkbench();
   const navigate = useNavigate();
   const {
     graph,
@@ -388,7 +388,7 @@ export function MemoryGraphCanvas() {
     let targetDemo: DemoId = 'dijkstra';
     if (slug.includes('raft')) targetDemo = 'raft';
     else if (slug.includes('microtask') || slug.includes('event')) targetDemo = 'event-loop';
-    setActiveDemo(targetDemo);
+    selectDemoSession(targetDemo);
     void navigate({ to: '/' });
   };
 

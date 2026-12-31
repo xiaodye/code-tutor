@@ -549,6 +549,20 @@ export function createTutorService(deps: TutorServiceDependencies) {
         }
       });
 
+      const persistTurnUpdate = (
+        status: 'completed' | 'aborted' | 'error',
+        labId: string | null = labState.current?.id ?? ctx.effectiveLabId,
+      ) =>
+        deps.sessionRepo
+          .updateTurn(turnId, {
+            content: accumulatedText,
+            thinking: accumulatedThinking,
+            status,
+            toolCalls,
+            labId,
+          })
+          .catch(() => null);
+
       try {
         await deps.sseBus.publish(turnId, sessionId, {
           type: 'turn_started',
@@ -572,15 +586,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.stopReason : 'stop';
 
         if (abortedByUser || stopReason === 'aborted') {
-          await deps.sessionRepo
-            .updateTurn(turnId, {
-              content: accumulatedText,
-              thinking: accumulatedThinking,
-              status: 'aborted',
-              toolCalls,
-              labId: labState.current?.id ?? ctx.effectiveLabId,
-            })
-            .catch(() => null);
+          await persistTurnUpdate('aborted');
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'turn_aborted',
             turnId,
@@ -594,15 +600,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
             (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
             agent.state.errorMessage ||
             '模型流式推理失败';
-          await deps.sessionRepo
-            .updateTurn(turnId, {
-              content: accumulatedText,
-              thinking: accumulatedThinking,
-              status: 'error',
-              toolCalls,
-              labId: labState.current?.id ?? ctx.effectiveLabId,
-            })
-            .catch(() => null);
+          await persistTurnUpdate('error');
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'error',
             code: 'MODEL_STREAM_ERROR',
@@ -623,15 +621,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         }
 
         const finalLabId = labState.current?.id ?? ctx.effectiveLabId;
-        await deps.sessionRepo
-          .updateTurn(turnId, {
-            content: accumulatedText,
-            thinking: accumulatedThinking,
-            status: 'completed',
-            toolCalls,
-            labId: finalLabId,
-          })
-          .catch(() => null);
+        await persistTurnUpdate('completed', finalLabId);
 
         await deps.sseBus.publish(turnId, sessionId, {
           type: 'turn_completed',
@@ -642,15 +632,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        await deps.sessionRepo
-          .updateTurn(turnId, {
-            content: accumulatedText,
-            thinking: accumulatedThinking,
-            status: abortedByUser ? 'aborted' : 'error',
-            toolCalls,
-            labId: labState.current?.id ?? ctx.effectiveLabId,
-          })
-          .catch(() => null);
+        await persistTurnUpdate(abortedByUser ? 'aborted' : 'error');
 
         if (abortedByUser) {
           await deps.sseBus.publish(turnId, sessionId, {
