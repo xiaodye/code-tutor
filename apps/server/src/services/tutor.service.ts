@@ -55,7 +55,7 @@ const TOOL_LABELS: Record<string, string> = {
 export interface TutorServiceDependencies {
   /** 会话与回合 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
-  /** 可选活教材文档与修订快照仓储 */
+  /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
   /** 可选细粒度 Token 观测账本服务 */
   ledgerService?: LedgerService;
@@ -549,7 +549,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         instruction: Type.String({
           description: '对现有实验的具体增量改动要求（如新增滑块、对比模式、测验）',
         }),
-        summary: Type.String({ description: '面向学习者的简短版本变更说明' }),
+        summary: Type.String({ description: '面向学习者的简短修改摘要' }),
       });
 
       const updateInteractiveLabTool: AgentTool<typeof updateInteractiveLabParams> = {

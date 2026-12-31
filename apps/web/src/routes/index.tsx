@@ -72,7 +72,11 @@ function LivingTextbookStage() {
     : activeLab
       ? activeLab.title
       : currentDemo.title;
-  const frameKey = isDiagnostics ? 'diagnostics' : activeLab ? `lab-${activeLab.id}` : activeDemo;
+  const frameKey = isDiagnostics
+    ? 'diagnostics'
+    : activeLab
+      ? `lab-${activeLab.id}-${activeLab.updatedAt}`
+      : activeDemo;
 
   // 诊断模式始终直出沙箱，其余严格按双态（reading / lab）呈现
   const effectiveMode = isDiagnostics ? 'lab' : stageMode;
