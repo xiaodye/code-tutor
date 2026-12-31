@@ -156,17 +156,22 @@ interface WorkbenchContextValue {
   isResearchDegraded: boolean;
   refreshHealth: () => Promise<void>;
   sessions: LearningSession[];
+  sessionsLoaded: boolean;
+  sessionLoadError: 'not_found' | 'error' | null;
   activeSessionId: string | null;
-  createNewSession: () => Promise<void>;
+  createNewSession: () => Promise<LearningSession | null>;
   startTargetedReviewSession: (input: {
     title: string;
     category?: string;
     notes?: string;
     evidenceSummary?: string;
   }) => Promise<boolean>;
-  selectSession: (sessionId: string) => Promise<void>;
+  selectSession: (sessionId: string) => Promise<'ok' | 'not_found' | 'error'>;
+  enterEmptyLiveState: () => void;
+  suppressNextAutoRedirect: () => void;
+  consumeSuppressAutoRedirect: () => boolean;
   renameSession: (sessionId: string, nextTitle: string) => Promise<void>;
-  deleteSession: (sessionId: string) => Promise<void>;
+  deleteSession: (sessionId: string) => Promise<{ deletedActive: boolean }>;
   layout: PanelLayoutState;
   isCompact: boolean;
   compactDrawerOpen: boolean;
@@ -368,6 +373,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [healthError, setHealthError] = useState<string | null>(null);
   const [healthLoading, setHealthLoading] = useState<boolean>(true);
   const [sessions, setSessions] = useState<LearningSession[]>([]);
+  const [sessionsLoaded, setSessionsLoaded] = useState<boolean>(false);
+  const [sessionLoadError, setSessionLoadError] = useState<'not_found' | 'error' | null>(null);
+  const suppressAutoRedirectRef = useRef<boolean>(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const layout = useSyncExternalStore<PanelLayoutState>(
     subscribePanelLayout,
@@ -553,61 +561,74 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loadSessionDetail = useCallback(async (sessionId: string) => {
-    const res = await fetch(`/api/sessions/${sessionId}`);
-    if (!res.ok) return;
-    const detail = SessionDetailResponseSchema.parse(await res.json());
-    setActiveSessionKind('live');
-    setActiveSessionId(detail.session.id);
-    setSessionLabs(detail.labs);
-    setSessionLesson(detail.lesson ?? null);
-    setRecentLessonChange(null);
-    setPendingSelectionQuoteState(null);
-    const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
-    setActiveLabId(nextLabId);
-    setStageModeState(detail.lesson ? 'reading' : nextLabId ? 'lab' : 'reading');
-    setHealing(INITIAL_HEALING);
-    setBridge(INITIAL_BRIDGE);
+  const loadSessionDetail = useCallback(
+    async (sessionId: string): Promise<'ok' | 'not_found' | 'error'> => {
+      const res = await fetch(`/api/sessions/${sessionId}`, { credentials: 'include' });
+      if (!res.ok) {
+        if (res.status === 404) {
+          setSessionLoadError('not_found');
+          setActiveSessionId(null);
+          return 'not_found';
+        }
+        setSessionLoadError('error');
+        return 'error';
+      }
+      setSessionLoadError(null);
+      const detail = SessionDetailResponseSchema.parse(await res.json());
+      setActiveSessionKind('live');
+      setActiveSessionId(detail.session.id);
+      setSessionLabs(detail.labs);
+      setSessionLesson(detail.lesson ?? null);
+      setRecentLessonChange(null);
+      setPendingSelectionQuoteState(null);
+      const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
+      setActiveLabId(nextLabId);
+      setStageModeState(detail.lesson ? 'reading' : nextLabId ? 'lab' : 'reading');
+      setHealing(INITIAL_HEALING);
+      setBridge(INITIAL_BRIDGE);
 
-    const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
-      id: turn.id,
-      role: turn.role === 'assistant' ? 'tutor' : turn.role,
-      tag:
-        turn.role === 'milestone'
-          ? `里程碑唤醒 · ${turn.milestoneKind ?? 'event'}`
-          : turn.role === 'assistant'
-            ? turn.status === 'aborted'
-              ? 'Pi 私教 · 已中止'
-              : 'Pi 私教'
-            : undefined,
-      text: turn.content,
-      thinking: turn.thinking || undefined,
-      toolCalls: turn.toolCalls,
-      researchSteps: turn.researchSteps ?? [],
-      changeCards: turn.changeCards ?? [],
-      selectionQuote: turn.selectionQuote ?? null,
-      labId: turn.labId,
-      status: turn.status,
-      timestamp: new Date(turn.createdAt).toLocaleTimeString('zh-CN', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    }));
+      const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
+        id: turn.id,
+        role: turn.role === 'assistant' ? 'tutor' : turn.role,
+        tag:
+          turn.role === 'milestone'
+            ? `里程碑唤醒 · ${turn.milestoneKind ?? 'event'}`
+            : turn.role === 'assistant'
+              ? turn.status === 'aborted'
+                ? 'Pi 私教 · 已中止'
+                : 'Pi 私教'
+              : undefined,
+        text: turn.content,
+        thinking: turn.thinking || undefined,
+        toolCalls: turn.toolCalls,
+        researchSteps: turn.researchSteps ?? [],
+        changeCards: turn.changeCards ?? [],
+        selectionQuote: turn.selectionQuote ?? null,
+        labId: turn.labId,
+        status: turn.status,
+        timestamp: new Date(turn.createdAt).toLocaleTimeString('zh-CN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      }));
 
-    setMessages(
-      mappedMessages.length > 0
-        ? mappedMessages
-        : [
-            {
-              id: `live-welcome-${detail.session.id}`,
-              role: 'tutor',
-              tag: 'Pi 实时私教已就绪',
-              text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互式课件。',
-              timestamp: '刚刚',
-            },
-          ],
-    );
-  }, []);
+      setMessages(
+        mappedMessages.length > 0
+          ? mappedMessages
+          : [
+              {
+                id: `live-welcome-${detail.session.id}`,
+                role: 'tutor',
+                tag: 'Pi 实时私教已就绪',
+                text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互式课件。',
+                timestamp: '刚刚',
+              },
+            ],
+      );
+      return 'ok';
+    },
+    [],
+  );
 
   const ensureLiveSession = useCallback(
     async (cfg: PublicModelConfig): Promise<string> => {
@@ -934,6 +955,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         cleanupLocalStream();
         setModelConfig(null);
         setSessions([]);
+        setSessionsLoaded(false);
+        setSessionLoadError(null);
         setActiveSessionId(null);
         setSessionLabs([]);
         setActiveLabId(null);
@@ -955,32 +978,32 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const configRes = await fetch('/api/model-config', { credentials: 'include' });
-        if (!configRes.ok || cancelled) return;
-        const parsed = ModelConfigResponseSchema.safeParse(await configRes.json());
-        if (!parsed.success || cancelled) return;
-        if (!parsed.data.configured) {
-          setModelConfig(null);
-          return;
+        if (cancelled) return;
+        let remoteConfig: PublicModelConfig | null = null;
+        if (configRes.ok) {
+          const parsed = ModelConfigResponseSchema.safeParse(await configRes.json());
+          if (parsed.success && parsed.data.configured) {
+            remoteConfig = parsed.data.config;
+          }
         }
-        const remoteConfig = parsed.data.config;
+        if (cancelled) return;
         setModelConfig(remoteConfig);
-        setActiveSessionKind('live');
 
         const res = await fetch('/api/sessions', { credentials: 'include' });
-        if (!res.ok || cancelled) return;
+        if (!res.ok || cancelled) {
+          if (!cancelled) setSessionsLoaded(true);
+          return;
+        }
         const body = (await res.json()) as { sessions: unknown[] };
         const list = body.sessions.map((item) => LearningSessionSchema.parse(item));
         if (cancelled) return;
         setSessions(list);
+        setSessionsLoaded(true);
         const resume = readActiveTurnResume();
-        const targetSessionId = resume?.sessionId ?? list[0]?.id ?? null;
-        if (targetSessionId) {
-          await loadSessionDetail(targetSessionId);
-        } else {
-          setActiveSessionId(null);
-          setSessionLabs([]);
-          setActiveLabId(null);
-          setMessages(buildLiveWelcomeMessages(remoteConfig, 'ready'));
+        if (resume && list.some((s) => s.id === resume.sessionId)) {
+          await loadSessionDetail(resume.sessionId);
+        } else if (resume) {
+          writeActiveTurnResume(null);
         }
 
         if (resume && !cancelled) {
@@ -1024,14 +1047,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     };
   }, [authReady, cleanupLocalStream, handleSseEnvelope, loadSessionDetail, user]);
 
-  const createNewSession = useCallback(async () => {
+  const createNewSession = useCallback(async (): Promise<LearningSession | null> => {
     if (!modelConfig) {
       setSettingsTab('model');
       setIsSettingsOpen(true);
-      return;
+      return null;
     }
     const res = await fetch('/api/sessions', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         title: '新学习会话',
@@ -1039,8 +1063,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         modelName: modelConfig.model,
       }),
     });
-    if (!res.ok) return;
+    if (!res.ok) return null;
     const created = LearningSessionSchema.parse(await res.json());
+    setSessionLoadError(null);
     setSessions((prev) => [created, ...prev]);
     setActiveSessionKind('live');
     setActiveSessionId(created.id);
@@ -1053,14 +1078,52 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
     setMessages(buildLiveWelcomeMessages(modelConfig, created.id));
+    return created;
   }, [modelConfig]);
 
   const selectSession = useCallback(
-    async (sessionId: string) => {
-      await loadSessionDetail(sessionId);
+    async (sessionId: string): Promise<'ok' | 'not_found' | 'error'> => {
+      return loadSessionDetail(sessionId);
     },
     [loadSessionDetail],
   );
+
+  const suppressNextAutoRedirect = useCallback(() => {
+    suppressAutoRedirectRef.current = true;
+  }, []);
+
+  const consumeSuppressAutoRedirect = useCallback(() => {
+    const val = suppressAutoRedirectRef.current;
+    suppressAutoRedirectRef.current = false;
+    return val;
+  }, []);
+
+  const enterEmptyLiveState = useCallback(() => {
+    setSessionLoadError(null);
+    setActiveSessionKind('live');
+    setActiveSessionId(null);
+    setSessionLabs([]);
+    setActiveLabId(null);
+    setSessionLesson(null);
+    setRecentLessonChange(null);
+    setPendingSelectionQuoteState(null);
+    setStageModeState('reading');
+    setHealing(INITIAL_HEALING);
+    setBridge(INITIAL_BRIDGE);
+    setMessages(
+      modelConfig
+        ? buildLiveWelcomeMessages(modelConfig, `empty-${Date.now()}`)
+        : [
+            {
+              id: `live-empty-${Date.now()}`,
+              role: 'tutor',
+              tag: 'Pi 实时私教已就绪',
+              text: '新会话已就绪，输入你的第一个问题即可开始实时私教对话。',
+              timestamp: '刚刚',
+            },
+          ],
+    );
+  }, [modelConfig]);
 
   const renameSession = useCallback(async (sessionId: string, nextTitle: string) => {
     const trimmed = nextTitle.trim();
@@ -1084,7 +1147,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteSession = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string): Promise<{ deletedActive: boolean }> => {
       const deletingActiveLive =
         activeViewRef.current.kind === 'live' && activeViewRef.current.sessionId === sessionId;
 
@@ -1092,55 +1155,28 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         cleanupLocalStream();
       }
 
-      const res = await fetch(`/api/sessions/${sessionId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/sessions/${sessionId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
       if (!res.ok) {
         const errJson = (await res.json().catch(() => ({}))) as { message?: string };
         throw new Error(errJson.message || '删除学习会话失败');
       }
 
-      const sortedCurrent = [...sessionsRef.current].sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-      );
-      const deletedIdx = sortedCurrent.findIndex((item) => item.id === sessionId);
-      const remaining = sortedCurrent.filter((item) => item.id !== sessionId);
+      const remaining = sessionsRef.current.filter((item) => item.id !== sessionId);
       setSessions(remaining);
 
       if (!deletingActiveLive) {
-        return;
+        return { deletedActive: false };
       }
 
-      if (remaining.length > 0) {
-        const nextIndex = Math.min(Math.max(deletedIdx, 0), remaining.length - 1);
-        const nextSession = remaining[nextIndex];
-        if (nextSession) {
-          await loadSessionDetail(nextSession.id);
-          return;
-        }
-      }
-
-      // 删空最后一条个人会话：进入干净的新会话待发送空态（首问时再按需落库）
-      setActiveSessionKind('live');
-      setActiveSessionId(null);
-      setSessionLabs([]);
-      setActiveLabId(null);
-      setSessionLesson(null);
-      setHealing(INITIAL_HEALING);
-      setBridge(INITIAL_BRIDGE);
-      setMessages(
-        modelConfig
-          ? buildLiveWelcomeMessages(modelConfig, `empty-${Date.now()}`)
-          : [
-              {
-                id: `live-empty-${Date.now()}`,
-                role: 'tutor',
-                tag: 'Pi 实时私教已就绪',
-                text: '新会话已就绪，输入你的第一个问题即可开始实时私教对话。',
-                timestamp: '刚刚',
-              },
-            ],
-      );
+      // 删除当前激活会话后一律标记抑制自动重定向，由调用方导航回 /
+      suppressAutoRedirectRef.current = true;
+      enterEmptyLiveState();
+      return { deletedActive: true };
     },
-    [cleanupLocalStream, loadSessionDetail, modelConfig],
+    [cleanupLocalStream, enterEmptyLiveState],
   );
 
   const saveModelConfig = useCallback(
@@ -1857,10 +1893,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         isResearchDegraded,
         refreshHealth,
         sessions,
+        sessionsLoaded,
+        sessionLoadError,
         activeSessionId,
         createNewSession,
         startTargetedReviewSession,
         selectSession,
+        enterEmptyLiveState,
+        suppressNextAutoRedirect,
+        consumeSuppressAutoRedirect,
         renameSession,
         deleteSession,
         layout,

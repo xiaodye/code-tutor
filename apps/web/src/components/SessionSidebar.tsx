@@ -68,6 +68,7 @@ export function SessionSidebar() {
     selectSession,
     renameSession,
     deleteSession,
+    suppressNextAutoRedirect,
     layout,
     isCompact,
     compactDrawerOpen,
@@ -171,7 +172,13 @@ export function SessionSidebar() {
             variant="outline"
             data-testid="new-session-btn"
             aria-label="新建会话"
-            onPress={() => void createNewSession()}
+            onPress={() => {
+              void createNewSession().then((created) => {
+                if (created) {
+                  void navigate({ to: '/sessions/$sessionId', params: { sessionId: created.id } });
+                }
+              });
+            }}
             className="h-8 w-8 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text-2)] hover:border-[var(--ct-border-strong)] hover:text-[var(--ct-text)]"
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
@@ -284,10 +291,11 @@ export function SessionSidebar() {
             variant="outline"
             data-testid="new-session-btn"
             onPress={() => {
-              void createNewSession();
-              if (pathname !== '/') {
-                void navigate({ to: '/' });
-              }
+              void createNewSession().then((created) => {
+                if (created) {
+                  void navigate({ to: '/sessions/$sessionId', params: { sessionId: created.id } });
+                }
+              });
               closeCompactDrawer();
             }}
             className="h-8 w-full justify-start gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2.5 text-xs font-medium text-[var(--ct-text)] hover:border-[var(--ct-border-strong)]"
@@ -407,9 +415,10 @@ export function SessionSidebar() {
                                 type="button"
                                 onClick={() => {
                                   void selectSession(session.id);
-                                  if (pathname !== '/') {
-                                    void navigate({ to: '/' });
-                                  }
+                                  void navigate({
+                                    to: '/sessions/$sessionId',
+                                    params: { sessionId: session.id },
+                                  });
                                   closeCompactDrawer();
                                 }}
                                 className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2 py-2 text-left"
@@ -510,9 +519,7 @@ export function SessionSidebar() {
                       data-active={isActive ? 'true' : 'false'}
                       onClick={() => {
                         selectDemoSession(item.id);
-                        if (pathname !== '/') {
-                          void navigate({ to: '/' });
-                        }
+                        void navigate({ to: '/', search: { demo: item.id } });
                         closeCompactDrawer();
                       }}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-2 text-left text-xs transition-colors ${
@@ -625,7 +632,14 @@ export function SessionSidebar() {
       <DeleteSessionModal
         session={pendingDelete}
         onCancel={() => setPendingDelete(null)}
-        onConfirm={deleteSession}
+        onConfirm={async (sessionId) => {
+          const isCurrentRoute = pathname === `/sessions/${sessionId}`;
+          const result = await deleteSession(sessionId);
+          if (result.deletedActive || isCurrentRoute) {
+            suppressNextAutoRedirect();
+            void navigate({ to: '/', replace: true });
+          }
+        }}
       />
     </>
   );

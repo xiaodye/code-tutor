@@ -50,6 +50,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     isSettingsOpen,
     closeSettings,
     activeSessionKind,
+    activeSessionId,
     activeDemo,
     activeLab,
     sessionLesson,
@@ -60,14 +61,21 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     requestScrollToSection,
   } = useWorkbench();
 
-  // 收到后端 SSE lab_generated 事件时，自动将右侧舞台切换回单会话舞台
+  // 收到后端 SSE lab_generated 事件时，自动将右侧舞台切换回对应会话路由
   useEffect(() => {
     if (!lastAutoSwitchedLabId) return;
     clearAutoSwitchSignal();
+    if (activeSessionId) {
+      const target = `/sessions/${activeSessionId}`;
+      if (pathname !== target) {
+        void navigate({ to: '/sessions/$sessionId', params: { sessionId: activeSessionId } });
+      }
+      return;
+    }
     if (pathname !== '/') {
       void navigate({ to: '/' });
     }
-  }, [clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
+  }, [activeSessionId, clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
 
   const hasAvailableLab = activeSessionKind === 'demo' || Boolean(activeLab);
   const demoLesson = getDemoLesson(activeDemo);
