@@ -55,7 +55,7 @@ export default defineConfig(({ mode, command }) => {
       tanstackStart(),
       // 仅生产构建接入 Nitro：产出可独立运行的 `.output` SSR 产物，本地 dev / E2E 仍走 Vite。
       ...(command === 'build' ? [nitro()] : []),
-      viteReact(),
+      viteReact({ compiler: { reportDiagnostics: true } }),
     ],
     server: {
       port: 3000,
