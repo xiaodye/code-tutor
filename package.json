@@ -2,6 +2,7 @@
   "name": "code-tutor",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "concurrently -n server,worker,web -c cyan,yellow,magenta \"pnpm --filter @code-tutor/server dev\" \"pnpm --filter @code-tutor/server dev:worker\" \"pnpm --filter @code-tutor/web dev --port 4000\"",
     "dev:infra": "docker compose up -d --wait",
