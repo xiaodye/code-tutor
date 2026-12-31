@@ -2,7 +2,6 @@ import { Button } from '@heroui/react';
 import { useNavigate } from '@tanstack/react-router';
 import {
   Brain,
-  Code2,
   FlaskConical,
   KeyRound,
   Lock,
@@ -14,11 +13,9 @@ import {
   Square,
   Wrench,
 } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { getDemoDefinition } from '../demos/registry';
 import { useWorkbench } from '../state/workbench-context';
-
-const CITATION_REGEX = /\[([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):(\d+)(?:-(\d+))?\]/g;
 
 export function ChatPanel() {
   const {
@@ -37,7 +34,6 @@ export function ChatPanel() {
     stopStreaming,
     activeDemo,
     selectLab,
-    openSourceCitation,
     bridge,
   } = useWorkbench();
   const [draft, setDraft] = useState('');
@@ -60,47 +56,6 @@ export function ChatPanel() {
     void sendMessage(trimmed);
   };
 
-  const renderMessageTextWithCitations = (text: string): ReactNode => {
-    const parts: ReactNode[] = [];
-    let lastIndex = 0;
-
-    for (const match of text.matchAll(CITATION_REGEX)) {
-      const idx = match.index ?? 0;
-      const full = match[0];
-      const filePath = match[1] ?? '';
-      const startLine = Number.parseInt(match[2] ?? '1', 10);
-      const endLine = match[3] ? Number.parseInt(match[3], 10) : startLine;
-
-      if (idx > lastIndex) {
-        parts.push(text.slice(lastIndex, idx));
-      }
-
-      parts.push(
-        <button
-          key={`${filePath}-${startLine}-${idx}`}
-          type="button"
-          data-testid="source-citation-link"
-          onClick={() => {
-            openSourceCitation({ path: filePath, startLine, endLine });
-            void navigate({ to: '/source' });
-          }}
-          className="mx-0.5 inline-flex items-center gap-1 rounded border border-[var(--ct-border-strong)] bg-[var(--ct-surface)] px-1.5 py-0.5 font-mono text-xs font-normal tabular-nums text-[var(--ct-accent-ink)] transition-colors hover:border-[var(--ct-accent)] hover:bg-[var(--ct-surface-3)]"
-        >
-          <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-          <span>{full.slice(1, -1)}</span>
-        </button>,
-      );
-
-      lastIndex = idx + full.length;
-    }
-
-    if (lastIndex < text.length) {
-      parts.push(text.slice(lastIndex));
-    }
-
-    return parts.length > 0 ? parts : text;
-  };
-
   const contentWidthClass = isSoloExpanded ? 'mx-auto w-full max-w-3xl' : 'w-full';
 
   return (
@@ -114,10 +69,7 @@ export function ChatPanel() {
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] px-4">
         <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-[var(--ct-text)]">
-          <MessageSquare
-            className="h-4 w-4 shrink-0 text-[var(--ct-text-2)]"
-            strokeWidth={1.5}
-          />
+          <MessageSquare className="h-4 w-4 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
           <span data-testid="chat-panel-title" title={headerTitle} className="truncate">
             {headerTitle}
           </span>
@@ -199,11 +151,7 @@ export function ChatPanel() {
               ) : null}
 
               <p className="whitespace-pre-wrap">
-                {msg.text
-                  ? renderMessageTextWithCitations(msg.text)
-                  : msg.status === 'streaming'
-                    ? '思考与生成中'
-                    : ''}
+                {msg.text ? msg.text : msg.status === 'streaming' ? '思考与生成中' : ''}
               </p>
 
               {msg.labId ? (

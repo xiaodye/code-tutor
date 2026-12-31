@@ -1,7 +1,7 @@
 import type { StageTab } from '@code-tutor/shared';
 import { Button, Tabs } from '@heroui/react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Code2, FlaskConical, Network, PanelRightClose } from 'lucide-react';
+import { FlaskConical, Network, PanelRightClose } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { useWorkbench } from '../state/workbench-context';
 import { ChatPanel } from './ChatPanel';
@@ -11,18 +11,16 @@ import { TopBar } from './TopBar';
 interface StageTabDefinition {
   id: StageTab;
   label: string;
-  to: '/' | '/source' | '/memory';
+  to: '/' | '/memory';
   icon: typeof FlaskConical;
 }
 
 const STAGE_TABS: StageTabDefinition[] = [
   { id: 'lab', label: '交互课件', to: '/', icon: FlaskConical },
-  { id: 'source', label: '源码对照', to: '/source', icon: Code2 },
   { id: 'memory', label: '记忆图谱', to: '/memory', icon: Network },
 ];
 
 function pathnameToTab(pathname: string): StageTab {
-  if (pathname.startsWith('/source')) return 'source';
   if (pathname.startsWith('/memory')) return 'memory';
   return 'lab';
 }

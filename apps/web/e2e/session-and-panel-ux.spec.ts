@@ -343,6 +343,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('交互课件');
     await expect(dialog).toContainText('无法撤销');
+    await expect(dialog).not.toContainText('源码工作区');
     await page.getByTestId('cancel-delete-session-btn').click();
     await expect(dialog).toBeHidden();
     await expect(page.getByTestId(`session-item-${SESSION_C_ID}`)).toBeVisible();
@@ -534,13 +535,9 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId('stage-panel')).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
 
-    // 7. Collapse stage again -> clicking source citation auto-expands stage panel & navigates to /source
-    await page.getByTestId('collapse-stage-btn').click();
-    await expect(page.getByTestId('stage-panel')).toHaveCount(0);
-
-    await page.getByTestId('source-citation-link').click();
-    await expect(page.getByTestId('stage-panel')).toBeVisible();
-    await expect(page).toHaveURL(/\/source$/);
+    // 7. Bracketed [path:line] text renders as plain text without source-citation-link button
+    await expect(page.getByTestId('chat-messages')).toContainText('[src/dijkstra.ts:12-20]');
+    await expect(page.getByTestId('source-citation-link')).toHaveCount(0);
   });
 
   test('defaults sidebar closed on compact (< md) viewports and opens/auto-closes overlay drawer on session pick', async ({
