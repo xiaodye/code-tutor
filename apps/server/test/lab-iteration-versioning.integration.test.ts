@@ -152,7 +152,9 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
     expect(turn2Events.some((e) => e.payload.type === 'lab_updated')).toBe(true);
 
     // Ensure full HTML never leaked into main tutor LLM messages
-    const tutorReqs = ctx.fakeLlm.requests.filter((r) => r.purpose !== 'lab_generate');
+    const tutorReqs = ctx.fakeLlm.requests.filter(
+      (r) => r.purpose !== 'lab_generate' && r.purpose !== 'lab_iterate',
+    );
     for (const req of tutorReqs) {
       const text = JSON.stringify(req.messages);
       expect(text).not.toContain('Lab HTML v1');

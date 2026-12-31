@@ -243,8 +243,8 @@ export interface IndependentSubcallInput {
   llm?: LlmStreamPort;
   /** 模型配置 */
   modelConfig: ModelConfig;
-  /** 场景标识（课件生成或自修复） */
-  purpose: 'lab_generate' | 'lab_heal';
+  /** 场景标识（课件生成、增量迭代、自修复或记忆蒸馏） */
+  purpose: 'lab_generate' | 'lab_iterate' | 'lab_heal' | 'memory_distill';
   /** 独立子调用系统提示词 */
   systemPrompt: string;
   /** 独立子调用用户指令 */

@@ -9,6 +9,7 @@ import type {
 } from '@code-tutor/shared';
 import { runIndependentPiSubcall } from '../agent/pi-stream-adapter.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
+import type { LedgerService } from './ledger.service.js';
 
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
 export const MAX_AUTO_LAB_REPAIRS = 2;
@@ -46,6 +47,8 @@ export function extractHtmlDocument(raw: string): string {
 export interface LabServiceDependencies {
   /** 会话与课件 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
+  /** 可选细粒度 Token 账本服务 */
+  ledgerService?: LedgerService;
   /** 可选最外层 LLM 测试接缝 */
   llm?: LlmStreamPort;
   /** 单次自修复超时上限（毫秒，默认 25000） */
@@ -105,6 +108,7 @@ export function createLabService(deps: LabServiceDependencies) {
       },
     ): Promise<InteractiveLab> {
       try {
+        const start = performance.now();
         const subcall = await runIndependentPiSubcall({
           llm: deps.llm,
           modelConfig: input.modelConfig,
@@ -118,6 +122,18 @@ export function createLabService(deps: LabServiceDependencies) {
           signal: input.signal,
           timeoutMs: Math.max(healTimeoutMs, 30_000),
         });
+        const durationMs = Math.round(performance.now() - start);
+        if (deps.ledgerService) {
+          await deps.ledgerService
+            .record({
+              scene: 'lab_generate',
+              model: input.modelConfig.model,
+              inputTokens: subcall.inputTokens,
+              outputTokens: subcall.outputTokens,
+              durationMs,
+            })
+            .catch(() => {});
+        }
 
         const html = extractHtmlDocument(subcall.text);
         if (!html || html.length < 16) {
@@ -202,10 +218,11 @@ export function createLabService(deps: LabServiceDependencies) {
       const current = await deps.sessionRepo.getLabById(input.labId);
       if (!current) throw new LabNotFoundError(input.labId);
 
+      const start = performance.now();
       const subcall = await runIndependentPiSubcall({
         llm: deps.llm,
         modelConfig: input.modelConfig,
-        purpose: 'lab_generate',
+        purpose: 'lab_iterate',
         systemPrompt: LAB_ITERATOR_SYSTEM_PROMPT,
         prompt: [
           `课件标题：${current.title}`,
@@ -220,6 +237,19 @@ export function createLabService(deps: LabServiceDependencies) {
         signal: input.signal,
         timeoutMs: Math.max(healTimeoutMs, 30_000),
       });
+      if (deps.ledgerService) {
+        await deps.ledgerService
+          .record({
+            sessionId: current.sessionId,
+            turnId: input.turnId ?? null,
+            scene: 'lab_iterate',
+            model: input.modelConfig.model,
+            inputTokens: subcall.inputTokens,
+            outputTokens: subcall.outputTokens,
+            durationMs: Math.round(performance.now() - start),
+          })
+          .catch(() => {});
+      }
 
       const nextHtml = extractHtmlDocument(subcall.text);
       if (!nextHtml || nextHtml.length < 16) {
@@ -352,6 +382,7 @@ export function createLabService(deps: LabServiceDependencies) {
       });
 
       try {
+        const start = performance.now();
         const subcall = await runIndependentPiSubcall({
           llm: deps.llm,
           modelConfig: input.modelConfig,
@@ -370,6 +401,18 @@ export function createLabService(deps: LabServiceDependencies) {
           signal,
           timeoutMs: healTimeoutMs,
         });
+        if (deps.ledgerService) {
+          await deps.ledgerService
+            .record({
+              sessionId: lab.sessionId,
+              scene: 'lab_heal',
+              model: input.modelConfig.model,
+              inputTokens: subcall.inputTokens,
+              outputTokens: subcall.outputTokens,
+              durationMs: Math.round(performance.now() - start),
+            })
+            .catch(() => {});
+        }
 
         const fixedHtml = extractHtmlDocument(subcall.text);
         if (!fixedHtml || fixedHtml.length < 16) {

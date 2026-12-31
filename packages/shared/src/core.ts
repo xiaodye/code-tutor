@@ -10,8 +10,14 @@ export const LessonStageModeSchema = z.enum(['reading', 'split', 'lab']);
 /** 单会话右侧活教材舞台视图模式类型 */
 export type LessonStageMode = z.infer<typeof LessonStageModeSchema>;
 
-/** 免 Key 内置三大 CS 精品演示课件 ID 枚举校验 */
-export const DemoIdSchema = z.enum(['dijkstra', 'raft', 'event-loop']);
+/** 免 Key 内置跨学科精品演示课件 ID 枚举校验（CS + 金融/经济 + 物理） */
+export const DemoIdSchema = z.enum([
+  'dijkstra',
+  'raft',
+  'event-loop',
+  'compound-interest',
+  'harmonic-motion',
+]);
 /** 免 Key 演示课件唯一标识 */
 export type DemoId = z.infer<typeof DemoIdSchema>;
 
@@ -109,14 +115,57 @@ export interface LlmStreamMessage {
   }>;
 }
 
+/** LLM 调用细粒度观测场景标签枚举 */
+export const LlmUsageSceneSchema = z.enum([
+  'tutor',
+  'lesson_create',
+  'lesson_patch',
+  'lab_generate',
+  'lab_iterate',
+  'lab_heal',
+  'memory_distill',
+]);
+/** LLM 调用场景标签类型 */
+export type LlmUsageScene = z.infer<typeof LlmUsageSceneSchema>;
+
+/** 单个观测场景的 Token 与耗时汇总条目 Schema */
+export const TokenLedgerSceneSummarySchema = z.object({
+  /** 观测场景标签 */
+  scene: LlmUsageSceneSchema,
+  /** 累计调用次数 */
+  calls: z.number().int().nonnegative(),
+  /** 累计输入 Token 数 */
+  inputTokens: z.number().int().nonnegative(),
+  /** 累计输出 Token 数 */
+  outputTokens: z.number().int().nonnegative(),
+  /** 累计总 Token 数 */
+  totalTokens: z.number().int().nonnegative(),
+  /** 累计耗时（毫秒） */
+  totalDurationMs: z.number().int().nonnegative(),
+});
+/** 单个场景 Token 与耗时汇总 */
+export type TokenLedgerSceneSummary = z.infer<typeof TokenLedgerSceneSummarySchema>;
+
+/** `GET /api/observability/ledger` 细粒度 Token 账本响应 Schema */
+export const TokenLedgerResponseSchema = z.object({
+  /** 全部场景累计总 Token 数 */
+  totalTokens: z.number().int().nonnegative(),
+  /** 全部场景累计总耗时（毫秒） */
+  totalDurationMs: z.number().int().nonnegative(),
+  /** 按场景分类汇总明细 */
+  byScene: z.array(TokenLedgerSceneSummarySchema),
+});
+/** 细粒度 Token 账本响应体 */
+export type TokenLedgerResponse = z.infer<typeof TokenLedgerResponseSchema>;
+
 /** 发起一次 LLM 流式推理的统一入参 */
 export interface LlmStreamRequest {
   /** 模型提供商标识（如 openai、anthropic、gemini、deepseek、ollama） */
   provider?: string;
   /** 目标模型标识名称（如 gpt-4.1、claude-sonnet-4-5） */
   model: string;
-  /** 调用场景用途标签（主对话 / 独立课件生成 / 课件自修复） */
-  purpose?: 'tutor' | 'lab_generate' | 'lab_heal';
+  /** 调用场景用途标签（主对话 / 活教材撰写与修订 / 课件生成与迭代 / 自修复 / 记忆蒸馏） */
+  purpose?: LlmUsageScene;
   /** 可选系统级提示词 */
   systemPrompt?: string;
   /** 按时间顺序排列的对话消息列表 */

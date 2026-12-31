@@ -412,6 +412,12 @@ export function MemoryGraphCanvas() {
     } else if (node.slug.includes('microtask') || node.slug.includes('event')) {
       targetDemo = 'event-loop';
       defaultSection = 'microtask-checkpoint';
+    } else if (node.slug.includes('compound') || node.slug.includes('rule-72')) {
+      targetDemo = 'compound-interest';
+      defaultSection = 'rule-72';
+    } else if (node.slug.includes('damped') || node.slug.includes('oscillation')) {
+      targetDemo = 'harmonic-motion';
+      defaultSection = 'damping-regimes';
     }
     selectDemoSession(targetDemo);
     requestScrollToSection(linkedSectionId ?? defaultSection);

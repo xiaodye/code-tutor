@@ -367,3 +367,25 @@ export const lessonRevisions = pgTable('lesson_revisions', {
   /** 快照创建时间 */
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+/** 细粒度 LLM Token 与耗时观测账本表（按场景区分主对话、活教材、课件迭代、自修复与记忆蒸馏） */
+export const tokenUsageLedger = pgTable('token_usage_ledger', {
+  /** 账本条目主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 关联学习会话主键（可为空） */
+  sessionId: uuid('session_id'),
+  /** 关联回合主键（可为空） */
+  turnId: uuid('turn_id'),
+  /** 观测场景标签（tutor | lesson_create | lesson_patch | lab_generate | lab_iterate | lab_heal | memory_distill） */
+  scene: text('scene').notNull(),
+  /** 模型名称标识 */
+  model: text('model').notNull().default('unknown'),
+  /** 输入 Token 数量 */
+  inputTokens: integer('input_tokens').notNull().default(0),
+  /** 输出 Token 数量 */
+  outputTokens: integer('output_tokens').notNull().default(0),
+  /** 本次调用耗时（毫秒） */
+  durationMs: integer('duration_ms').notNull().default(0),
+  /** 记录写入时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});

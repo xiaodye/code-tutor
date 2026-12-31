@@ -255,6 +255,122 @@ $$
       ],
     },
   },
+  'compound-interest': {
+    labSectionId: 'rule-72',
+    document: {
+      id: 'demo-lesson-compound-interest',
+      sessionId: 'compound-interest',
+      title: '复利增长、通胀折现与 72 法则',
+      subtitle: '从指数复利公式到实际购买力计算与翻倍时间心算直觉',
+      discipline: '金融与经济学',
+      version: 1,
+      status: 'ready',
+      updatedAt: DEMO_UPDATED_AT,
+      sections: [
+        {
+          sectionId: 'exponential',
+          title: '单利与复利的指数剪刀差',
+          level: 2,
+          markdown: `单利只对初始本金计息，而复利把每一期收益并入下一期本金继续滚动 [1]。设本金为 $P$、年化收益率为 $r$、投资年限为 $t$：
+
+$$
+FV_{\\text{compound}} = P(1 + r)^t, \\qquad FV_{\\text{simple}} = P(1 + rt)
+$$
+
+当 $t$ 增大时，$(1 + r)^t$ 呈指数弯曲抬升，长期收益中绝大部分来自“利滚利”而不是最初本金。`,
+        },
+        {
+          sectionId: 'rule-72',
+          title: '72 法则与通胀折现实验',
+          level: 2,
+          markdown: `令 $(1 + r)^t = 2$ 两边取自然对数，可推导资产翻倍年限近似满足 **72 法则** [2]：
+
+$$
+t \\approx \\frac{\\ln 2}{\\ln(1+r)} \\approx \\frac{72}{100r}
+$$
+
+| 年化收益率 $r$ | 72 法则心算翻倍年限 | 精确对数计算年限 |
+| :--- | :--- | :--- |
+| 4% | 18.0 年 | 17.67 年 |
+| 8% | 9.0 年 | 9.01 年 |
+| 12% | 6.0 年 | 6.12 年 |
+
+扣除通胀率 $\\pi$ 后，实际收益率遵循**费雪方程式** $1 + r_{\\text{real}} = \\frac{1+r}{1+\\pi}$。请在下方交互图中同步调节年化利率与通胀率滑块，直观感受名义财富与实际购买力的差距。`,
+        },
+      ],
+      citations: [
+        {
+          index: 1,
+          title: 'Investopedia — Compound Interest Explained',
+          url: 'https://www.investopedia.com/terms/c/compoundinterest.asp',
+          domain: 'investopedia.com',
+          snippet: '复利计算公式、复利频率对终值的影响与常见金融应用。',
+        },
+        {
+          index: 2,
+          title: 'Federal Reserve — The Rule of 72 and Fisher Equation',
+          url: 'https://www.stlouisfed.org/',
+          domain: 'stlouisfed.org',
+          snippet: '资产翻倍时间近似法则及扣除通胀后的实际利率分析框架。',
+        },
+      ],
+    },
+  },
+  'harmonic-motion': {
+    labSectionId: 'damping-regimes',
+    document: {
+      id: 'demo-lesson-harmonic-motion',
+      sessionId: 'harmonic-motion',
+      title: '简谐振动与阻尼衰减动力学',
+      subtitle: '用二阶微分方程与阻尼比 ζ 统一理解弹簧振子、减震器与电路振荡',
+      discipline: '自然科学与物理',
+      version: 1,
+      status: 'ready',
+      updatedAt: DEMO_UPDATED_AT,
+      sections: [
+        {
+          sectionId: 'ode-model',
+          title: '从胡克定律到阻尼二阶方程',
+          level: 2,
+          markdown: `质量为 $m$、弹簧刚度为 $k$、粘性阻尼系数为 $c$ 的一维振子满足牛顿第二定律 [1]：
+
+$$
+m\\ddot{x} + c\\dot{x} + kx = 0
+$$
+
+定义**固有角频率** $\\omega_0 = \\sqrt{k/m}$ 与无量纲**阻尼比** $\\zeta = \\frac{c}{2\\sqrt{km}}$，系统的全部动力学行为都由 $\\zeta$ 唯一决定。`,
+        },
+        {
+          sectionId: 'damping-regimes',
+          title: '三种阻尼状态与波形模拟',
+          level: 2,
+          markdown: `| 阻尼比范围 | 状态名称 | 典型物理直觉 |
+| :--- | :--- | :--- |
+| $0 < \\zeta < 1$ | 欠阻尼（Underdamped） | 围绕平衡位置往复振荡，振幅沿 $e^{-\\zeta\\omega_0 t}$ 衰减 |
+| $\\zeta = 1$ | 临界阻尼（Critical） | **无过冲**并以最快速度回归平衡（减震器、闭门器） |
+| $\\zeta > 1$ | 过阻尼（Overdamped） | 无振荡，但阻力过大导致缓慢爬行归位 |
+
+打开下方模拟实验，点击「一键切换临界阻尼」并拖大阻尼系数 $c$，观察归位曲线由振荡变为平滑衰减的过程 [2]。`,
+        },
+      ],
+      citations: [
+        {
+          index: 1,
+          title: 'MIT OpenCourseWare — 8.03 Physics III: Vibrations and Waves',
+          url: 'https://ocw.mit.edu/courses/8-03sc-physics-iii-vibrations-and-waves-fall-2016/',
+          domain: 'ocw.mit.edu',
+          snippet: 'MIT 振动与波动公开课对阻尼谐振子特征方程与包络衰减的推导。',
+        },
+        {
+          index: 2,
+          title: 'The Feynman Lectures on Physics — Harmonic Oscillator',
+          url: 'https://www.feynmanlectures.caltech.edu/I_24.html',
+          domain: 'feynmanlectures.caltech.edu',
+          snippet: '费曼物理学讲义对瞬态衰减与临界阻尼物理图像的经典讲解。',
+        },
+      ],
+    },
+  },
 };
 
 /**

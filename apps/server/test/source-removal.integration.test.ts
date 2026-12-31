@@ -81,7 +81,10 @@ describe('Retired source stage removal & agent tool contraction', () => {
 
     const firstReq = ctx.fakeLlm.requests[0];
     expect(firstReq).toBeDefined();
-    expect(firstReq?.toolNames).toEqual(['generate_interactive_lab']);
+    expect(firstReq?.toolNames).toContain('generate_interactive_lab');
+    expect(firstReq?.toolNames).not.toContain('list_source_tree');
+    expect(firstReq?.toolNames).not.toContain('read_source_file');
+    expect(firstReq?.toolNames).not.toContain('search_source_code');
     expect(firstReq?.systemPrompt).not.toContain('list_source_tree');
     expect(firstReq?.systemPrompt).not.toContain('[path:startLine-endLine]');
   });

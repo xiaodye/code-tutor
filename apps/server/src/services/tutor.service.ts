@@ -23,6 +23,7 @@ import {
   type SessionRepository,
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
+import type { LedgerService } from './ledger.service.js';
 import { extractUrlsFromText, type ResearchService } from './research.service.js';
 
 const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 通用全学科研究型活教材私教（覆盖编程/CS、数学、物理、化学、金融/经济、人文社科等）。
@@ -48,6 +49,8 @@ export interface TutorServiceDependencies {
   sessionRepo: SessionRepository;
   /** 可选活教材文档与修订快照仓储 */
   lessonRepo?: LessonRepository;
+  /** 可选细粒度 Token 观测账本服务 */
+  ledgerService?: LedgerService;
   /** 知识图谱仓储（用于在 convertToLlm 钩子中召回薄弱概念上下文） */
   memoryRepo: ReturnType<typeof createMemoryRepository>;
   /** 独立课件生成与自修复服务 */
@@ -277,6 +280,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const changeCards: LessonChangeCard[] = [];
       const backgroundLabTasks: Array<Promise<void>> = [];
       const turnAbortController = new AbortController();
+      const turnStartMs = performance.now();
+      let lessonActionScene: 'tutor' | 'lesson_create' | 'lesson_patch' = 'tutor';
       let abortedByUser = false;
 
       const emitChangeCard = async (card: LessonChangeCard) => {
@@ -614,6 +619,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
               status: 'ready',
             });
             lessonState.current = saved.lesson;
+            lessonActionScene = 'lesson_create';
 
             await deps.sseBus.publish(turnId, sessionId, {
               type: 'lesson_updated',
@@ -779,6 +785,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
               summary: params.summary,
             });
             lessonState.current = patched.lesson;
+            lessonActionScene = 'lesson_patch';
 
             await deps.sseBus.publish(turnId, sessionId, {
               type: 'lesson_updated',
@@ -1186,6 +1193,19 @@ export function createTutorService(deps: TutorServiceDependencies) {
               inputTokens,
               outputTokens,
             });
+            if (deps.ledgerService) {
+              await deps.ledgerService
+                .record({
+                  sessionId,
+                  turnId,
+                  scene: lessonActionScene,
+                  model: input.modelConfig.model,
+                  inputTokens,
+                  outputTokens,
+                  durationMs: Math.round(performance.now() - turnStartMs),
+                })
+                .catch(() => {});
+            }
           }
         }
 
