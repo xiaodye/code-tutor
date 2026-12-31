@@ -378,7 +378,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
           candidate.role = 'Leader';
           addLog(
             'leader',
-            '[Term ' + candidate.term + '] ' + candidate.id + ' 获得 ' + candidate.votes + '/5 多数派选票，晋升 Leader！'
+            '[Term ' + candidate.term + '] ' + candidate.id + ' 获得 ' + candidate.votes + '/5 多数派选票，晋升 Leader。'
           );
           sync('leader_elected_' + candidate.id);
           window.TutorBridge.emitMilestone(
@@ -389,7 +389,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
         } else {
           addLog(
             'partition',
-            '[Term ' + candidate.term + '] ' + candidate.id + ' 仅获得 ' + candidate.votes + '/5 票，未达多数派（3 票），选主失败！'
+            '[Term ' + candidate.term + '] ' + candidate.id + ' 仅获得 ' + candidate.votes + '/5 票，未达多数派（3 票），选主失败。'
           );
           sync('election_failed_' + candidate.id);
         }
@@ -456,7 +456,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
           clusterPill.className = 'pill warn';
           clusterPill.textContent = '网络分区中 · [S1,S2] ✂ [S3,S4,S5]';
           quorumBox.innerHTML =
-            '<strong>脑裂保护生效：</strong>左侧分区 [S1, S2] 最多只有 2 票（&lt; 3），无法选出合法新主；右侧多数派 [S3, S4, S5] 拥有 3 票，可正常选出更高 Term 的 Leader！';
+            '<strong>脑裂保护生效：</strong>左侧分区 [S1, S2] 最多只有 2 票（&lt; 3），无法选出合法新主；右侧多数派 [S3, S4, S5] 拥有 3 票，可正常选出更高 Term 的 Leader。';
         } else if (leaders.length === 0) {
           clusterPill.className = 'pill warn';
           clusterPill.textContent = '无 Leader · 等待超时选举 (' + aliveCount + '/5 在线)';
@@ -601,7 +601,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
         state.partitioned = !state.partitioned;
         btnPartition.textContent = state.partitioned ? '恢复网络分区' : '制造脑裂分区 (2 vs 3)';
         if (state.partitioned) {
-          addLog('partition', '网络分区生效：[S1, S2] 与 [S3, S4, S5] 之间网络阻断！');
+          addLog('partition', '网络分区生效：[S1, S2] 与 [S3, S4, S5] 之间网络阻断。');
           // Speed up majority partition follower timeout so user quickly observes election
           var s3 = state.nodes.find(function (n) { return n.id === 'S3'; });
           if (s3 && s3.alive) s3.timer = Math.max(s3.timer, s3.timeout - 60);

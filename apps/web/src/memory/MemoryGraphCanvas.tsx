@@ -57,6 +57,12 @@ const MASTERY_STYLE: Record<
   },
 };
 
+const EVIDENCE_VERDICT_STYLE = {
+  mastered: { label: '掌握', text: 'text-[var(--ct-green)]', dot: 'bg-[var(--ct-green)]' },
+  weak: { label: '薄弱', text: 'text-[var(--ct-red)]', dot: 'bg-[var(--ct-red)]' },
+  learning: { label: '学习中', text: 'text-[var(--ct-amber)]', dot: 'bg-[var(--ct-amber)]' },
+} as const;
+
 const noopSubscribe = () => () => {};
 
 /**
@@ -277,37 +283,26 @@ function ConceptDetailDrawer({
             </span>
           </div>
           <div data-testid="concept-evidence-list" className="space-y-2">
-            {node.evidences.map((ev) => (
-              <div
-                key={ev.id}
-                className="rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-3 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[var(--ct-text-2)]">{ev.source}</span>
-                  <span
-                    className={`inline-flex items-center gap-1.5 font-medium ${
-                      ev.verdict === 'mastered'
-                        ? 'text-[var(--ct-green)]'
-                        : ev.verdict === 'weak'
-                          ? 'text-[var(--ct-red)]'
-                          : 'text-[var(--ct-amber)]'
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        ev.verdict === 'mastered'
-                          ? 'bg-[var(--ct-green)]'
-                          : ev.verdict === 'weak'
-                            ? 'bg-[var(--ct-red)]'
-                            : 'bg-[var(--ct-amber)]'
-                      }`}
-                    />
-                    {ev.verdict === 'mastered' ? '掌握' : ev.verdict === 'weak' ? '薄弱' : '学习中'}
-                  </span>
+            {node.evidences.map((ev) => {
+              const verdictStyle =
+                EVIDENCE_VERDICT_STYLE[ev.verdict as keyof typeof EVIDENCE_VERDICT_STYLE] ??
+                EVIDENCE_VERDICT_STYLE.learning;
+              return (
+                <div
+                  key={ev.id}
+                  className="rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-3 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--ct-text-2)]">{ev.source}</span>
+                    <span className={`inline-flex items-center gap-1.5 font-medium ${verdictStyle.text}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${verdictStyle.dot}`} />
+                      {verdictStyle.label}
+                    </span>
+                  </div>
+                  <p className="mt-2 leading-relaxed text-[var(--ct-text)]">{ev.summary}</p>
                 </div>
-                <p className="mt-2 leading-relaxed text-[var(--ct-text)]">{ev.summary}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

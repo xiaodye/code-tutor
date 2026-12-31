@@ -287,8 +287,8 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
             { line: 1, stack: ['<script>', 'setTimeout(A)'], micro: [], macro: ['T1: log("A")'], out: [], explain: '宏任务 T1（输出 A）进入 Macrotask Queue。' },
             { line: 2, stack: ['<script>', 'Promise.then'], micro: ['M1: B + queue(C)'], macro: ['T1: log("A")'], out: [], explain: '微任务 M1 进入 Microtask Queue。' },
             { line: 6, stack: ['<script>', 'log("D")'], micro: ['M1: B + queue(C)'], macro: ['T1: log("A")'], out: ['D'], explain: '同步输出 D，主调用栈即将清空。' },
-            { line: 3, stack: ['M1'], micro: ['M2: log("C")'], macro: ['T1: log("A")'], out: ['D', 'B'], explain: '执行微任务 M1 输出 B，同时把新的微任务 M2 追加到当前微任务队列！' },
-            { line: 4, stack: ['M2: log("C")'], micro: [], macro: ['T1: log("A")'], out: ['D', 'B', 'C'], explain: '关键规则：微任务队列必须彻底清空（含新追加的 M2）后，才轮到宏任务！' },
+            { line: 3, stack: ['M1'], micro: ['M2: log("C")'], macro: ['T1: log("A")'], out: ['D', 'B'], explain: '执行微任务 M1 输出 B，同时把新的微任务 M2 追加到当前微任务队列。' },
+            { line: 4, stack: ['M2: log("C")'], micro: [], macro: ['T1: log("A")'], out: ['D', 'B', 'C'], explain: '关键规则：微任务队列必须彻底清空（含新追加的 M2）后，才轮到宏任务。' },
             { line: 1, stack: ['T1: log("A")'], micro: [], macro: [], out: ['D', 'B', 'C', 'A'], explain: '微任务彻底清空后执行宏任务 T1，输出 A。最终：D → B → C → A。' },
           ],
         },
@@ -308,7 +308,7 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
           steps: [
             { line: 6, stack: ['<script>', 'run()'], micro: [], macro: [], out: [], explain: '调用 async 函数 run()，await 之前的代码完全同步执行。' },
             { line: 2, stack: ['<script>', 'run()', 'log("S1")'], micro: [], macro: [], out: ['S1'], explain: '同步输出 S1。' },
-            { line: 3, stack: ['<script>', 'await'], micro: ['Resume run() -> M1'], macro: [], out: ['S1'], explain: '遇到 await：暂停 run()，把后续恢复执行注册为微任务并立即交还调用栈！' },
+            { line: 3, stack: ['<script>', 'await'], micro: ['Resume run() -> M1'], macro: [], out: ['S1'], explain: '遇到 await：暂停 run()，把后续恢复执行注册为微任务并立即交还调用栈。' },
             { line: 7, stack: ['<script>', 'new Promise executor'], micro: ['Resume run() -> M1', 'then -> M2'], macro: [], out: ['S1', 'S2'], explain: 'Promise 构造器函数是同步执行的：输出 S2，随后 .then 注册第二个微任务 M2。' },
             { line: 4, stack: ['Resume run() -> M1'], micro: ['then -> M2'], macro: [], out: ['S1', 'S2', 'M1'], explain: '按 FIFO 顺序先恢复第一个微任务，输出 M1。' },
             { line: 7, stack: ['then -> M2'], micro: [], macro: [], out: ['S1', 'S2', 'M1', 'M2'], explain: '接着执行第二个微任务，输出 M2。最终顺序：S1 → S2 → M1 → M2。' },
@@ -413,7 +413,7 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
         if (option === sn.answer) {
           state.solved = true;
           feedbackEl.className = 'quiz-feedback ok';
-          feedbackEl.textContent = '回答正确！输出顺序确为 ' + sn.answer + '。';
+          feedbackEl.textContent = '回答正确，输出顺序确为 ' + sn.answer + '。';
           sync('quiz_correct');
           window.TutorBridge.emitMilestone(
             'lab_complete',
@@ -425,7 +425,7 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
           wrongCountEl.textContent = '错误次数：' + state.wrongGuesses;
           feedbackEl.className = 'quiz-feedback err';
           feedbackEl.textContent =
-            '还不完全对（你选了 ' + option + '）。提示：先看同步调用栈，再看微任务队列何时彻底清空！';
+            '还不完全对（你选了 ' + option + '）。提示：先看同步调用栈，再看微任务队列何时彻底清空。';
           sync('quiz_wrong_' + state.wrongGuesses);
           if (state.wrongGuesses >= 2) {
             window.TutorBridge.emitMilestone(
