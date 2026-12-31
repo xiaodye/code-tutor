@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
 @import '@xyflow/react/style.css' layer(components);
+@import 'katex/dist/katex.min.css';
 @source '../node_modules/@heroui';
 
 /*
@@ -186,5 +187,160 @@
 
   .react-flow__attribution a {
     color: inherit;
+  }
+
+  /* Living Textbook Markdown Prose & Dual-Theme Code Highlighting */
+  .ct-prose {
+    color: var(--ct-text);
+    font-size: 0.9375rem;
+    line-height: 1.75;
+  }
+
+  .ct-prose > *:first-child {
+    margin-top: 0;
+  }
+
+  .ct-prose > *:last-child {
+    margin-bottom: 0;
+  }
+
+  .ct-prose p {
+    margin: 0.85em 0;
+    color: var(--ct-text);
+  }
+
+  .ct-prose h3 {
+    margin: 1.4em 0 0.55em;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ct-text);
+  }
+
+  .ct-prose ul,
+  .ct-prose ol {
+    margin: 0.85em 0;
+    padding-left: 1.4em;
+  }
+
+  .ct-prose ul {
+    list-style-type: disc;
+  }
+
+  .ct-prose ol {
+    list-style-type: decimal;
+  }
+
+  .ct-prose li {
+    margin: 0.35em 0;
+    color: var(--ct-text);
+  }
+
+  .ct-prose strong {
+    font-weight: 600;
+    color: var(--ct-text);
+  }
+
+  .ct-prose blockquote {
+    margin: 1em 0;
+    border-left: 2px solid var(--ct-accent);
+    background-color: var(--ct-surface);
+    border-radius: 0 8px 8px 0;
+    padding: 0.75rem 1rem;
+    color: var(--ct-text-2);
+    font-size: 0.875rem;
+  }
+
+  .ct-prose table {
+    width: 100%;
+    margin: 1.1em 0;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    border: 1px solid var(--ct-border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .ct-prose th,
+  .ct-prose td {
+    border: 1px solid var(--ct-border);
+    padding: 0.55rem 0.75rem;
+    text-align: left;
+  }
+
+  .ct-prose th {
+    background-color: var(--ct-surface);
+    font-weight: 600;
+    color: var(--ct-text);
+  }
+
+  .ct-prose td {
+    color: var(--ct-text-2);
+  }
+
+  .ct-prose a:not([data-testid^='inline-citation-']) {
+    color: var(--ct-accent-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .ct-prose .ct-inline-code {
+    border-radius: 5px;
+    border: 1px solid var(--ct-border);
+    background-color: var(--ct-surface-2);
+    padding: 0.12em 0.38em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.84em;
+    color: var(--ct-text);
+  }
+
+  .ct-prose .ct-code-block {
+    margin: 1em 0;
+    overflow-x: auto;
+    border-radius: 10px;
+    border: 1px solid var(--ct-border);
+    background-color: var(--ct-code-bg);
+    padding: 0.9rem 1rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8125rem;
+    line-height: 1.65;
+  }
+
+  .ct-prose .ct-code-block code {
+    background: transparent;
+    padding: 0;
+    border: 0;
+    font-size: inherit;
+  }
+
+  .ct-prose .katex-display {
+    margin: 1.1em 0;
+    overflow-x: auto;
+    padding: 0.35rem 0;
+  }
+
+  /* Syntax highlighting tokens mapped to dual-theme palette */
+  .hljs-keyword,
+  .hljs-selector-tag,
+  .hljs-literal,
+  .hljs-built_in {
+    color: var(--ct-accent-ink);
+  }
+
+  .hljs-string,
+  .hljs-title.class_,
+  .hljs-attr {
+    color: var(--ct-green);
+  }
+
+  .hljs-number,
+  .hljs-type,
+  .hljs-title.function_ {
+    color: var(--ct-amber);
+  }
+
+  .hljs-comment,
+  .hljs-meta {
+    color: var(--ct-text-3);
+    font-style: italic;
   }
 }

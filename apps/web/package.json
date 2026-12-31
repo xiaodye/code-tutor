@@ -29,12 +29,18 @@
     "@tanstack/router-core": "1.173.1",
     "@xyflow/react": "^13.1.0",
     "chart.js": "^4.6.4",
+    "highlight.js": "^11.13.0",
     "katex": "^0.19.4",
     "lucide-react": "^0.511.0",
     "mermaid": "^13.0.0",
     "react": "^19.2.0",
     "react-aria-components": "^1.23.0",
     "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
     "tailwindcss": "^4.1.18"
   },
   "devDependencies": {

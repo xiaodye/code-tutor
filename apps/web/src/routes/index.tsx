@@ -1,7 +1,9 @@
+import type { LessonAnchoredLab } from '@code-tutor/shared';
 import { Button } from '@heroui/react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   Code2,
   FlaskConical,
@@ -10,7 +12,9 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { getDemoLesson } from '../demos/demo-lessons';
 import { getDemoDefinition } from '../demos/registry';
+import { LivingTextbookReader } from '../lesson/LivingTextbookReader';
 import { SandboxFrame } from '../sandbox/SandboxFrame';
 import { SANDBOX_DIAGNOSTICS_HTML } from '../sandbox/diagnostics-lab';
 import { useWorkbench } from '../state/workbench-context';
@@ -23,15 +27,22 @@ export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>): LabRouteSearch => ({
     demo: typeof search.demo === 'string' ? search.demo : undefined,
   }),
-  component: InteractiveLabStage,
+  component: LivingTextbookStage,
 });
 
-function InteractiveLabStage() {
+function LivingTextbookStage() {
   const { demo } = Route.useSearch();
   const {
     activeSessionKind,
     activeDemo,
     theme,
+    isCompact,
+    stageMode,
+    setStageMode,
+    lessonTocOpen,
+    setLessonTocOpen,
+    pendingScrollSectionId,
+    clearScrollToSection,
     sessionLabs,
     activeLab,
     selectLab,
@@ -45,6 +56,7 @@ function InteractiveLabStage() {
 
   const isDiagnostics = demo === 'diagnostics';
   const currentDemo = getDemoDefinition(activeDemo);
+  const demoLesson = getDemoLesson(activeDemo);
 
   const usingGeneratedLab = !isDiagnostics && Boolean(activeLab);
   const labHtml = isDiagnostics
@@ -59,13 +71,60 @@ function InteractiveLabStage() {
       : currentDemo.title;
   const frameKey = isDiagnostics ? 'diagnostics' : activeLab ? `lab-${activeLab.id}` : activeDemo;
 
-  const hasTopStrip =
+  // 窄屏自动退化为单视图；诊断模式始终直出沙箱
+  const effectiveMode = isDiagnostics
+    ? 'lab'
+    : isCompact && stageMode === 'split'
+      ? 'reading'
+      : stageMode;
+
+  const anchoredLabs: LessonAnchoredLab[] =
+    activeSessionKind === 'demo'
+      ? [
+          {
+            id: `demo-lab-${activeDemo}`,
+            sectionId: demoLesson.labSectionId,
+            title: currentDemo.title,
+            objective: currentDemo.summary,
+            status: 'ready',
+            version: 1,
+            html: currentDemo.html,
+          },
+        ]
+      : sessionLabs.map((lab) => ({
+          id: lab.id,
+          sectionId: 'lab',
+          title: lab.title,
+          objective: lab.objective || '交互式实验课件',
+          status: lab.status,
+          version: 1,
+          html: lab.html,
+        }));
+
+  const activeAnchoredLabId =
+    activeSessionKind === 'demo' ? `demo-lab-${activeDemo}` : (activeLab?.id ?? null);
+
+  const handleOpenLab = (labId: string) => {
+    if (activeSessionKind === 'live') {
+      selectLab(labId);
+    }
+    setStageMode('lab');
+  };
+
+  const handleSplitLab = (labId: string) => {
+    if (activeSessionKind === 'live') {
+      selectLab(labId);
+    }
+    setStageMode(isCompact ? 'lab' : 'split');
+  };
+
+  const hasLabTopStrip =
     (activeSessionKind === 'live' && sessionLabs.length > 0) ||
     (usingGeneratedLab && healing.status !== 'idle');
 
-  return (
-    <div data-testid="stage-view-lab" className="relative flex h-full min-h-0 flex-col">
-      {hasTopStrip ? (
+  const renderSandboxPane = () => (
+    <div data-testid="sandbox-stage-pane" className="flex h-full min-h-0 flex-1 flex-col">
+      {hasLabTopStrip ? (
         <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--ct-border)] bg-[var(--ct-surface)] px-4 py-2">
           {activeSessionKind === 'live' && sessionLabs.length > 0 ? (
             <div
@@ -198,6 +257,79 @@ function InteractiveLabStage() {
           }
         />
       </div>
+    </div>
+  );
+
+  const renderLiveEmptyLesson = () => (
+    <div
+      data-testid="lesson-empty-state"
+      className="flex h-full flex-col items-center justify-center px-6 text-center"
+    >
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-accent-ink)]">
+        <BookOpen className="h-5 w-5" strokeWidth={1.5} />
+      </div>
+      <h2 className="mt-4 text-base font-medium text-[var(--ct-text)]">活教材舞台已就绪</h2>
+      <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
+        在左侧提出任何想深入理解的主题，私教将在这里沉淀结构化活教材与可交互实验。你也可以先体验左侧「内置示例」。
+      </p>
+    </div>
+  );
+
+  return (
+    <div
+      data-testid="stage-view-lab"
+      data-stage-mode={effectiveMode}
+      className="relative flex h-full min-h-0 flex-col"
+    >
+      {effectiveMode === 'reading' ? (
+        activeSessionKind === 'demo' ? (
+          <LivingTextbookReader
+            lesson={demoLesson.document}
+            labs={anchoredLabs}
+            activeLabId={activeAnchoredLabId}
+            theme={theme}
+            isCompact={isCompact}
+            tocOpen={lessonTocOpen}
+            onCloseToc={() => setLessonTocOpen(false)}
+            scrollToSectionId={pendingScrollSectionId}
+            onSectionScrolled={clearScrollToSection}
+            onOpenLab={handleOpenLab}
+            onSplitLab={handleSplitLab}
+          />
+        ) : (
+          renderLiveEmptyLesson()
+        )
+      ) : null}
+
+      {effectiveMode === 'split' ? (
+        <div
+          data-testid="lesson-split-container"
+          className="flex h-full min-h-0 flex-1 flex-col lg:flex-row"
+        >
+          <div className="flex min-h-0 min-w-0 flex-1 border-b border-[var(--ct-border)] lg:border-r lg:border-b-0">
+            {activeSessionKind === 'demo' ? (
+              <LivingTextbookReader
+                lesson={demoLesson.document}
+                labs={anchoredLabs}
+                activeLabId={activeAnchoredLabId}
+                theme={theme}
+                isCompact={isCompact}
+                tocOpen={lessonTocOpen}
+                onCloseToc={() => setLessonTocOpen(false)}
+                scrollToSectionId={pendingScrollSectionId}
+                onSectionScrolled={clearScrollToSection}
+                onOpenLab={handleOpenLab}
+                onSplitLab={handleSplitLab}
+              />
+            ) : (
+              renderLiveEmptyLesson()
+            )}
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-1">{renderSandboxPane()}</div>
+        </div>
+      ) : null}
+
+      {effectiveMode === 'lab' ? renderSandboxPane() : null}
 
       {showSourceModal && activeLab ? (
         <div

@@ -29,8 +29,12 @@ export const LearningEvidenceSchema = z.object({
   verdict: EvidenceVerdictSchema,
   /** 面向学习者展示的错因或掌握说明 */
   summary: z.string().min(1),
-  /** 附加结构化元数据（JSONB，如关联回合 ID、画布快照等） */
+  /** 附加结构化元数据（JSONB，如关联回合 ID、画布快照、活教材章节坐标等） */
   payload: z.record(z.string(), z.unknown()),
+  /** 可选关联来源学习会话主键（UUID，用于从记忆图谱回跳活教材） */
+  sessionId: z.string().uuid().nullable().optional(),
+  /** 可选关联来源活教材章节标识（用于精准定位复习章节） */
+  sectionId: z.string().min(1).max(120).nullable().optional(),
   /** 证据记录创建时间（ISO-8601 UTC 字符串） */
   createdAt: z.string(),
 });
@@ -69,6 +73,10 @@ export const ConceptNodeSchema = z.object({
   nextReviewAt: z.string().nullable(),
   /** 是否属于免 Key 演示预置种子节点 */
   isDemoSeed: z.boolean(),
+  /** 可选关联最近来源学习会话主键（UUID，用于一键回跳历史活教材） */
+  sourceSessionId: z.string().uuid().nullable().optional(),
+  /** 可选关联最近来源活教材章节标识（用于回跳后定位章节） */
+  sourceSectionId: z.string().min(1).max(120).nullable().optional(),
   /** 按时间倒序排列的错因与掌握证据链 */
   evidences: z.array(LearningEvidenceSchema),
 });
@@ -113,6 +121,10 @@ export const CreateConceptNodeInputSchema = z.object({
   mastery: MasteryStatusSchema.default('amber'),
   /** 可选初始学习备注 */
   notes: z.string().max(2000).default(''),
+  /** 可选关联来源学习会话主键（UUID） */
+  sourceSessionId: z.string().uuid().nullable().optional(),
+  /** 可选关联来源活教材章节标识 */
+  sourceSectionId: z.string().min(1).max(120).nullable().optional(),
 });
 /** 创建概念节点入参 */
 export type CreateConceptNodeInput = z.infer<typeof CreateConceptNodeInputSchema>;
@@ -135,6 +147,10 @@ export const UpdateConceptNodeInputSchema = z.object({
   notes: z.string().max(2000).optional(),
   /** 可选附带的手动修正原因说明（写入证据链便于追溯） */
   evidenceNote: z.string().min(1).max(500).optional(),
+  /** 可选更新关联来源学习会话主键（UUID） */
+  sourceSessionId: z.string().uuid().nullable().optional(),
+  /** 可选更新关联来源活教材章节标识 */
+  sourceSectionId: z.string().min(1).max(120).nullable().optional(),
 });
 /** 手动修正概念节点入参 */
 export type UpdateConceptNodeInput = z.infer<typeof UpdateConceptNodeInputSchema>;

@@ -1,0 +1,267 @@
+import type { DemoId, LessonDocument } from '@code-tutor/shared';
+
+/** 内置免 Key 示例对应的轻量活教材定义与交互实验锚定章节 */
+export interface DemoLessonEntry {
+  /** 结构化多章节活教材文档 */
+  document: LessonDocument;
+  /** 将交互实验入口卡锚定到活教材中的目标章节 ID */
+  labSectionId: string;
+}
+
+const DEMO_UPDATED_AT = '2026-12-31T00:00:00.000Z';
+
+/** 内置三套免 Key 演示课件的轻量活教材适配内容 */
+export const DEMO_LESSONS: Record<DemoId, DemoLessonEntry> = {
+  dijkstra: {
+    labSectionId: 'relaxation',
+    document: {
+      id: 'demo-lesson-dijkstra',
+      sessionId: 'dijkstra',
+      title: 'Dijkstra 与 A* 启发式最短路',
+      subtitle: '从无权图 BFS 到带权边松弛、优先队列贪心不变量与可采纳启发函数',
+      discipline: '图论与算法',
+      version: 1,
+      status: 'ready',
+      updatedAt: DEMO_UPDATED_AT,
+      sections: [
+        {
+          sectionId: 'intuition',
+          title: '从无权 BFS 到带权最短路',
+          level: 2,
+          markdown: `在边权全部相等的网格中，普通 BFS 通过 FIFO 队列按跳数逐层向外扩展；但一旦路径出现不同代价或需要朝目标方向剪枝，就必须依据累计路径代价 $g(n)$ 与目标估价 $h(n)$ 重新排序搜索前沿 [1]。
+
+$$
+f(n) = g(n) + h(n)
+$$
+
+| 算法 | 优先队列键值 | 启发函数 $h(n)$ | 典型搜索前沿形态 |
+| :--- | :--- | :--- | :--- |
+| BFS | 跳数（FIFO） | 无 | 同心波纹逐层扩散 |
+| Dijkstra | $g(n)$ | $h(n) = 0$ | 向四周均匀扩张的等值圆 |
+| A* | $g(n) + h(n)$ | 曼哈顿 / 欧氏距离 | 沿目标方向收束的椭圆形前沿 |`,
+        },
+        {
+          sectionId: 'relaxation',
+          title: '边松弛不变量与交互推演',
+          level: 2,
+          markdown: `Dijkstra 算法的核心操作是**边松弛（Edge Relaxation）**：每当从最小堆中弹出当前 $g(u)$ 最小的节点 $u$ 时，依次检查其邻居 $v$ 是否能通过 $u$ 获得更短的路径 [1]：
+
+\`\`\`ts
+function relaxEdge(u: NodeId, v: NodeId, weight: number, dist: Map<NodeId, number>): boolean {
+  const candidate = (dist.get(u) ?? Infinity) + weight;
+  if (candidate < (dist.get(v) ?? Infinity)) {
+    dist.set(v, candidate);
+    return true; // 发现更优路径，触发优先队列更新
+  }
+  return false;
+}
+\`\`\`
+
+> 关键易错点：节点**第一次入队**时的 $g(v)$ 并非最终最短距离，只有当节点在非负权图中从最小堆**出队**时，它的最短距离才真正锁定。请在下方打开交互实验，单步观察优先队列与边松弛日志的实时变化。`,
+        },
+        {
+          sectionId: 'heuristic',
+          title: 'A* 可采纳性与负权边边界',
+          level: 2,
+          markdown: `若启发函数满足**可采纳性（Admissibility）**，即对所有节点都有 $0 \\le h(n) \\le h^*(n)$（永不高估真实剩余距离），A* 就能在大幅减少扩展节点数的同时保证找到全局最优解 [2]。
+
+\`\`\`mermaid
+flowchart LR
+  Pop["弹出最小 f(n) 节点 u"] --> Goal{"u == 终点?"}
+  Goal -- 是 --> Done["重建最短路径"]
+  Goal -- 否 --> Relax["遍历邻居 v 执行边松弛"]
+  Relax --> Better{"g(u)+w < g(v)?"}
+  Better -- 是 --> Push["更新 g(v) 并压入 Open Set"]
+  Better -- 否 --> Skip["保持原路径"]
+  Push --> Pop
+  Skip --> Pop
+\`\`\`
+
+当图中存在**负权边**时，已出队节点的距离可能被后续更远的负权路径反超，此时贪心选择性质失效，需要改用 Bellman-Ford 或 SPFA 算法 [1]。`,
+        },
+      ],
+      citations: [
+        {
+          index: 1,
+          title: 'Introduction to Algorithms (CLRS) — Single-Source Shortest Paths',
+          url: 'https://mitpress.mit.edu/9780262046305/',
+          domain: 'mitpress.mit.edu',
+          snippet: 'Dijkstra 算法在非负权有向图上的边松弛不变量与贪心正确性证明。',
+        },
+        {
+          index: 2,
+          title: 'Red Blob Games — Introduction to the A* Algorithm',
+          url: 'https://www.redblobgames.com/pathfinding/a-star/introduction.html',
+          domain: 'www.redblobgames.com',
+          snippet: '结合交互式网格直观拆解 Dijkstra 与 A* 启发式搜索前沿的差异。',
+        },
+      ],
+    },
+  },
+  raft: {
+    labSectionId: 'quorum',
+    document: {
+      id: 'demo-lesson-raft',
+      sessionId: 'raft',
+      title: 'Raft 分布式共识：选主、任期与多数派安全',
+      subtitle: '拆解逻辑时钟 Term、随机选举超时与网络分区下的脑裂防护不变量',
+      discipline: '分布式系统',
+      version: 1,
+      status: 'ready',
+      updatedAt: DEMO_UPDATED_AT,
+      sections: [
+        {
+          sectionId: 'roles',
+          title: '节点状态机与单调递增任期',
+          level: 2,
+          markdown: `Raft 将分布式共识拆解为**领导者选举**与**日志复制**两个相对独立的子问题 [1]。集群中每个节点在任意时刻都处于 Follower、Candidate 或 Leader 三种角色之一，并通过单调递增的逻辑任期号（Term）识别过期消息。
+
+\`\`\`mermaid
+stateDiagram-v2
+  [*] --> Follower
+  Follower --> Candidate: 选举超时未收到心跳
+  Candidate --> Leader: 获得多数派选票
+  Candidate --> Follower: 发现更高 Term 或新主
+  Leader --> Follower: 收到更高 Term 响应
+\`\`\``,
+        },
+        {
+          sectionId: 'quorum',
+          title: '多数派交集不变量与脑裂防护',
+          level: 2,
+          markdown: `在一个包含 $N$ 个节点的集群中，任一决议（选主或日志提交）都必须获得严格过半数节点确认 [1]：
+
+$$
+Q = \\left\\lfloor \\frac{N}{2} \\right\\rfloor + 1
+$$
+
+| 集群规模 $N$ | 多数派阈值 $Q$ | 最多容忍宕机节点数 | 任意两多数派最小交集 |
+| :--- | :--- | :--- | :--- |
+| 3 | 2 | 1 | 1 节点 |
+| 5 | 3 | 2 | 1 节点 |
+| 7 | 4 | 3 | 1 节点 |
+
+因为任意两个多数派集合必然至少共享 1 个公共节点，网络分区发生后，**少数派分区内的旧 Leader 永远无法凑齐 $Q$ 个确认**来提交冲突日志。请在下方打开 5 节点模拟器，亲手制造 2 vs 3 脑裂分区验证这一结论。`,
+        },
+        {
+          sectionId: 'log-safety',
+          title: '日志匹配与分区愈合',
+          level: 2,
+          markdown: `当网络分区恢复后，旧 Leader 收到来自新 Leader 的更高任期心跳或 \`AppendEntries\` RPC，会立即退位为 Follower，并丢弃未达到多数派提交的本地脏日志 [1][2]：
+
+\`\`\`ts
+function onReceiveTerm(localTerm: number, incomingTerm: number): 'step-down' | 'keep' {
+  if (incomingTerm > localTerm) {
+    return 'step-down'; // 更新 currentTerm 并立刻切回 Follower
+  }
+  return 'keep';
+}
+\`\`\``,
+        },
+      ],
+      citations: [
+        {
+          index: 1,
+          title: 'In Search of an Understandable Consensus Algorithm (Raft)',
+          url: 'https://raft.github.io/raft.pdf',
+          domain: 'raft.github.io',
+          snippet: 'Diego Ongaro 与 John Ousterhout 关于 Raft 选主安全性与日志匹配性质的原始论文。',
+        },
+        {
+          index: 2,
+          title: 'The Raft Consensus Algorithm — Interactive Visualization',
+          url: 'https://raft.github.io/',
+          domain: 'raft.github.io',
+          snippet: 'Raft 协议官方指南、状态转换图与常见工程实现索引。',
+        },
+      ],
+    },
+  },
+  'event-loop': {
+    labSectionId: 'microtask-checkpoint',
+    document: {
+      id: 'demo-lesson-event-loop',
+      sessionId: 'event-loop',
+      title: 'JavaScript Event Loop 宏微任务调度机制',
+      subtitle: '掌握调用栈、Microtask 检查点排空规则与 async/await 执行切分',
+      discipline: 'JavaScript 运行时底层',
+      version: 1,
+      status: 'ready',
+      updatedAt: DEMO_UPDATED_AT,
+      sections: [
+        {
+          sectionId: 'call-stack',
+          title: '单线程调用栈与双级任务队列',
+          level: 2,
+          markdown: `浏览器与 Node.js 中的 JavaScript 主线程按**事件循环（Event Loop）**模型运转：同一时刻只执行调用栈（Call Stack）顶端的同步代码，异步回调分别进入宏任务队列与微任务队列等待调度 [1]。
+
+\`\`\`mermaid
+flowchart LR
+  Macro["取出 1 个宏任务"] --> Stack["执行同步调用栈直至清空"]
+  Stack --> Micro["彻底排空全部微任务队列"]
+  Micro --> Render["按需触发浏览器渲染帧"]
+  Render --> Macro
+\`\`\``,
+        },
+        {
+          sectionId: 'microtask-checkpoint',
+          title: '微任务检查点与 Promise 调度实验',
+          level: 2,
+          markdown: `在每个宏任务执行完毕、调用栈清空的瞬间，引擎会立即执行**微任务检查点（Microtask Checkpoint）**——必须把队列里现有的以及执行途中新追加的全部微任务彻底清空，才会进入下一个宏任务 [1][2]。
+
+| 任务类型 | 常见 API 示例 | 单轮 Tick 执行策略 |
+| :--- | :--- | :--- |
+| 同步脚本 | 普通函数调用、\`new Promise\` 构造体 | 立即压入调用栈执行完 |
+| 微任务 (Microtask) | \`Promise.then\`、\`queueMicrotask\`、\`await\` 后续 | 调用栈清空后**全部排空** |
+| 宏任务 (Macrotask) | \`setTimeout\`、I/O 回调、UI 事件 | 每轮 Tick **仅取 1 个** |
+
+\`\`\`js
+console.log('1: sync');
+setTimeout(() => console.log('4: macrotask'), 0);
+Promise.resolve().then(() => console.log('3: microtask'));
+console.log('2: sync end');
+\`\`\`
+
+打开下方调度台实验，先独立预测异步代码输出，再逐拍单步验证调用栈与队列的流转。`,
+        },
+        {
+          sectionId: 'starvation',
+          title: '微任务饥饿与帧预算影响',
+          level: 2,
+          markdown: `假设当前屏幕刷新率为 $60\\text{ Hz}$，单帧渲染预算约为：
+
+$$
+T_{\\text{frame}} = \\frac{1000\\text{ ms}}{60} \\approx 16.67\\text{ ms}
+$$
+
+如果在 \`Promise.then\` 中递归无限调度新的微任务，微任务检查点将永远无法结束，从而阻塞后续宏任务与页面重绘，形成**微任务饥饿（Microtask Starvation）** [2]。`,
+        },
+      ],
+      citations: [
+        {
+          index: 1,
+          title: 'HTML Living Standard — Event Loops & Microtask Checkpoint',
+          url: 'https://html.spec.whatwg.org/multipage/webappapis.html#event-loops',
+          domain: 'html.spec.whatwg.org',
+          snippet: 'WHATWG 规范中关于任务队列、微任务检查点与渲染更新步的权威定义。',
+        },
+        {
+          index: 2,
+          title: 'MDN Web Docs — In Depth: Microtasks and the JavaScript Runtime Environment',
+          url: 'https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth',
+          domain: 'developer.mozilla.org',
+          snippet: 'MDN 对微任务排空顺序与阻塞渲染风险的实战解析。',
+        },
+      ],
+    },
+  },
+};
+
+/**
+ * 获取指定内置免 Key 示例对应的轻量活教材定义。
+ * @param demoId 内置示例唯一标识
+ * @returns
+ */
+export function getDemoLesson(demoId: DemoId): DemoLessonEntry {
+  return DEMO_LESSONS[demoId];
+}

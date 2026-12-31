@@ -60,7 +60,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     // Desktop defaults to expanded unified sidebar; topbar has no duplicate demo pills
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
@@ -467,6 +467,8 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     });
 
     await page.goto('/');
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
     // 1. Collapse left chat panel -> stage fills viewport, stage collapse control is hidden, in-place expand-chat appears
@@ -543,7 +545,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
   }) => {
     await page.setViewportSize({ width: 640, height: 800 });
     await page.goto('/');
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     // Compact viewport hides sidebar and 52px rail by default
     await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
@@ -557,6 +559,9 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     // Selecting a demo session auto-closes the compact overlay drawer
     await page.getByTestId('session-demo-raft').click();
     await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await expect(page.getByTestId('lesson-title')).toContainText('Raft');
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'Raft 选主与网络分区模拟器',

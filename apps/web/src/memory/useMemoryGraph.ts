@@ -10,6 +10,58 @@ import { useCallback, useEffect, useState } from 'react';
 import { PREBUILT_DEMO_MEMORY_GRAPH } from './demo-seed';
 
 const LOCAL_DEMO_GRAPH_KEY = 'codetutor.memoryGraph.demo';
+const MEMORY_GRAPH_CHANGED_EVENT = 'codetutor:memory-graph-changed';
+
+/**
+ * 统计知识图谱中当前到期或薄弱待复习的概念数量（用于左侧导航角标展示）。
+ * @param nodes 知识图谱概念节点列表
+ * @param nowMs 当前参考时间戳（毫秒），默认取 Date.now()
+ * @returns
+ */
+export function countDueReviewConcepts(nodes: ConceptNode[], nowMs = Date.now()): number {
+  let count = 0;
+  for (const node of nodes) {
+    if (node.mastery === 'red') {
+      count += 1;
+      continue;
+    }
+    if (node.mastery !== 'green' && node.nextReviewAt) {
+      const dueTs = Date.parse(node.nextReviewAt);
+      if (!Number.isNaN(dueTs) && dueTs <= nowMs) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+/**
+ * 通知工作台其它区域（如左侧全局导航栏角标）知识图谱数据已更新。
+ * @param nodes 最新概念节点列表
+ */
+function notifyMemoryGraphChanged(nodes: ConceptNode[]): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<ConceptNode[]>(MEMORY_GRAPH_CHANGED_EVENT, { detail: nodes }),
+  );
+}
+
+/**
+ * 订阅知识图谱变更事件，供左侧导航角标实时同步到期复习数量。
+ * @param listener 收到最新概念列表时的回调
+ * @returns
+ */
+export function subscribeMemoryGraphChanged(listener: (nodes: ConceptNode[]) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (event: Event) => {
+    const custom = event as CustomEvent<ConceptNode[]>;
+    if (Array.isArray(custom.detail)) {
+      listener(custom.detail);
+    }
+  };
+  window.addEventListener(MEMORY_GRAPH_CHANGED_EVENT, handler);
+  return () => window.removeEventListener(MEMORY_GRAPH_CHANGED_EVENT, handler);
+}
 
 /** 记忆图谱加载来源：真实 PostgreSQL 后端或离线免 Key 预置种子 */
 export type MemoryGraphSource = 'backend' | 'demo-local';
@@ -93,9 +145,12 @@ export function useMemoryGraph(): UseMemoryGraphResult {
     if (remote && remote.nodes.length > 0) {
       setGraph(remote);
       setSourceMode('backend');
+      notifyMemoryGraphChanged(remote.nodes);
     } else {
-      setGraph(readLocalDemoGraph());
+      const local = readLocalDemoGraph();
+      setGraph(local);
       setSourceMode('demo-local');
+      notifyMemoryGraphChanged(local.nodes);
     }
     setLoading(false);
   }, []);
@@ -134,61 +189,59 @@ export function useMemoryGraph(): UseMemoryGraphResult {
             throw new Error(`保存失败（HTTP ${response.status}）`);
           }
           const updated = ConceptNodeSchema.parse(await response.json());
-          setGraph((prev) => ({
-            ...prev,
-            nodes: prev.nodes.map((n) => (n.id === id ? updated : n)),
-          }));
+          const nextNodes = graph.nodes.map((n) => (n.id === id ? updated : n));
+          setGraph({ ...graph, nodes: nextNodes });
+          notifyMemoryGraphChanged(nextNodes);
           return true;
         }
 
         // Offline no-Key demo fallback: update local state and persist in localStorage
-        setGraph((prev) => {
-          const nextNodes = prev.nodes.map((node) => {
-            if (node.id !== id) return node;
-            const nextMastery = input.mastery ?? node.mastery;
-            const nextNotes = input.notes ?? node.notes;
-            const masteryChanged = Boolean(input.mastery && input.mastery !== node.mastery);
-            const nextEvidences =
-              masteryChanged || input.evidenceNote
-                ? [
-                    {
-                      id: `ev-local-${Date.now()}`,
-                      conceptId: id,
-                      source: '手动修正',
-                      verdict:
-                        nextMastery === 'green'
-                          ? ('mastered' as const)
-                          : nextMastery === 'red'
-                            ? ('weak' as const)
-                            : ('learning' as const),
-                      summary:
-                        input.evidenceNote ??
-                        `学习者手动将掌握状态调整为「${MASTERY_LABELS[nextMastery]}」`,
-                      payload: { previousMastery: node.mastery, nextMastery },
-                      createdAt: new Date().toISOString(),
-                    },
-                    ...node.evidences,
-                  ]
-                : node.evidences;
+        const nextNodes = graph.nodes.map((node) => {
+          if (node.id !== id) return node;
+          const nextMastery = input.mastery ?? node.mastery;
+          const nextNotes = input.notes ?? node.notes;
+          const masteryChanged = Boolean(input.mastery && input.mastery !== node.mastery);
+          const nextEvidences =
+            masteryChanged || input.evidenceNote
+              ? [
+                  {
+                    id: `ev-local-${Date.now()}`,
+                    conceptId: id,
+                    source: '手动修正',
+                    verdict:
+                      nextMastery === 'green'
+                        ? ('mastered' as const)
+                        : nextMastery === 'red'
+                          ? ('weak' as const)
+                          : ('learning' as const),
+                    summary:
+                      input.evidenceNote ??
+                      `学习者手动将掌握状态调整为「${MASTERY_LABELS[nextMastery]}」`,
+                    payload: { previousMastery: node.mastery, nextMastery },
+                    createdAt: new Date().toISOString(),
+                  },
+                  ...node.evidences,
+                ]
+              : node.evidences;
 
-            return {
-              ...node,
-              mastery: nextMastery,
-              notes: nextNotes,
-              retrievability: masteryChanged
-                ? nextMastery === 'green'
-                  ? 95
-                  : nextMastery === 'red'
-                    ? 35
-                    : 65
-                : node.retrievability,
-              evidences: nextEvidences,
-            };
-          });
-          const nextGraph = { ...prev, nodes: nextNodes };
-          writeLocalDemoGraph(nextGraph);
-          return nextGraph;
+          return {
+            ...node,
+            mastery: nextMastery,
+            notes: nextNotes,
+            retrievability: masteryChanged
+              ? nextMastery === 'green'
+                ? 95
+                : nextMastery === 'red'
+                  ? 35
+                  : 65
+              : node.retrievability,
+            evidences: nextEvidences,
+          };
         });
+        const nextGraph = { ...graph, nodes: nextNodes };
+        setGraph(nextGraph);
+        writeLocalDemoGraph(nextGraph);
+        notifyMemoryGraphChanged(nextNodes);
         return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : '保存概念修改失败');
@@ -197,7 +250,7 @@ export function useMemoryGraph(): UseMemoryGraphResult {
         setSaving(false);
       }
     },
-    [sourceMode],
+    [graph, sourceMode],
   );
 
   const selectedNode = graph.nodes.find((n) => n.id === selectedNodeId) ?? null;

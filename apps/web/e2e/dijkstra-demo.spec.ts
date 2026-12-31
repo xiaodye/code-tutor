@@ -51,7 +51,10 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
 
-    // Wait for client hydration (client-only sandbox iframe mounts once hydrated)
+    // Wait for client hydration on living textbook reading mode, then open immersive lab
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await page.getByTestId('stage-mode-lab').click();
     const iframeEl = page.getByTestId('sandbox-iframe');
     await expect(iframeEl).toBeVisible();
     await expect(iframeEl).toHaveAttribute('title', 'Dijkstra / A* 寻路步进实验');

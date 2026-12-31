@@ -1,0 +1,167 @@
+import type { LessonCitation, ThemeMode } from '@code-tutor/shared';
+import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
+import rehypeKatex from 'rehype-katex';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import { MermaidBlock } from './MermaidBlock';
+
+interface MarkdownContentProps {
+  markdown: string;
+  theme: ThemeMode;
+  citations: LessonCitation[];
+  onCitationClick?: (index: number) => void;
+}
+
+const CITATION_TOKEN_RE = /\[(\d+)\]/g;
+
+/**
+ * 将普通文本子节点中的行内角标引用（如 `[1]`、`[2]`）转换为可点击跳转文末参考来源的交互元素。
+ * @param children React 子节点树
+ * @param citationMap 按编号索引的来源映射表
+ * @param onCitationClick 点击角标时的定位回调
+ * @returns
+ */
+function decorateCitations(
+  children: ReactNode,
+  citationMap: Map<number, LessonCitation>,
+  onCitationClick?: (index: number) => void,
+): ReactNode {
+  if (citationMap.size === 0) return children;
+
+  return Children.map(children, (child, childIdx) => {
+    if (typeof child === 'string') {
+      const parts: ReactNode[] = [];
+      let lastIndex = 0;
+      CITATION_TOKEN_RE.lastIndex = 0;
+      let match: RegExpExecArray | null = CITATION_TOKEN_RE.exec(child);
+
+      while (match !== null) {
+        const idx = Number.parseInt(match[1] ?? '', 10);
+        const citation = citationMap.get(idx);
+        if (citation) {
+          if (match.index > lastIndex) {
+            parts.push(child.slice(lastIndex, match.index));
+          }
+          parts.push(
+            <a
+              key={`cit-${childIdx}-${match.index}-${idx}`}
+              href={`#lesson-citation-${idx}`}
+              data-testid={`inline-citation-${idx}`}
+              title={`${citation.title} (${citation.domain})`}
+              onClick={(event) => {
+                event.preventDefault();
+                onCitationClick?.(idx);
+              }}
+              className="mx-0.5 inline-flex -translate-y-0.5 items-center rounded border border-[var(--ct-accent)]/30 bg-[var(--ct-accent-soft)] px-1 py-0 font-mono text-[11px] leading-tight font-medium text-[var(--ct-accent-ink)] no-underline transition-colors hover:border-[var(--ct-accent)] hover:bg-[var(--ct-accent)] hover:text-white"
+            >
+              [{idx}]
+            </a>,
+          );
+          lastIndex = match.index + match[0].length;
+        }
+        match = CITATION_TOKEN_RE.exec(child);
+      }
+
+      if (parts.length === 0) return child;
+      if (lastIndex < child.length) {
+        parts.push(child.slice(lastIndex));
+      }
+      return <Fragment key={`cit-frag-${childIdx}`}>{parts}</Fragment>;
+    }
+
+    if (isValidElement<{ children?: ReactNode }>(child)) {
+      // 不处理代码块、链接内部文本，避免破坏代码字面量或已有超链接
+      if (child.type === 'code' || child.type === 'pre' || child.type === 'a') {
+        return child;
+      }
+      if (child.props.children !== undefined) {
+        return cloneElement(child, {
+          children: decorateCitations(child.props.children, citationMap, onCitationClick),
+        });
+      }
+    }
+
+    return child;
+  });
+}
+
+export function MarkdownContent({
+  markdown,
+  theme,
+  citations,
+  onCitationClick,
+}: MarkdownContentProps) {
+  const citationMap = new Map<number, LessonCitation>();
+  for (const citation of citations) {
+    citationMap.set(citation.index, citation);
+  }
+
+  const components: Components = {
+    p: ({ children, ...props }) => (
+      <p {...props}>{decorateCitations(children, citationMap, onCitationClick)}</p>
+    ),
+    li: ({ children, ...props }) => (
+      <li {...props}>{decorateCitations(children, citationMap, onCitationClick)}</li>
+    ),
+    td: ({ children, ...props }) => (
+      <td {...props}>{decorateCitations(children, citationMap, onCitationClick)}</td>
+    ),
+    blockquote: ({ children, ...props }) => (
+      <blockquote {...props}>
+        {decorateCitations(children, citationMap, onCitationClick)}
+      </blockquote>
+    ),
+    a: ({ href, children, ...props }) => (
+      <a
+        {...props}
+        href={href}
+        target={href?.startsWith('#') ? undefined : '_blank'}
+        rel={href?.startsWith('#') ? undefined : 'noopener noreferrer'}
+      >
+        {children}
+      </a>
+    ),
+    pre: ({ children }) => {
+      // 若子元素为 mermaid 代码块，直接解包交由 MermaidBlock 渲染
+      const firstChild = Children.toArray(children)[0];
+      if (
+        isValidElement<{ className?: string; children?: ReactNode }>(firstChild) &&
+        typeof firstChild.props.className === 'string' &&
+        firstChild.props.className.includes('language-mermaid')
+      ) {
+        const rawCode = String(firstChild.props.children ?? '');
+        return <MermaidBlock code={rawCode} theme={theme} />;
+      }
+      return <pre className="ct-code-block">{children}</pre>;
+    },
+    code: ({ className, children, ...props }) => {
+      const isBlock = Boolean(className);
+      if (!isBlock) {
+        return (
+          <code className="ct-inline-code" {...props}>
+            {children}
+          </code>
+        );
+      }
+      return (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      );
+    },
+  };
+
+  return (
+    <div className="ct-prose">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex, [rehypeHighlight, { detect: true, ignoreMissing: true }]]}
+        components={components}
+      >
+        {markdown}
+      </ReactMarkdown>
+    </div>
+  );
+}

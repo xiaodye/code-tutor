@@ -6,6 +6,7 @@ import {
   type InteractiveLab,
   type LearningSession,
   LearningSessionSchema,
+  type LessonStageMode,
   type ModelConfig,
   ModelConfigSchema,
   type SandboxEmitMilestoneMessage,
@@ -32,6 +33,8 @@ import {
   writeActiveTurnResume,
 } from '../chat/sse-client';
 import { getDemoDefinition } from '../demos/registry';
+import { PREBUILT_DEMO_MEMORY_GRAPH } from '../memory/demo-seed';
+import { countDueReviewConcepts, subscribeMemoryGraphChanged } from '../memory/useMemoryGraph';
 import {
   DEFAULT_CHAT_WIDTH_RATIO,
   DEFAULT_PANEL_LAYOUT,
@@ -124,6 +127,14 @@ interface WorkbenchContextValue {
   clearModelConfig: () => void;
   activeDemo: DemoId;
   selectDemoSession: (demo: DemoId) => void;
+  stageMode: LessonStageMode;
+  setStageMode: (mode: LessonStageMode) => void;
+  lessonTocOpen: boolean;
+  setLessonTocOpen: (open: boolean) => void;
+  pendingScrollSectionId: string | null;
+  requestScrollToSection: (sectionId: string) => void;
+  clearScrollToSection: () => void;
+  dueReviewCount: number;
   health: HealthResponse | null;
   healthError: string | null;
   healthLoading: boolean;
@@ -327,6 +338,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [modelConfig, setModelConfig] = useState<ModelConfig | null>(null);
   const [activeSessionKind, setActiveSessionKind] = useState<ActiveSessionKind>('demo');
   const [activeDemo, setActiveDemoState] = useState<DemoId>('dijkstra');
+  const [stageMode, setStageModeState] = useState<LessonStageMode>('reading');
+  const [lessonTocOpen, setLessonTocOpen] = useState<boolean>(false);
+  const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
+  const [dueReviewCount, setDueReviewCount] = useState<number>(() =>
+    countDueReviewConcepts(PREBUILT_DEMO_MEMORY_GRAPH.nodes),
+  );
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [healthLoading, setHealthLoading] = useState<boolean>(true);
@@ -462,6 +479,32 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // 初始化并实时同步左侧全局「记忆图谱」导航入口的到期复习角标
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/memory/graph', { headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: unknown) => {
+        if (!active || !json || typeof json !== 'object') return;
+        const nodes = (json as { nodes?: unknown }).nodes;
+        if (Array.isArray(nodes)) {
+          setDueReviewCount(
+            countDueReviewConcepts(nodes as typeof PREBUILT_DEMO_MEMORY_GRAPH.nodes),
+          );
+        }
+      })
+      .catch(() => {
+        // 离线免 Key 模式保留预置种子角标
+      });
+    const unsubscribe = subscribeMemoryGraphChanged((nodes) => {
+      setDueReviewCount(countDueReviewConcepts(nodes));
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   const refreshSessionsList = useCallback(async (): Promise<LearningSession[]> => {
     try {
       const res = await fetch('/api/sessions');
@@ -482,7 +525,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionKind('live');
     setActiveSessionId(detail.session.id);
     setSessionLabs(detail.labs);
-    setActiveLabId(detail.session.activeLabId ?? detail.labs[0]?.id ?? null);
+    const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
+    setActiveLabId(nextLabId);
+    setStageModeState(nextLabId ? 'lab' : 'reading');
     setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
 
@@ -641,6 +686,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setSessionLabs((prev) => [lab, ...prev.filter((item) => item.id !== lab.id)]);
         setActiveLabId(lab.id);
         setLastAutoSwitchedLabId(lab.id);
+        setStageModeState('lab');
         openStagePanel();
         setHealing(INITIAL_HEALING);
         autoHealAttemptsForLabRef.current.delete(lab.id);
@@ -948,9 +994,38 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionKind('demo');
     setActiveDemoState(nextDemo);
     setActiveLabId(null);
+    setStageModeState('reading');
+    setLessonTocOpen(false);
+    setPendingScrollSectionId(null);
     setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
     setMessages(buildInitialMessages(nextDemo));
+  }, []);
+
+  const setStageMode = useCallback(
+    (mode: LessonStageMode) => {
+      setStageModeState(mode);
+      if (mode !== 'reading' && mode !== 'split') {
+        setLessonTocOpen(false);
+      }
+      if (mode !== 'reading') {
+        openStagePanel();
+      }
+    },
+    [openStagePanel],
+  );
+
+  const requestScrollToSection = useCallback(
+    (sectionId: string) => {
+      setPendingScrollSectionId(sectionId);
+      setStageModeState((prev) => (prev === 'lab' ? 'reading' : prev));
+      openStagePanel();
+    },
+    [openStagePanel],
+  );
+
+  const clearScrollToSection = useCallback(() => {
+    setPendingScrollSectionId(null);
   }, []);
 
   const clearModelConfig = useCallback(() => {
@@ -1324,6 +1399,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setActiveLabId(labId);
       setHealing(INITIAL_HEALING);
       if (labId) {
+        setStageModeState('lab');
         openStagePanel();
       }
     },
@@ -1359,6 +1435,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         clearModelConfig,
         activeDemo,
         selectDemoSession,
+        stageMode,
+        setStageMode,
+        lessonTocOpen,
+        setLessonTocOpen,
+        pendingScrollSectionId,
+        requestScrollToSection,
+        clearScrollToSection,
+        dueReviewCount,
         health,
         healthError,
         healthLoading,

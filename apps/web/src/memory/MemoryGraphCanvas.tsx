@@ -130,13 +130,13 @@ function ConceptDetailDrawer({
   saving,
   onClose,
   onSave,
-  onLaunchDemo,
+  onReviewLesson,
 }: {
   node: ConceptNode;
   saving: boolean;
   onClose: () => void;
   onSave: (input: UpdateConceptNodeInput) => Promise<boolean>;
-  onLaunchDemo: (slug: string) => void;
+  onReviewLesson: (node: ConceptNode) => void;
 }) {
   const [mastery, setMastery] = useState<MasteryStatus>(node.mastery);
   const [notes, setNotes] = useState<string>(node.notes);
@@ -314,11 +314,12 @@ function ConceptDetailDrawer({
           size="sm"
           variant="outline"
           fullWidth
-          onPress={() => onLaunchDemo(node.slug)}
+          data-testid="concept-review-lesson-btn"
+          onPress={() => onReviewLesson(node)}
           className="h-8 gap-2 rounded-lg text-xs font-medium"
         >
           <FlaskConical className="h-3.5 w-3.5 text-[var(--ct-text-2)]" strokeWidth={1.5} />
-          <span>前往对应交互实验巩固</span>
+          <span>{node.sourceSessionId ? '前往关联活教材章节复习' : '前往对应活教材章节复习'}</span>
         </Button>
       </div>
     </aside>
@@ -327,7 +328,8 @@ function ConceptDetailDrawer({
 
 export function MemoryGraphCanvas() {
   const isClient = useIsClient();
-  const { theme, selectDemoSession } = useWorkbench();
+  const { theme, selectDemoSession, selectSession, requestScrollToSection, setStageMode } =
+    useWorkbench();
   const navigate = useNavigate();
   const {
     graph,
@@ -386,11 +388,33 @@ export function MemoryGraphCanvas() {
     });
   }, [graph.edges, selectedNode, theme]);
 
-  const handleLaunchDemo = (slug: string) => {
+  const handleReviewLesson = async (node: ConceptNode) => {
+    const linkedSessionId =
+      node.sourceSessionId ?? node.evidences.find((ev) => ev.sessionId)?.sessionId ?? null;
+    const linkedSectionId =
+      node.sourceSectionId ?? node.evidences.find((ev) => ev.sectionId)?.sectionId ?? null;
+
+    if (linkedSessionId) {
+      await selectSession(linkedSessionId);
+      setStageMode('reading');
+      if (linkedSectionId) {
+        requestScrollToSection(linkedSectionId);
+      }
+      void navigate({ to: '/' });
+      return;
+    }
+
     let targetDemo: DemoId = 'dijkstra';
-    if (slug.includes('raft')) targetDemo = 'raft';
-    else if (slug.includes('microtask') || slug.includes('event')) targetDemo = 'event-loop';
+    let defaultSection = 'relaxation';
+    if (node.slug.includes('raft')) {
+      targetDemo = 'raft';
+      defaultSection = 'quorum';
+    } else if (node.slug.includes('microtask') || node.slug.includes('event')) {
+      targetDemo = 'event-loop';
+      defaultSection = 'microtask-checkpoint';
+    }
     selectDemoSession(targetDemo);
+    requestScrollToSection(linkedSectionId ?? defaultSection);
     void navigate({ to: '/' });
   };
 
@@ -491,7 +515,7 @@ export function MemoryGraphCanvas() {
             saving={saving}
             onClose={() => selectNode(null)}
             onSave={(patch) => updateNode(selectedNode.id, patch)}
-            onLaunchDemo={handleLaunchDemo}
+            onReviewLesson={(node) => void handleReviewLesson(node)}
           />
         ) : null}
       </div>

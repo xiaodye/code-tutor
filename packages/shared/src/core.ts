@@ -5,10 +5,10 @@ export const ThemeModeSchema = z.enum(['dark', 'light']);
 /** 应用明暗主题取值类型 */
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
-/** 右侧动态学习舞台双标签页枚举校验（交互课件 / 记忆图谱） */
-export const StageTabSchema = z.enum(['lab', 'memory']);
-/** 右侧动态学习舞台标签标识 */
-export type StageTab = z.infer<typeof StageTabSchema>;
+/** 单会话右侧活教材舞台视图模式枚举（纯阅读 / 文档+实验分屏对照 / 沉浸实验） */
+export const LessonStageModeSchema = z.enum(['reading', 'split', 'lab']);
+/** 单会话右侧活教材舞台视图模式类型 */
+export type LessonStageMode = z.infer<typeof LessonStageModeSchema>;
 
 /** 免 Key 内置三大 CS 精品演示课件 ID 枚举校验 */
 export const DemoIdSchema = z.enum(['dijkstra', 'raft', 'event-loop']);

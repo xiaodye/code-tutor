@@ -258,7 +258,32 @@ function masteryToVerdict(mastery: MasteryStatus): EvidenceVerdict {
 }
 
 /**
+ * 从证据载荷 JSONB 中提取可选的关联会话与活教材章节坐标，组装对外证据模型。
+ * @param ev 数据库学习证据记录行
+ * @returns
+ */
+function mapEvidenceRow(ev: typeof learningEvidences.$inferSelect): LearningEvidence {
+  const payload = ev.payload ?? {};
+  const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : null;
+  const sectionId = typeof payload.sectionId === 'string' ? payload.sectionId : null;
+  return {
+    id: ev.id,
+    conceptId: ev.conceptId,
+    source: ev.source,
+    verdict: toEvidenceVerdict(ev.verdict),
+    summary: ev.summary,
+    payload,
+    sessionId,
+    sectionId,
+    createdAt: ev.createdAt.toISOString(),
+  };
+}
+
+/**
  * 将 Drizzle 概念节点行与证据链列表组装为对外领域模型，并计算实时 FSRS 可提取性。
+ * @param row 数据库概念节点行
+ * @param evidences 该节点按时间倒序排列的证据列表
+ * @returns
  */
 function mapConceptRow(
   row: typeof conceptNodes.$inferSelect,
@@ -290,6 +315,8 @@ function mapConceptRow(
     lastReviewAt: row.lastReviewAt ? row.lastReviewAt.toISOString() : null,
     nextReviewAt: row.nextReviewAt ? row.nextReviewAt.toISOString() : null,
     isDemoSeed: row.isDemoSeed,
+    sourceSessionId: row.sourceSessionId ?? null,
+    sourceSectionId: row.sourceSectionId ?? null,
     evidences,
   };
 }
@@ -314,15 +341,7 @@ export function createMemoryRepository(database: DatabaseClient) {
       const evidencesByConcept = new Map<string, LearningEvidence[]>();
       for (const ev of evidenceRows) {
         const list = evidencesByConcept.get(ev.conceptId) ?? [];
-        list.push({
-          id: ev.id,
-          conceptId: ev.conceptId,
-          source: ev.source,
-          verdict: toEvidenceVerdict(ev.verdict),
-          summary: ev.summary,
-          payload: ev.payload ?? {},
-          createdAt: ev.createdAt.toISOString(),
-        });
+        list.push(mapEvidenceRow(ev));
         evidencesByConcept.set(ev.conceptId, list);
       }
 
@@ -350,6 +369,8 @@ export function createMemoryRepository(database: DatabaseClient) {
           category: input.category,
           mastery: input.mastery,
           notes: input.notes,
+          sourceSessionId: input.sourceSessionId ?? null,
+          sourceSectionId: input.sourceSectionId ?? null,
         })
         .returning();
 
@@ -442,6 +463,10 @@ export function createMemoryRepository(database: DatabaseClient) {
         const now = new Date();
         const nextMastery = patch.mastery ?? toMasteryStatus(current.mastery);
         const nextNotes = patch.notes ?? current.notes;
+        const nextSourceSessionId =
+          patch.sourceSessionId !== undefined ? patch.sourceSessionId : current.sourceSessionId;
+        const nextSourceSectionId =
+          patch.sourceSectionId !== undefined ? patch.sourceSectionId : current.sourceSectionId;
 
         let fsrsFields = {
           fsrsStability: current.fsrsStability,
@@ -483,6 +508,8 @@ export function createMemoryRepository(database: DatabaseClient) {
           .set({
             mastery: nextMastery,
             notes: nextNotes,
+            sourceSessionId: nextSourceSessionId,
+            sourceSectionId: nextSourceSectionId,
             ...fsrsFields,
             updatedAt: now,
           })
@@ -506,6 +533,8 @@ export function createMemoryRepository(database: DatabaseClient) {
               previousMastery: current.mastery,
               nextMastery,
               notesUpdated: patch.notes !== undefined,
+              ...(nextSourceSessionId ? { sessionId: nextSourceSessionId } : {}),
+              ...(nextSourceSectionId ? { sectionId: nextSourceSectionId } : {}),
             },
           });
         }
@@ -516,15 +545,7 @@ export function createMemoryRepository(database: DatabaseClient) {
           .where(eq(learningEvidences.conceptId, id))
           .orderBy(desc(learningEvidences.createdAt));
 
-        const evidences: LearningEvidence[] = evRows.map((ev) => ({
-          id: ev.id,
-          conceptId: ev.conceptId,
-          source: ev.source,
-          verdict: toEvidenceVerdict(ev.verdict),
-          summary: ev.summary,
-          payload: ev.payload ?? {},
-          createdAt: ev.createdAt.toISOString(),
-        }));
+        const evidences: LearningEvidence[] = evRows.map(mapEvidenceRow);
 
         return mapConceptRow(updated, evidences);
       });

@@ -22,9 +22,14 @@ CREATE TABLE IF NOT EXISTS concept_nodes (
   last_review_at TIMESTAMPTZ,
   next_review_at TIMESTAMPTZ,
   is_demo_seed BOOLEAN NOT NULL DEFAULT FALSE,
+  source_session_id UUID,
+  source_section_id TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE concept_nodes ADD COLUMN IF NOT EXISTS source_session_id UUID;
+ALTER TABLE concept_nodes ADD COLUMN IF NOT EXISTS source_section_id TEXT;
 
 CREATE TABLE IF NOT EXISTS concept_edges (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
