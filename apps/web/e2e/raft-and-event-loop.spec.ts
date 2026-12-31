@@ -54,8 +54,8 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
       'Dijkstra / A* 寻路步进实验',
     );
 
-    // 1. Switch to Raft Consensus Simulator
-    await page.getByTestId('demo-pill-raft').click();
+    // 1. Switch to Raft Consensus Simulator via unified session sidebar
+    await page.getByTestId('session-demo-raft').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'Raft 选主与网络分区模拟器',
@@ -88,7 +88,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
     await expect(page.getByTestId('chat-message-milestone')).toContainText('多数派选主');
 
     // 2. Switch to JS Event Loop Scheduler (no state bleed from Raft)
-    await page.getByTestId('demo-pill-event-loop').click();
+    await page.getByTestId('session-demo-event-loop').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'JS Event Loop 宏微任务调度台',
@@ -122,7 +122,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
     expect(bgLight).toBe('rgb(250, 250, 248)');
 
     // 3. Switch back to Dijkstra cleanly
-    await page.getByTestId('demo-pill-dijkstra').click();
+    await page.getByTestId('session-demo-dijkstra').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'Dijkstra / A* 寻路步进实验',

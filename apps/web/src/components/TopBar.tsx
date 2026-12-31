@@ -1,7 +1,5 @@
 import { Button } from '@heroui/react';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Moon, RefreshCw, Sun } from 'lucide-react';
-import { DEMO_LIST } from '../demos/registry';
+import { MessageSquare, Moon, PanelLeft, PanelRight, RefreshCw, Sun } from 'lucide-react';
 import { useWorkbench } from '../state/workbench-context';
 import { ModelSettingsModal } from './ModelSettingsModal';
 
@@ -29,20 +27,23 @@ export function TopBar() {
   const {
     theme,
     toggleTheme,
-    workbenchMode,
+    hasModelConfig,
     modelConfig,
-    activeDemo,
-    setActiveDemo,
     health,
     healthLoading,
     refreshHealth,
     totalTokens,
+    layout,
+    toggleSidebar,
+    toggleChatPanel,
+    toggleStagePanel,
+    canCollapseChat,
+    canCollapseStage,
+    hasUnreadChat,
     isSettingsOpen,
     openSettings,
     closeSettings,
   } = useWorkbench();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const navigate = useNavigate();
 
   const isHealthy = health?.status === 'ok';
   const pgOk = health?.services.postgres.ok ?? false;
@@ -59,6 +60,9 @@ export function TopBar() {
     : isHealthy
       ? 'bg-[var(--ct-green)]'
       : 'bg-[var(--ct-red)]';
+
+  const chatToggleDisabled = layout.chatOpen && !canCollapseChat;
+  const stageToggleDisabled = layout.stageOpen && !canCollapseStage;
 
   return (
     <>
@@ -81,10 +85,10 @@ export function TopBar() {
             <span
               aria-hidden="true"
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                workbenchMode === 'live' ? 'bg-[var(--ct-accent-ink)]' : 'bg-[var(--ct-text-3)]'
+                hasModelConfig ? 'bg-[var(--ct-accent-ink)]' : 'bg-[var(--ct-text-3)]'
               }`}
             />
-            {workbenchMode === 'live' ? (
+            {hasModelConfig ? (
               <span className="truncate">
                 实时私教 ·{' '}
                 <span className="font-mono text-[var(--ct-text)]">
@@ -92,39 +96,9 @@ export function TopBar() {
                 </span>
               </span>
             ) : (
-              <span>免 Key 演示 · 配置模型</span>
+              <span>配置模型</span>
             )}
           </Button>
-
-          <nav
-            aria-label="内置实验主题切换"
-            className="hidden items-center gap-0.5 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] p-0.5 md:flex"
-          >
-            {DEMO_LIST.map((item) => {
-              const active = workbenchMode === 'demo' && activeDemo === item.id;
-              return (
-                <Button
-                  key={item.id}
-                  size="sm"
-                  variant="ghost"
-                  data-testid={`demo-pill-${item.id}`}
-                  onPress={() => {
-                    setActiveDemo(item.id);
-                    if (pathname !== '/') {
-                      void navigate({ to: '/' });
-                    }
-                  }}
-                  className={`h-7 rounded-[6px] px-3 text-xs font-medium ${
-                    active
-                      ? 'border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
-                      : 'border border-transparent text-[var(--ct-text-2)] hover:text-[var(--ct-text)]'
-                  }`}
-                >
-                  {item.shortLabel}
-                </Button>
-              );
-            })}
-          </nav>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -154,6 +128,75 @@ export function TopBar() {
             className="hidden h-7 items-center px-2 font-mono text-xs tabular-nums text-[var(--ct-text-3)] lg:inline-flex"
           >
             {totalTokens} tokens
+          </div>
+
+          <span aria-hidden="true" className="h-4 w-px bg-[var(--ct-border)]" />
+
+          <div
+            role="group"
+            aria-label="工作台面板显隐切换"
+            data-testid="layout-toggle-group"
+            className="flex items-center gap-0.5 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] p-0.5"
+          >
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              data-testid="toggle-sidebar-btn"
+              aria-label={layout.sidebarOpen ? '收起会话侧边栏' : '展开会话侧边栏'}
+              aria-pressed={layout.sidebarOpen}
+              onPress={toggleSidebar}
+              className={`h-7 w-7 rounded-[6px] ${
+                layout.sidebarOpen
+                  ? 'border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
+                  : 'border border-transparent text-[var(--ct-text-3)] hover:text-[var(--ct-text)]'
+              }`}
+            >
+              <PanelLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Button>
+
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              data-testid="toggle-chat-btn"
+              aria-label={layout.chatOpen ? '收起私教对话区' : '展开私教对话区'}
+              aria-pressed={layout.chatOpen}
+              isDisabled={chatToggleDisabled}
+              onPress={toggleChatPanel}
+              className={`relative h-7 w-7 rounded-[6px] ${
+                layout.chatOpen
+                  ? 'border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
+                  : 'border border-transparent text-[var(--ct-text-3)] hover:text-[var(--ct-text)]'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.5} />
+              {hasUnreadChat && !layout.chatOpen ? (
+                <span
+                  data-testid="chat-unread-dot"
+                  aria-label="有未读私教消息"
+                  className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[var(--ct-accent-ink)]"
+                />
+              ) : null}
+            </Button>
+
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              data-testid="toggle-stage-btn"
+              aria-label={layout.stageOpen ? '收起学习舞台' : '展开学习舞台'}
+              aria-pressed={layout.stageOpen}
+              isDisabled={stageToggleDisabled}
+              onPress={toggleStagePanel}
+              className={`h-7 w-7 rounded-[6px] ${
+                layout.stageOpen
+                  ? 'border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
+                  : 'border border-transparent text-[var(--ct-text-3)] hover:text-[var(--ct-text)]'
+              }`}
+            >
+              <PanelRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Button>
           </div>
 
           <Button

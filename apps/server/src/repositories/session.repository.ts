@@ -241,6 +241,19 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
+     * 按 UUID 删除学习会话（由数据库外键级联清理关联回合与交互课件，并将关联源码工作区置空）。
+     * @param id 会话 UUID
+     * @returns 是否命中并成功删除
+     */
+    async deleteSession(id: string): Promise<boolean> {
+      const deleted = await db
+        .delete(learningSessions)
+        .where(eq(learningSessions.id, id))
+        .returning({ id: learningSessions.id });
+      return deleted.length > 0;
+    },
+
+    /**
      * 在指定会话下插入一条回合消息记录。
      * @param input 回合字段
      * @returns
