@@ -58,7 +58,7 @@ const PROVIDERS: Array<{
     id: 'deepseek',
     label: 'DeepSeek',
     defaultModel: 'deepseek-reasoner',
-    placeholder: 'deepseek-reasoner',
+    placeholder: 'deepseek-flash / deepseek-reasoner',
     requiresKey: true,
   },
   {
