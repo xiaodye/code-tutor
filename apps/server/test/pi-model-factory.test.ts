@@ -1,5 +1,10 @@
+import { getModel } from '@mariozechner/pi-ai';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FALLBACK_MAX_TOKENS, resolvePiModel } from '../src/agent/pi-model-factory.js';
+import {
+  DEFAULT_FALLBACK_MAX_TOKENS,
+  resolvePiApiKey,
+  resolvePiModel,
+} from '../src/agent/pi-model-factory.js';
 
 describe('resolvePiModel', () => {
   it('maps deepseek-flash alias while preserving requested model id', () => {
@@ -55,5 +60,26 @@ describe('resolvePiModel', () => {
     });
 
     expect(legacyDeepseek.maxTokens).toBe(8_192);
+  });
+
+  it('preserves registered model identity from the pi-ai registry', () => {
+    const registered = getModel('openai', 'gpt-4.1');
+    const model = resolvePiModel({
+      provider: 'openai',
+      model: 'gpt-4.1',
+      apiKey: 'sk-test',
+    });
+
+    expect(model).toBe(registered);
+  });
+
+  it('uses configured API keys and only supplies the local Ollama placeholder fallback', () => {
+    expect(resolvePiApiKey({ provider: 'openai', model: 'gpt-4.1', apiKey: 'sk-configured' })).toBe(
+      'sk-configured',
+    );
+    expect(resolvePiApiKey({ provider: 'ollama', model: 'qwen2.5-coder:14b' })).toBe(
+      'ollama-local',
+    );
+    expect(resolvePiApiKey({ provider: 'openai', model: 'gpt-4.1' })).toBeUndefined();
   });
 });

@@ -137,3 +137,12 @@ export function resolvePiModel(config: ModelConfig): Model<Api> {
     maxTokens: resolveFallbackMaxTokens(config.provider, config.model),
   };
 }
+
+/**
+ * 解析 pi-ai 调用所需的 API Key：优先使用用户配置，本地 Ollama 缺省时回退占位 Key。
+ * @param config 模型配置
+ * @returns
+ */
+export function resolvePiApiKey(config: ModelConfig): string | undefined {
+  return config.apiKey || (config.provider === 'ollama' ? 'ollama-local' : undefined);
+}

@@ -111,9 +111,7 @@ export function createApp(deps: AppDependencies) {
   const ledgerService = createLedgerService(deps.database);
   const sessionRepo = createSessionRepository(deps.database);
   const sseBus = createSseEventBus(deps.redis);
-  const streamFnFactory: PiStreamFnFactory =
-    deps.streamFnFactory ??
-    (() => (model, context, options) => streamSimple(model, context, options));
+  const streamFnFactory: PiStreamFnFactory = deps.streamFnFactory ?? (() => streamSimple);
   const labService = createLabService({
     sessionRepo,
     ledgerService,

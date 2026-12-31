@@ -1,4 +1,4 @@
-import type { AssistantMessageEvent, Model } from '@mariozechner/pi-ai';
+import type { AssistantMessage, AssistantMessageEvent, Model } from '@mariozechner/pi-ai';
 import { describe, expect, it } from 'vitest';
 import { createFakePiStream } from './fake-pi-stream.js';
 
@@ -29,6 +29,7 @@ describe('createFakePiStream native pi-ai fake', () => {
         thinking: '先思考',
         thinkingChunkSize: 1,
         text: '开始调用工具',
+        deltaDelayMs: 1,
         toolCalls: [
           {
             id: 'tc-1',
@@ -49,9 +50,22 @@ describe('createFakePiStream native pi-ai fake', () => {
 
     const stream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {});
     const events: AssistantMessageEvent[] = [];
+    const snapshots: AssistantMessage[] = [];
+    const thinkingLengths: number[] = [];
     const partialArgSnapshots: string[] = [];
     for await (const event of stream) {
       events.push(event);
+      const partial =
+        event.type === 'done'
+          ? event.message
+          : event.type === 'error'
+            ? event.error
+            : event.partial;
+      snapshots.push(structuredClone(partial));
+      if (event.type === 'thinking_delta') {
+        const block = event.partial.content[event.contentIndex];
+        thinkingLengths.push(block?.type === 'thinking' ? block.thinking.length : 0);
+      }
       if (event.type === 'toolcall_delta') {
         const block = event.partial.content[event.contentIndex];
         partialArgSnapshots.push(
@@ -77,18 +91,32 @@ describe('createFakePiStream native pi-ai fake', () => {
     ]);
     expect(partialArgSnapshots).toContain('测试');
     expect(partialArgSnapshots.at(-1)).toBe('测试');
+    expect(thinkingLengths).toEqual([1, 2, 3]);
 
-    for (const event of events) {
-      const partial =
-        'partial' in event ? event.partial : event.type === 'done' ? event.message : event.error;
+    for (const partial of snapshots) {
       expect(partial.role).toBe('assistant');
       expect(partial.api).toBe(TEST_MODEL.api);
       expect(partial.provider).toBe(TEST_MODEL.provider);
       expect(partial.model).toBe(TEST_MODEL.id);
       expect(partial.timestamp).toBeTypeOf('number');
-      expect(partial.usage.totalTokens).toBe(162);
-      expect(partial.usage.cost.total).toBeCloseTo(0.33);
+      expect(partial.usage).toMatchObject({
+        input: expect.any(Number),
+        output: expect.any(Number),
+        cacheRead: expect.any(Number),
+        cacheWrite: expect.any(Number),
+        totalTokens: expect.any(Number),
+        cost: {
+          input: expect.any(Number),
+          output: expect.any(Number),
+          cacheRead: expect.any(Number),
+          cacheWrite: expect.any(Number),
+          total: expect.any(Number),
+        },
+      });
+      expect(['stop', 'length', 'toolUse']).toContain(partial.stopReason);
     }
+    expect(snapshots.at(-1)?.usage.totalTokens).toBe(162);
+    expect(snapshots.at(-1)?.usage.cost.total).toBeCloseTo(0.33);
 
     const final = await stream.result();
     expect(final.content).toEqual([
@@ -116,10 +144,10 @@ describe('createFakePiStream native pi-ai fake', () => {
   it('ends with a native aborted error event when AbortSignal fires during delay', async () => {
     const fake = createFakePiStream([{ delayMs: 1_000, text: '不应输出' }]);
     const controller = new AbortController();
-    controller.abort();
     const stream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {
       signal: controller.signal,
     });
+    setTimeout(() => controller.abort(), 10);
 
     const events: AssistantMessageEvent[] = [];
     for await (const event of stream) events.push(event);

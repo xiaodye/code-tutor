@@ -20,7 +20,7 @@ import {
   type TextContent,
   type ToolCall,
 } from '@mariozechner/pi-ai';
-import { resolvePiModel } from '../agent/pi-model-factory.js';
+import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
@@ -982,9 +982,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const agent = new Agent({
         sessionId,
         streamFn,
-        getApiKey: () =>
-          input.modelConfig.apiKey ||
-          (input.modelConfig.provider === 'ollama' ? 'ollama-local' : undefined),
+        getApiKey: () => resolvePiApiKey(input.modelConfig),
         initialState: {
           systemPrompt: SOCRATIC_SYSTEM_PROMPT,
           model,

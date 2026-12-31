@@ -218,25 +218,30 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
       };
       const signal = options?.signal;
 
-      const ensureActive = async (delayMs?: number) => {
-        await waitForDelay(delayMs, signal);
-      };
-
       const emitThinkingBlock = async (thinking: string, chunkSize?: number) => {
         const blockIndex = partial.content.length;
         const block = { type: 'thinking' as const, thinking: '' };
         partial.content.push(block);
-        eventStream.push({ type: 'thinking_start', contentIndex: blockIndex, partial });
+        eventStream.push({
+          type: 'thinking_start',
+          contentIndex: blockIndex,
+          partial: structuredClone(partial),
+        });
         for (const delta of splitDelta(thinking, chunkSize)) {
-          await ensureActive(step?.deltaDelayMs);
+          await waitForDelay(step?.deltaDelayMs, signal);
           block.thinking += delta;
-          eventStream.push({ type: 'thinking_delta', contentIndex: blockIndex, delta, partial });
+          eventStream.push({
+            type: 'thinking_delta',
+            contentIndex: blockIndex,
+            delta,
+            partial: structuredClone(partial),
+          });
         }
         eventStream.push({
           type: 'thinking_end',
           contentIndex: blockIndex,
           content: block.thinking,
-          partial,
+          partial: structuredClone(partial),
         });
       };
 
@@ -244,17 +249,26 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
         const blockIndex = partial.content.length;
         const block = { type: 'text' as const, text: '' };
         partial.content.push(block);
-        eventStream.push({ type: 'text_start', contentIndex: blockIndex, partial });
+        eventStream.push({
+          type: 'text_start',
+          contentIndex: blockIndex,
+          partial: structuredClone(partial),
+        });
         for (const delta of splitDelta(text, chunkSize)) {
-          await ensureActive(step?.deltaDelayMs);
+          await waitForDelay(step?.deltaDelayMs, signal);
           block.text += delta;
-          eventStream.push({ type: 'text_delta', contentIndex: blockIndex, delta, partial });
+          eventStream.push({
+            type: 'text_delta',
+            contentIndex: blockIndex,
+            delta,
+            partial: structuredClone(partial),
+          });
         }
         eventStream.push({
           type: 'text_end',
           contentIndex: blockIndex,
           content: block.text,
-          partial,
+          partial: structuredClone(partial),
         });
       };
 
@@ -268,35 +282,39 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
           arguments: {},
         };
         partial.content.push(toolCall);
-        eventStream.push({ type: 'toolcall_start', contentIndex: blockIndex, partial });
+        eventStream.push({
+          type: 'toolcall_start',
+          contentIndex: blockIndex,
+          partial: structuredClone(partial),
+        });
         let partialJson = '';
         for (const delta of splitDelta(fullJson, spec.argumentChunkSize)) {
-          await ensureActive(step?.deltaDelayMs);
+          await waitForDelay(step?.deltaDelayMs, signal);
           partialJson += delta;
           toolCall.arguments = parseStreamingJson<Record<string, unknown>>(partialJson);
           eventStream.push({
             type: 'toolcall_delta',
             contentIndex: blockIndex,
             delta,
-            partial,
+            partial: structuredClone(partial),
           });
         }
         toolCall.arguments = JSON.parse(fullJson) as Record<string, unknown>;
         eventStream.push({
           type: 'toolcall_end',
           contentIndex: blockIndex,
-          toolCall,
-          partial,
+          toolCall: structuredClone(toolCall),
+          partial: structuredClone(partial),
         });
       };
 
       void (async () => {
         try {
-          eventStream.push({ type: 'start', partial });
+          eventStream.push({ type: 'start', partial: structuredClone(partial) });
           if (!step) {
             throw new Error('Fake pi stream has no scripted response for this call');
           }
-          await ensureActive(step.delayMs);
+          await waitForDelay(step.delayMs, signal);
           if (step.thinking) {
             await emitThinkingBlock(step.thinking, step.thinkingChunkSize);
           }
@@ -306,23 +324,25 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
           for (const toolCall of step.toolCalls ?? []) {
             await emitToolCall(toolCall);
           }
-          await ensureActive();
+          await waitForDelay(undefined, signal);
           if (step.error) {
             throw new Error(step.error);
           }
           const reason = step.stopReason ?? (step.toolCalls?.length ? 'toolUse' : 'stop');
           partial.usage = resolveUsage(step.usage);
           partial.stopReason = reason;
-          eventStream.push({ type: 'done', reason, message: partial });
-          eventStream.end(partial);
+          const final = structuredClone(partial);
+          eventStream.push({ type: 'done', reason, message: final });
+          eventStream.end(final);
         } catch (error) {
           const isAbort =
             signal?.aborted || (error instanceof Error && error.name === 'AbortError');
           const reason = isAbort ? 'aborted' : 'error';
           partial.stopReason = reason;
           partial.errorMessage = error instanceof Error ? error.message : String(error);
-          eventStream.push({ type: 'error', reason, error: partial });
-          eventStream.end(partial);
+          const final = structuredClone(partial);
+          eventStream.push({ type: 'error', reason, error: final });
+          eventStream.end(final);
         }
       })();
 

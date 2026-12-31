@@ -1,7 +1,7 @@
 import type { ModelConfig } from '@code-tutor/shared';
 import type { StreamFn } from '@mariozechner/pi-agent-core';
 import { type Context, type StopReason, type TextContent } from '@mariozechner/pi-ai';
-import { resolvePiModel } from './pi-model-factory.js';
+import { resolvePiApiKey, resolvePiModel } from './pi-model-factory.js';
 
 /** 独立 pi-ai 子调用的输入参数（用于课件生成与 Self-Healing，隔离于主对话上下文） */
 export interface IndependentSubcallInput {
@@ -73,9 +73,7 @@ export async function runIndependentPiSubcall(
     };
 
     const eventStream = await input.streamFn(model, context, {
-      apiKey:
-        input.modelConfig.apiKey ||
-        (input.modelConfig.provider === 'ollama' ? 'ollama-local' : undefined),
+      apiKey: resolvePiApiKey(input.modelConfig),
       signal: controller.signal,
     });
 

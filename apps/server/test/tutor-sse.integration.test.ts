@@ -205,4 +205,56 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
       await slowCtx.cleanup();
     }
   });
+
+  it('maps a native model error event to a persisted error turn and SSE error payload', async () => {
+    const errorCtx = createIntegrationTestContext([{ error: '上游模型连接失败' }], {
+      defaultAuth: true,
+    });
+    let errorSessionId: string | null = null;
+    try {
+      await runMigrations(errorCtx.database);
+      const createRes = await errorCtx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '模型错误事件测试会话' }),
+      });
+      const session = LearningSessionSchema.parse(await createRes.json());
+      errorSessionId = session.id;
+
+      const streamRes = await errorCtx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '触发模型流式错误',
+          modelConfig: {
+            provider: 'openai',
+            model: 'gpt-4.1',
+            apiKey: 'sk-test-model-error',
+          },
+        }),
+      });
+      expect(streamRes.status).toBe(200);
+      const turnId = streamRes.headers.get('x-turn-id')!;
+      const events = parseSseFrames(await streamRes.text());
+      const errorEvent = events.find((event) => event.payload.type === 'error');
+      expect(errorEvent?.payload).toMatchObject({
+        type: 'error',
+        code: 'MODEL_STREAM_ERROR',
+        message: '上游模型连接失败',
+      });
+      expect(events.some((event) => event.payload.type === 'turn_completed')).toBe(false);
+
+      const detail = SessionDetailResponseSchema.parse(
+        await (await errorCtx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      expect(detail.turns.find((turn) => turn.id === turnId)?.status).toBe('error');
+    } finally {
+      if (errorSessionId) {
+        await errorCtx.database.pool.query('DELETE FROM learning_sessions WHERE id = $1::uuid', [
+          errorSessionId,
+        ]);
+      }
+      await errorCtx.cleanup();
+    }
+  });
 });
