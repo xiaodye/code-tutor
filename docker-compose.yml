@@ -33,7 +33,7 @@ services:
       retries: 10
 
   searxng:
-    image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
+    image: ${SEARXNG_IMAGE:-docker.m.daocloud.io/searxng/searxng:latest}
     container_name: codetutor-searxng
     restart: unless-stopped
     environment:

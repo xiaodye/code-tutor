@@ -224,6 +224,25 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
     }
   });
 
+  it('reports searxng.ok === true and researchDegraded === false when SearXNG is reachable', async () => {
+    const ctx = createIntegrationTestContext([], {
+      searxngBaseUrl: stubBaseUrl,
+      researchOptions: { requestTimeoutMs: 2_000 },
+    });
+    try {
+      const res = await ctx.app.request('/api/health');
+      expect(res.status).toBe(200);
+      const body = HealthResponseSchema.parse(await res.json());
+      expect(body.status).toBe('ok');
+      expect(body.researchDegraded).toBe(false);
+      expect(body.services.postgres.ok).toBe(true);
+      expect(body.services.redis.ok).toBe(true);
+      expect(body.services.searxng?.ok).toBe(true);
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it('executes web_search + fetch_webpage tools, emits research_step SSE events, and persists trace on turn', async () => {
     const ctx = createIntegrationTestContext(
       [
