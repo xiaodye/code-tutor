@@ -29,11 +29,11 @@ function LiveEmptyLesson() {
       data-testid="lesson-empty-state"
       className="flex h-full flex-col items-center justify-center px-6 text-center"
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-accent-ink)]">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-(--ct-border) bg-(--ct-surface) text-(--ct-accent-ink)">
         <BookOpen className="h-5 w-5" strokeWidth={1.5} />
       </div>
-      <h2 className="mt-4 text-base font-medium text-[var(--ct-text)]">活教材舞台已就绪</h2>
-      <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
+      <h2 className="mt-4 text-base font-medium text-(--ct-text)">活教材舞台已就绪</h2>
+      <p className="mt-2 max-w-md text-xs leading-relaxed text-(--ct-text-2)">
         在左侧提出任何想深入理解的主题，私教将在这里沉淀结构化活教材与交互式课件。你也可以先体验左侧「内置示例」。
       </p>
     </div>
@@ -137,15 +137,15 @@ export function LearningStage({ demo }: LearningStageProps) {
   const renderSandboxPane = () => (
     <div data-testid="sandbox-stage-pane" className="flex h-full min-h-0 flex-1 flex-col">
       {hasLabTopStrip ? (
-        <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--ct-border)] bg-[var(--ct-surface)] px-4 py-2">
+        <div className="flex shrink-0 flex-col gap-2 border-b border-(--ct-border) bg-(--ct-surface) px-4 py-2">
           {activeSessionKind === 'live' && sessionLabs.length > 0 ? (
             <div
               data-testid="lab-history-bar"
               className="flex flex-wrap items-center justify-between gap-2 text-xs"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2 text-[var(--ct-text-2)]">
-                  <FlaskConical className="h-3.5 w-3.5 text-[var(--ct-text-3)]" strokeWidth={1.5} />
+                <span className="inline-flex items-center gap-2 text-(--ct-text-2)">
+                  <FlaskConical className="h-3.5 w-3.5 text-(--ct-text-3)" strokeWidth={1.5} />
                   <span>历史课件</span>
                 </span>
                 {sessionLabs.map((lab) => {
@@ -171,7 +171,7 @@ export function LearningStage({ demo }: LearningStageProps) {
                     variant="ghost"
                     data-testid="lab-inspect-source-btn"
                     onPress={() => setShowSourceModal(true)}
-                    className="h-7 gap-2 rounded-lg px-2 text-xs text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                    className="h-7 gap-2 rounded-lg px-2 text-xs text-(--ct-text-2) hover:text-(--ct-text)"
                   >
                     <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>查看源码</span>
@@ -184,7 +184,7 @@ export function LearningStage({ demo }: LearningStageProps) {
           {usingGeneratedLab && healing.status === 'healing' ? (
             <div
               data-testid="lab-healing-banner"
-              className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ct-amber)]/30 bg-[var(--ct-amber-soft)] px-3 py-2 text-xs text-[var(--ct-amber)]"
+              className="flex items-center justify-between gap-2 rounded-lg border border-(--ct-amber)/30 bg-(--ct-amber-soft) px-3 py-2 text-xs text-(--ct-amber)"
             >
               <div className="flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
@@ -193,14 +193,14 @@ export function LearningStage({ demo }: LearningStageProps) {
                     `正在自动修复课件（第 ${healing.attempt} / ${healing.maxAttempts} 次）`}
                 </span>
               </div>
-              <span className="font-mono text-xs text-[var(--ct-amber)]">Self-Healing</span>
+              <span className="font-mono text-xs text-(--ct-amber)">Self-Healing</span>
             </div>
           ) : null}
 
           {usingGeneratedLab && healing.status === 'healed' ? (
             <div
               data-testid="lab-healed-banner"
-              className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] px-3 py-2 text-xs text-[var(--ct-green)]"
+              className="flex items-center justify-between gap-2 rounded-lg border border-(--ct-green)/30 bg-(--ct-green-soft) px-3 py-2 text-xs text-(--ct-green)"
             >
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
@@ -212,16 +212,16 @@ export function LearningStage({ demo }: LearningStageProps) {
           {showPersistedFailedBanner && activeLab ? (
             <div
               data-testid="lab-persisted-failed-card"
-              className="flex flex-col gap-3 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] p-3 text-xs text-[var(--ct-text)]"
+              className="flex flex-col gap-3 rounded-lg border border-(--ct-red)/30 bg-(--ct-red-soft) p-3 text-xs text-(--ct-text)"
             >
               <div className="flex items-start gap-2">
                 <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ct-red)]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-(--ct-red)"
                   strokeWidth={1.5}
                 />
                 <div>
-                  <p className="font-medium text-[var(--ct-red)]">交互式课件最近一次修复未成功</p>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--ct-text-2)]">
+                  <p className="font-medium text-(--ct-red)">交互式课件最近一次修复未成功</p>
+                  <p className="mt-1 text-xs leading-relaxed text-(--ct-text-2)">
                     {activeLab.lastError ||
                       '可点击「重新生成」重新构建交互式课件，或查看源码排查。'}
                   </p>
@@ -256,20 +256,20 @@ export function LearningStage({ demo }: LearningStageProps) {
           {usingGeneratedLab && healing.status === 'failed' ? (
             <div
               data-testid="lab-heal-failed-card"
-              className="flex flex-col gap-3 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] p-3 text-xs text-[var(--ct-text)]"
+              className="flex flex-col gap-3 rounded-lg border border-(--ct-red)/30 bg-(--ct-red-soft) p-3 text-xs text-(--ct-text)"
             >
               <div className="flex items-start gap-2">
                 <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ct-red)]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-(--ct-red)"
                   strokeWidth={1.5}
                 />
                 <div>
-                  <p className="font-medium text-[var(--ct-red)] tabular-nums">
+                  <p className="font-medium text-(--ct-red) tabular-nums">
                     {healing.circuitBroken
                       ? `自动修复已达上限（${healing.maxAttempts} 次）并熔断降级`
                       : '课件自动修复未成功'}
                   </p>
-                  <p className="mt-1 text-xs leading-relaxed text-[var(--ct-text-2)]">
+                  <p className="mt-1 text-xs leading-relaxed text-(--ct-text-2)">
                     {healing.message || healing.lastRuntimeError?.message}
                   </p>
                 </div>
@@ -321,33 +321,30 @@ export function LearningStage({ demo }: LearningStageProps) {
         !activeLab.html ? (
           <div
             data-testid="lab-generating-view"
-            className="flex h-full flex-col items-center justify-center bg-[var(--ct-canvas-bg)] px-6 text-center"
+            className="flex h-full flex-col items-center justify-center bg-(--ct-canvas-bg) px-6 text-center"
           >
-            <Loader2
-              className="h-7 w-7 animate-spin text-[var(--ct-accent-ink)]"
-              strokeWidth={1.75}
-            />
-            <h3 className="mt-4 text-sm font-medium text-[var(--ct-text)]">
+            <Loader2 className="h-7 w-7 animate-spin text-(--ct-accent-ink)" strokeWidth={1.75} />
+            <h3 className="mt-4 text-sm font-medium text-(--ct-text)">
               交互式课件构建中…（{activeLab.title}）
             </h3>
-            <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
+            <p className="mt-2 max-w-md text-xs leading-relaxed text-(--ct-text-2)">
               后台独立模型子调用正在生成交互式课件沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
             </p>
           </div>
         ) : activeLab?.status === 'failed' && !activeLab.html ? (
           <div
             data-testid="lab-generation-failed-view"
-            className="flex h-full flex-col items-center justify-center bg-[var(--ct-canvas-bg)] px-6 text-center"
+            className="flex h-full flex-col items-center justify-center bg-(--ct-canvas-bg) px-6 text-center"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] text-[var(--ct-red)]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-(--ct-red)/30 bg-(--ct-red-soft) text-(--ct-red)">
               <AlertTriangle className="h-5 w-5" strokeWidth={1.5} />
             </div>
-            <h3 className="mt-4 text-sm font-medium text-[var(--ct-text)]">
+            <h3 className="mt-4 text-sm font-medium text-(--ct-text)">
               交互式课件生成失败（{activeLab.title}）
             </h3>
             <p
               data-testid="lab-generation-failed-reason"
-              className="mt-2 max-w-lg text-xs leading-relaxed text-[var(--ct-text-2)]"
+              className="mt-2 max-w-lg text-xs leading-relaxed text-(--ct-text-2)"
             >
               {activeLab.lastError || '模型输出未通过 HTML 完整性校验，已阻止残次页面渲染。'}
             </p>
@@ -425,10 +422,10 @@ export function LearningStage({ demo }: LearningStageProps) {
           data-testid="lab-source-modal"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
-          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface)]">
-            <div className="flex items-center justify-between border-b border-[var(--ct-border)] px-4 py-3">
-              <div className="flex items-center gap-2 text-sm font-medium text-[var(--ct-text)]">
-                <Code2 className="h-4 w-4 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface)">
+            <div className="flex items-center justify-between border-b border-(--ct-border) px-4 py-3">
+              <div className="flex items-center gap-2 text-sm font-medium text-(--ct-text)">
+                <Code2 className="h-4 w-4 text-(--ct-text-2)" strokeWidth={1.5} />
                 <span>课件源码 · {activeLab.title}</span>
               </div>
               <Button
@@ -442,7 +439,7 @@ export function LearningStage({ demo }: LearningStageProps) {
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </Button>
             </div>
-            <pre className="min-h-0 flex-1 overflow-auto bg-[var(--ct-code-bg)] p-4 font-mono text-xs leading-relaxed text-[var(--ct-text)]">
+            <pre className="min-h-0 flex-1 overflow-auto bg-(--ct-code-bg) p-4 font-mono text-xs leading-relaxed text-(--ct-text)">
               <code>{activeLab.html}</code>
             </pre>
           </div>

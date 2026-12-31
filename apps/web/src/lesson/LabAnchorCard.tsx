@@ -16,24 +16,23 @@ const STATUS_META: Record<
 > = {
   ready: {
     label: '可交互',
-    badgeClass: 'border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] text-[var(--ct-green)]',
-    dotClass: 'bg-[var(--ct-green)]',
+    badgeClass: 'border-(--ct-green)/30 bg-(--ct-green-soft) text-(--ct-green)',
+    dotClass: 'bg-(--ct-green)',
   },
   generating: {
     label: '交互式课件构建中…',
-    badgeClass:
-      'border-[var(--ct-accent)]/30 bg-[var(--ct-accent-soft)] text-[var(--ct-accent-ink)]',
-    dotClass: 'bg-[var(--ct-accent-ink)]',
+    badgeClass: 'border-(--ct-accent)/30 bg-(--ct-accent-soft) text-(--ct-accent-ink)',
+    dotClass: 'bg-(--ct-accent-ink)',
   },
   healing: {
     label: '自动修复中…',
-    badgeClass: 'border-[var(--ct-amber)]/30 bg-[var(--ct-amber-soft)] text-[var(--ct-amber)]',
-    dotClass: 'bg-[var(--ct-amber)]',
+    badgeClass: 'border-(--ct-amber)/30 bg-(--ct-amber-soft) text-(--ct-amber)',
+    dotClass: 'bg-(--ct-amber)',
   },
   failed: {
     label: '生成失败',
-    badgeClass: 'border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] text-[var(--ct-red)]',
-    dotClass: 'bg-[var(--ct-red)]',
+    badgeClass: 'border-(--ct-red)/30 bg-(--ct-red-soft) text-(--ct-red)',
+    dotClass: 'bg-(--ct-red)',
   },
 };
 
@@ -56,23 +55,23 @@ export function LabAnchorCard({
       data-active={isActive ? 'true' : 'false'}
       className={`my-5 rounded-xl border p-4 transition-colors ${
         isActive
-          ? 'border-[var(--ct-accent)]/50 bg-[var(--ct-surface)] ring-1 ring-[var(--ct-accent)]/25'
-          : 'border-[var(--ct-border-strong)] bg-[var(--ct-surface)] hover:border-[var(--ct-text-3)]'
+          ? 'border-(--ct-accent)/50 bg-(--ct-surface) ring-1 ring-(--ct-accent)/25'
+          : 'border-(--ct-border-strong) bg-(--ct-surface) hover:border-(--ct-text-3)'
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-accent-ink)]">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-(--ct-border) bg-(--ct-surface-2) text-(--ct-accent-ink)">
               {isGenerating ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
               ) : effectiveStatus === 'failed' ? (
-                <TriangleAlert className="h-3.5 w-3.5 text-[var(--ct-red)]" strokeWidth={1.75} />
+                <TriangleAlert className="h-3.5 w-3.5 text-(--ct-red)" strokeWidth={1.75} />
               ) : (
                 <FlaskConical className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
             </span>
-            <h4 className="truncate text-sm font-medium text-[var(--ct-text)]">{lab.title}</h4>
+            <h4 className="truncate text-sm font-medium text-(--ct-text)">{lab.title}</h4>
             <span
               data-testid={`lab-card-status-${lab.id}`}
               className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
@@ -82,12 +81,12 @@ export function LabAnchorCard({
             </span>
           </div>
 
-          <p className="mt-2 text-xs leading-relaxed text-[var(--ct-text-2)]">{lab.objective}</p>
+          <p className="mt-2 text-xs leading-relaxed text-(--ct-text-2)">{lab.objective}</p>
 
           {effectiveStatus === 'failed' && lab.lastError ? (
             <p
               data-testid={`lab-card-error-${lab.id}`}
-              className="mt-2 rounded-lg border border-[var(--ct-red)]/25 bg-[var(--ct-red-soft)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--ct-red)]"
+              className="mt-2 rounded-lg border border-(--ct-red)/25 bg-(--ct-red-soft) px-2.5 py-1.5 text-xs leading-relaxed text-(--ct-red)"
             >
               {lab.lastError}
             </p>

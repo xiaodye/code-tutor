@@ -45,31 +45,31 @@ const MASTERY_STYLE: Record<
 > = {
   red: {
     label: '薄弱 · 待复习',
-    dot: 'bg-[var(--ct-red)]',
-    text: 'text-[var(--ct-red)]',
-    activeBorder: 'border-[var(--ct-red)]/45',
-    activeBg: 'bg-[var(--ct-red-soft)]',
+    dot: 'bg-(--ct-red)',
+    text: 'text-(--ct-red)',
+    activeBorder: 'border-(--ct-red)/45',
+    activeBg: 'bg-(--ct-red-soft)',
   },
   amber: {
     label: '学习中',
-    dot: 'bg-[var(--ct-amber)]',
-    text: 'text-[var(--ct-amber)]',
-    activeBorder: 'border-[var(--ct-amber)]/45',
-    activeBg: 'bg-[var(--ct-amber-soft)]',
+    dot: 'bg-(--ct-amber)',
+    text: 'text-(--ct-amber)',
+    activeBorder: 'border-(--ct-amber)/45',
+    activeBg: 'bg-(--ct-amber-soft)',
   },
   green: {
     label: '已掌握',
-    dot: 'bg-[var(--ct-green)]',
-    text: 'text-[var(--ct-green)]',
-    activeBorder: 'border-[var(--ct-green)]/45',
-    activeBg: 'bg-[var(--ct-green-soft)]',
+    dot: 'bg-(--ct-green)',
+    text: 'text-(--ct-green)',
+    activeBorder: 'border-(--ct-green)/45',
+    activeBg: 'bg-(--ct-green-soft)',
   },
 };
 
 const EVIDENCE_VERDICT_STYLE = {
-  mastered: { label: '掌握', text: 'text-[var(--ct-green)]', dot: 'bg-[var(--ct-green)]' },
-  weak: { label: '薄弱', text: 'text-[var(--ct-red)]', dot: 'bg-[var(--ct-red)]' },
-  learning: { label: '学习中', text: 'text-[var(--ct-amber)]', dot: 'bg-[var(--ct-amber)]' },
+  mastered: { label: '掌握', text: 'text-(--ct-green)', dot: 'bg-(--ct-green)' },
+  weak: { label: '薄弱', text: 'text-(--ct-red)', dot: 'bg-(--ct-red)' },
+  learning: { label: '学习中', text: 'text-(--ct-amber)', dot: 'bg-(--ct-amber)' },
 } as const;
 
 function ConceptNodeCard({ data }: NodeProps<ConceptFlowNodeType>) {
@@ -80,19 +80,19 @@ function ConceptNodeCard({ data }: NodeProps<ConceptFlowNodeType>) {
     <div
       data-testid={`concept-node-${concept.slug}`}
       data-mastery={concept.mastery}
-      className={`w-[224px] rounded-xl border bg-[var(--ct-surface)] p-3 text-left transition-colors ${
+      className={`w-[224px] rounded-xl border bg-(--ct-surface) p-3 text-left transition-colors ${
         selected
-          ? 'border-[var(--ct-accent)] ring-1 ring-[var(--ct-accent)]'
-          : 'border-[var(--ct-border-strong)] hover:border-[var(--ct-text-3)]'
+          ? 'border-(--ct-accent) ring-1 ring-(--ct-accent)'
+          : 'border-(--ct-border-strong) hover:border-(--ct-text-3)'
       }`}
     >
       <Handle
         type="target"
         position={Position.Left}
-        className="!h-2 !w-2 !border-none !bg-[var(--ct-border-strong)]"
+        className="!h-2 !w-2 !border-none !bg-(--ct-border-strong)"
       />
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs text-[var(--ct-text-3)]">{concept.category}</span>
+        <span className="truncate text-xs text-(--ct-text-3)">{concept.category}</span>
         <span
           className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${style.text}`}
         >
@@ -100,10 +100,8 @@ function ConceptNodeCard({ data }: NodeProps<ConceptFlowNodeType>) {
           {style.label}
         </span>
       </div>
-      <div className="mt-1.5 truncate text-sm font-medium text-[var(--ct-text)]">
-        {concept.title}
-      </div>
-      <div className="mt-2 flex items-center justify-between border-t border-[var(--ct-border)] pt-2 font-mono text-xs tabular-nums text-[var(--ct-text-2)]">
+      <div className="mt-1.5 truncate text-sm font-medium text-(--ct-text)">{concept.title}</div>
+      <div className="mt-2 flex items-center justify-between border-t border-(--ct-border) pt-2 font-mono text-xs tabular-nums text-(--ct-text-2)">
         <span>R {concept.retrievability}%</span>
         <span>S {concept.fsrsStability.toFixed(1)}d</span>
         <span>{concept.evidences.length} 证据</span>
@@ -111,7 +109,7 @@ function ConceptNodeCard({ data }: NodeProps<ConceptFlowNodeType>) {
       <Handle
         type="source"
         position={Position.Right}
-        className="!h-2 !w-2 !border-none !bg-[var(--ct-accent-ink)]"
+        className="!h-2 !w-2 !border-none !bg-(--ct-accent-ink)"
       />
     </div>
   );
@@ -153,14 +151,12 @@ function ConceptDetailDrawer({
     <aside
       data-testid="concept-detail-drawer"
       aria-label="概念掌握度详情与证据链"
-      className="flex h-full w-80 shrink-0 flex-col border-l border-[var(--ct-border)] bg-[var(--ct-surface)]"
+      className="flex h-full w-80 shrink-0 flex-col border-l border-(--ct-border) bg-(--ct-surface)"
     >
-      <div className="flex items-start justify-between gap-2 border-b border-[var(--ct-border)] p-4">
+      <div className="flex items-start justify-between gap-2 border-b border-(--ct-border) p-4">
         <div className="min-w-0">
-          <div className="text-xs text-[var(--ct-text-3)]">{node.category}</div>
-          <h2 className="mt-0.5 truncate text-sm font-medium text-[var(--ct-text)]">
-            {node.title}
-          </h2>
+          <div className="text-xs text-(--ct-text-3)">{node.category}</div>
+          <h2 className="mt-0.5 truncate text-sm font-medium text-(--ct-text)">{node.title}</h2>
         </div>
         <Button
           isIconOnly
@@ -176,31 +172,31 @@ function ConceptDetailDrawer({
 
       <div className="flex-1 space-y-5 overflow-y-auto p-4">
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-3">
-            <div className="text-xs text-[var(--ct-text-3)]">可提取性</div>
+          <div className="rounded-lg border border-(--ct-border) bg-(--ct-surface-2) p-3">
+            <div className="text-xs text-(--ct-text-3)">可提取性</div>
             <div
               data-testid="concept-stat-retrievability"
-              className="mt-1 font-mono text-xl leading-none font-medium tabular-nums text-[var(--ct-text)]"
+              className="mt-1 font-mono text-xl leading-none font-medium tabular-nums text-(--ct-text)"
             >
               {node.retrievability}%
             </div>
           </div>
-          <div className="rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-3">
-            <div className="text-xs text-[var(--ct-text-3)]">稳定性</div>
-            <div className="mt-1 font-mono text-xl leading-none font-medium tabular-nums text-[var(--ct-text)]">
+          <div className="rounded-lg border border-(--ct-border) bg-(--ct-surface-2) p-3">
+            <div className="text-xs text-(--ct-text-3)">稳定性</div>
+            <div className="mt-1 font-mono text-xl leading-none font-medium tabular-nums text-(--ct-text)">
               {node.fsrsStability.toFixed(1)}d
             </div>
           </div>
-          <div className="rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-3">
-            <div className="text-xs text-[var(--ct-text-3)]">难度/次</div>
-            <div className="mt-1 font-mono text-xl leading-none font-medium tabular-nums text-[var(--ct-text)]">
+          <div className="rounded-lg border border-(--ct-border) bg-(--ct-surface-2) p-3">
+            <div className="text-xs text-(--ct-text-3)">难度/次</div>
+            <div className="mt-1 font-mono text-xl leading-none font-medium tabular-nums text-(--ct-text)">
               {node.fsrsDifficulty.toFixed(1)}/{node.fsrsReps}
             </div>
           </div>
         </div>
 
         <div>
-          <div className="mb-2 text-xs font-medium text-[var(--ct-text-2)]">手动修正掌握状态</div>
+          <div className="mb-2 text-xs font-medium text-(--ct-text-2)">手动修正掌握状态</div>
           <div className="grid grid-cols-3 gap-2">
             {(['red', 'amber', 'green'] as const).map((status) => {
               const meta = MASTERY_STYLE[status];
@@ -232,7 +228,7 @@ function ConceptDetailDrawer({
         <div>
           <label
             htmlFor="concept-notes-input"
-            className="mb-2 block text-xs font-medium text-[var(--ct-text-2)]"
+            className="mb-2 block text-xs font-medium text-(--ct-text-2)"
           >
             学习备注
           </label>
@@ -246,7 +242,7 @@ function ConceptDetailDrawer({
               setSavedBanner(false);
             }}
             placeholder="记录直觉总结或易错点"
-            className="w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-3 text-xs leading-relaxed text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+            className="w-full rounded-lg border border-(--ct-border) bg-(--ct-surface-2) p-3 text-xs leading-relaxed text-(--ct-text) placeholder:text-(--ct-text-3) transition-colors focus:border-(--ct-accent) focus:outline-none"
           />
           <div className="mt-2 flex items-center justify-between gap-2">
             <Button
@@ -263,7 +259,7 @@ function ConceptDetailDrawer({
             {savedBanner ? (
               <span
                 data-testid="concept-saved-badge"
-                className="text-xs font-medium text-[var(--ct-green)]"
+                className="text-xs font-medium text-(--ct-green)"
               >
                 已保存生效
               </span>
@@ -273,8 +269,8 @@ function ConceptDetailDrawer({
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <span className="flex items-center gap-2 text-xs font-medium text-[var(--ct-text-2)]">
-              <BookOpen className="h-4 w-4 text-[var(--ct-text-3)]" strokeWidth={1.5} />
+            <span className="flex items-center gap-2 text-xs font-medium text-(--ct-text-2)">
+              <BookOpen className="h-4 w-4 text-(--ct-text-3)" strokeWidth={1.5} />
               <span>错因与掌握证据链（{node.evidences.length}）</span>
             </span>
           </div>
@@ -286,10 +282,10 @@ function ConceptDetailDrawer({
               return (
                 <div
                   key={ev.id}
-                  className="rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] p-3 text-xs"
+                  className="rounded-lg border border-(--ct-border) bg-(--ct-surface-2) p-3 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--ct-text-2)]">{ev.source}</span>
+                    <span className="text-(--ct-text-2)">{ev.source}</span>
                     <span
                       className={`inline-flex items-center gap-1.5 font-medium ${verdictStyle.text}`}
                     >
@@ -297,7 +293,7 @@ function ConceptDetailDrawer({
                       {verdictStyle.label}
                     </span>
                   </div>
-                  <p className="mt-2 leading-relaxed text-[var(--ct-text)]">{ev.summary}</p>
+                  <p className="mt-2 leading-relaxed text-(--ct-text)">{ev.summary}</p>
                 </div>
               );
             })}
@@ -305,7 +301,7 @@ function ConceptDetailDrawer({
         </div>
       </div>
 
-      <div className="space-y-2 border-t border-[var(--ct-border)] p-4">
+      <div className="space-y-2 border-t border-(--ct-border) p-4">
         <Button
           size="sm"
           variant="outline"
@@ -314,7 +310,7 @@ function ConceptDetailDrawer({
           onPress={() => onReviewLesson(node)}
           className="h-8 gap-2 rounded-lg text-xs font-medium"
         >
-          <FlaskConical className="h-3.5 w-3.5 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+          <FlaskConical className="h-3.5 w-3.5 text-(--ct-text-2)" strokeWidth={1.5} />
           <span>{node.sourceSessionId ? '前往关联活教材章节复习' : '前往对应活教材章节复习'}</span>
         </Button>
         <Button
@@ -323,7 +319,7 @@ function ConceptDetailDrawer({
           fullWidth
           data-testid="concept-start-review-session-btn"
           onPress={() => onStartReviewSession(node)}
-          className="h-8 gap-2 rounded-lg text-xs font-medium text-[var(--ct-accent-ink)] hover:bg-[var(--ct-accent-soft)]"
+          className="h-8 gap-2 rounded-lg text-xs font-medium text-(--ct-accent-ink) hover:bg-(--ct-accent-soft)"
         >
           <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
           <span>开启针对性复习会话</span>
@@ -474,7 +470,7 @@ export function MemoryGraphCanvas() {
     return (
       <div
         data-testid="memory-ssr-placeholder"
-        className="flex h-full items-center justify-center bg-[var(--ct-canvas-bg)] text-xs text-[var(--ct-text-3)]"
+        className="flex h-full items-center justify-center bg-(--ct-canvas-bg) text-xs text-(--ct-text-3)"
       >
         正在初始化 FSRS 知识掌握度图谱
       </div>
@@ -484,33 +480,33 @@ export function MemoryGraphCanvas() {
   return (
     <div
       data-testid="memory-graph-root"
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--ct-canvas-bg)]"
+      className="flex h-full min-h-0 flex-col overflow-hidden bg-(--ct-canvas-bg)"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ct-border)] bg-[var(--ct-surface)] px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--ct-border) bg-(--ct-surface) px-4 py-2">
         <div className="flex flex-wrap items-center gap-4 text-xs">
-          <span className="font-medium text-[var(--ct-text)]">FSRS 知识掌握度图谱</span>
-          <div className="flex items-center gap-3 font-mono tabular-nums text-[var(--ct-text-2)]">
+          <span className="font-medium text-(--ct-text)">FSRS 知识掌握度图谱</span>
+          <div className="flex items-center gap-3 font-mono tabular-nums text-(--ct-text-2)">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--ct-red)]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-(--ct-red)" />
               薄弱 {counts.red}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--ct-amber)]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-(--ct-amber)" />
               学习中 {counts.amber}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--ct-green)]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-(--ct-green)" />
               已掌握 {counts.green}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-[var(--ct-text-3)]">
+        <div className="flex items-center gap-2 text-xs text-(--ct-text-3)">
           <span
             data-testid="memory-source-badge"
             className="inline-flex items-center gap-1.5 font-mono"
           >
-            <Clock className="h-3.5 w-3.5 text-[var(--ct-text-3)]" strokeWidth={1.5} />
+            <Clock className="h-3.5 w-3.5 text-(--ct-text-3)" strokeWidth={1.5} />
             {sourceMode === 'backend' ? 'PostgreSQL 实时同步' : '免 Key 预置图谱'}
           </span>
           <Button
@@ -530,7 +526,7 @@ export function MemoryGraphCanvas() {
       </div>
 
       {error ? (
-        <div className="border-b border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] px-4 py-2 text-xs text-[var(--ct-red)]">
+        <div className="border-b border-(--ct-red)/30 bg-(--ct-red-soft) px-4 py-2 text-xs text-(--ct-red)">
           {error}
         </div>
       ) : null}

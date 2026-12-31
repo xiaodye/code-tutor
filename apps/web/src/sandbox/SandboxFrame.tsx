@@ -144,7 +144,7 @@ function ClientSandboxIframe({
       data-testid="sandbox-iframe"
       sandbox="allow-scripts"
       srcDoc={srcDoc}
-      className="h-full w-full border-0 bg-[var(--ct-canvas-bg)]"
+      className="h-full w-full border-0 bg-(--ct-canvas-bg)"
     />
   );
 }
@@ -156,7 +156,7 @@ export function SandboxFrame(props: SandboxFrameProps) {
     return (
       <div
         data-testid="sandbox-ssr-placeholder"
-        className="flex h-full w-full items-center justify-center bg-[var(--ct-canvas-bg)] text-xs text-[var(--ct-text-3)]"
+        className="flex h-full w-full items-center justify-center bg-(--ct-canvas-bg) text-xs text-(--ct-text-3)"
       >
         正在初始化安全交互沙箱
       </div>

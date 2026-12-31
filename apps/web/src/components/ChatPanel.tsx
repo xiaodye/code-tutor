@@ -105,11 +105,11 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
       data-testid="chat-panel"
       data-solo={isSoloExpanded ? 'true' : 'false'}
       style={widthStyle ? { width: widthStyle } : undefined}
-      className={`flex min-h-0 min-w-0 flex-col bg-[var(--ct-surface)] ${
+      className={`flex min-h-0 min-w-0 flex-col bg-(--ct-surface) ${
         isCompact && layout.stageOpen ? 'h-[60%] flex-none' : widthStyle ? 'shrink-0' : 'flex-1'
-      } ${isCompact && layout.stageOpen ? 'border-b border-[var(--ct-border)]' : ''}`}
+      } ${isCompact && layout.stageOpen ? 'border-b border-(--ct-border)' : ''}`}
     >
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] px-3">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) px-3">
         <div className="flex min-w-0 items-center gap-2">
           {isCompact ? (
             <Button
@@ -119,17 +119,17 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
               data-testid="compact-open-sidebar-btn"
               aria-label="展开侧边栏"
               onPress={() => setCompactDrawerOpen(true)}
-              className="h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)] md:hidden"
+              className="h-8 w-8 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text) md:hidden"
             >
               <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
             </Button>
           ) : null}
 
-          <MessageSquare className="h-4 w-4 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+          <MessageSquare className="h-4 w-4 shrink-0 text-(--ct-text-2)" strokeWidth={1.5} />
           <h2
             data-testid="chat-panel-title"
             title={headerTitle}
-            className="truncate text-sm font-medium text-[var(--ct-text)]"
+            className="truncate text-sm font-medium text-(--ct-text)"
           >
             {headerTitle}
           </h2>
@@ -143,7 +143,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
             data-testid="collapse-chat-btn"
             aria-label="收起私教对话区"
             onPress={toggleChatPanel}
-            className="h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+            className="h-8 w-8 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
           >
             <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
           </Button>
@@ -154,7 +154,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
             data-testid="expand-stage-btn"
             aria-label="展开舞台"
             onPress={toggleStagePanel}
-            className="h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+            className="h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium text-(--ct-text-2) hover:text-(--ct-text)"
           >
             <span>展开舞台 · {activeStageLabel}</span>
             <PanelRightOpen className="h-4 w-4" strokeWidth={1.5} />
@@ -177,9 +177,9 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
               data-testid={`chat-message-${msg.role}`}
               className={`relative ${
                 msg.role === 'user'
-                  ? 'ml-8 rounded-xl bg-[var(--ct-accent-soft)] px-4 py-3'
+                  ? 'ml-8 rounded-xl bg-(--ct-accent-soft) px-4 py-3'
                   : msg.role === 'milestone'
-                    ? 'mr-2 rounded-r-lg border-l-2 border-[var(--ct-amber)] bg-[var(--ct-amber-soft)] py-2.5 pr-3 pl-3'
+                    ? 'mr-2 rounded-r-lg border-l-2 border-(--ct-amber) bg-(--ct-amber-soft) py-2.5 pr-3 pl-3'
                     : 'pl-4'
               }`}
             >
@@ -187,15 +187,15 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 <span
                   aria-hidden="true"
                   className={`absolute inset-y-1 left-0 w-0.5 rounded-full ${
-                    msg.id === latestTutorMessageId ? 'bg-[var(--ct-accent)]' : 'bg-transparent'
+                    msg.id === latestTutorMessageId ? 'bg-(--ct-accent)' : 'bg-transparent'
                   }`}
                 />
               ) : null}
 
-              <div className="mb-2 flex items-center justify-between gap-3 text-xs text-[var(--ct-text-3)]">
+              <div className="mb-2 flex items-center justify-between gap-3 text-xs text-(--ct-text-3)">
                 <span
                   data-testid="chat-message-author"
-                  className="min-w-0 truncate text-sm font-medium text-[var(--ct-text-2)]"
+                  className="min-w-0 truncate text-sm font-medium text-(--ct-text-2)"
                 >
                   {msg.role === 'user' ? '学习者' : (msg.tag ?? 'CodeTutor')}
                 </span>
@@ -205,17 +205,17 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
               {msg.thinking ? (
                 <details
                   data-testid="chat-thinking-block"
-                  className="group mb-3 rounded-lg bg-[var(--ct-surface-2)]/70 px-3 py-2 text-xs text-[var(--ct-text-2)]"
+                  className="group mb-3 rounded-lg bg-(--ct-surface-2)/70 px-3 py-2 text-xs text-(--ct-text-2)"
                 >
-                  <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-[var(--ct-text-3)] [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-(--ct-text-3) [&::-webkit-details-marker]:hidden">
                     <Brain className="h-4 w-4 shrink-0" strokeWidth={1.5} />
                     <span>思考过程</span>
                     <ChevronDown
-                      className="ml-auto h-4 w-4 shrink-0 transition-transform duration-150 ease-[var(--ct-ease)] group-open:rotate-180"
+                      className="ml-auto h-4 w-4 shrink-0 transition-transform duration-150 ease-(--ct-ease) group-open:rotate-180"
                       strokeWidth={1.5}
                     />
                   </summary>
-                  <p className="mt-2 whitespace-pre-wrap border-t border-[var(--ct-border)] pt-2 leading-relaxed">
+                  <p className="mt-2 whitespace-pre-wrap border-t border-(--ct-border) pt-2 leading-relaxed">
                     {msg.thinking}
                   </p>
                 </details>
@@ -232,13 +232,11 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                       key={tc.toolCallId}
                       data-testid="chat-tool-badge"
                       className={`inline-flex items-center gap-1.5 text-xs ${
-                        tc.isError ? 'text-[var(--ct-red)]' : 'text-[var(--ct-text-2)]'
+                        tc.isError ? 'text-(--ct-red)' : 'text-(--ct-text-2)'
                       }`}
                     >
                       <Wrench
-                        className={`h-4 w-4 shrink-0 ${
-                          tc.isError ? '' : 'text-[var(--ct-text-3)]'
-                        }`}
+                        className={`h-4 w-4 shrink-0 ${tc.isError ? '' : 'text-(--ct-text-3)'}`}
                         strokeWidth={1.5}
                       />
                       <span>{tc.summary}</span>
@@ -250,9 +248,9 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
               {msg.selectionQuote ? (
                 <div
                   data-testid="message-selection-quote"
-                  className="mb-3 rounded-r-lg border-l-2 border-[var(--ct-accent)] bg-[var(--ct-surface)] px-3 py-2 text-[13px] text-[var(--ct-text-2)]"
+                  className="mb-3 rounded-r-lg border-l-2 border-(--ct-accent) bg-(--ct-surface) px-3 py-2 text-[13px] text-(--ct-text-2)"
                 >
-                  <div className="text-xs font-medium text-[var(--ct-accent-ink)]">
+                  <div className="text-xs font-medium text-(--ct-accent-ink)">
                     引用 · {msg.selectionQuote.sectionTitle}
                   </div>
                   <p className="mt-1 line-clamp-2 leading-5">{msg.selectionQuote.excerpt}</p>
@@ -261,7 +259,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
 
               <p
                 className={`whitespace-pre-wrap text-sm leading-relaxed ${
-                  msg.text ? '' : 'text-[var(--ct-text-3)]'
+                  msg.text ? '' : 'text-(--ct-text-3)'
                 }`}
               >
                 {msg.text ? msg.text : msg.status === 'streaming' ? '思考与生成中' : ''}
@@ -280,7 +278,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                     data-testid="distill-to-lesson-btn"
                     disabled={isStreaming}
                     onClick={() => void distillMessageToLesson(msg.text)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-[var(--ct-text-2)] transition-colors hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-accent-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ct-accent)] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-(--ct-text-2) transition-colors hover:bg-(--ct-surface-2) hover:text-(--ct-accent-ink) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent) disabled:opacity-50"
                   >
                     <BookOpen className="h-4 w-4" strokeWidth={1.5} />
                     <span>沉淀到教材</span>
@@ -308,25 +306,25 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                           ensureActiveSessionRoute();
                         }
                       }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg bg-[var(--ct-surface-2)] px-3 py-2.5 text-left text-xs transition-colors hover:bg-[var(--ct-accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ct-accent)]"
+                      className="flex w-full items-center justify-between gap-2 rounded-lg bg-(--ct-surface-2) px-3 py-2.5 text-left text-xs transition-colors hover:bg-(--ct-accent-soft) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent)"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         {card.targetType === 'lab' ? (
                           <FlaskConical
-                            className="h-4 w-4 shrink-0 text-[var(--ct-accent-ink)]"
+                            className="h-4 w-4 shrink-0 text-(--ct-accent-ink)"
                             strokeWidth={1.5}
                           />
                         ) : (
                           <BookOpen
-                            className="h-4 w-4 shrink-0 text-[var(--ct-accent-ink)]"
+                            className="h-4 w-4 shrink-0 text-(--ct-accent-ink)"
                             strokeWidth={1.5}
                           />
                         )}
-                        <span className="truncate font-medium text-[var(--ct-text)]">
+                        <span className="truncate font-medium text-(--ct-text)">
                           {card.summary}
                         </span>
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-[var(--ct-accent-ink)]">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-(--ct-accent-ink)">
                         定位
                         <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
                       </span>
@@ -345,7 +343,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                       selectLab(msg.labId ?? null);
                       ensureActiveSessionRoute();
                     }}
-                    className="h-9 gap-2 rounded-lg px-2.5 text-[13px] font-medium text-[var(--ct-text-2)] hover:text-[var(--ct-accent-ink)]"
+                    className="h-9 gap-2 rounded-lg px-2.5 text-[13px] font-medium text-(--ct-text-2) hover:text-(--ct-accent-ink)"
                   >
                     <FlaskConical className="h-4 w-4" strokeWidth={1.5} />
                     <span>在右侧舞台打开此课件</span>
@@ -360,11 +358,11 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
       {isReadOnlyDemo ? (
         <div
           data-testid="readonly-demo-bar"
-          className="border-t border-[var(--ct-border)] bg-[var(--ct-surface)] p-3"
+          className="border-t border-(--ct-border) bg-(--ct-surface) p-3"
         >
           <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${contentWidthClass}`}>
-            <p className="flex min-w-0 flex-1 items-center gap-2 text-[13px] leading-5 text-[var(--ct-text-2)]">
-              <Lock className="h-4 w-4 shrink-0 text-[var(--ct-text-3)]" strokeWidth={1.5} />
+            <p className="flex min-w-0 flex-1 items-center gap-2 text-[13px] leading-5 text-(--ct-text-2)">
+              <Lock className="h-4 w-4 shrink-0 text-(--ct-text-3)" strokeWidth={1.5} />
               <span data-testid="readonly-demo-message" className="min-w-0">
                 {readonlyMessage}
               </span>
@@ -399,20 +397,20 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="border-t border-[var(--ct-border)] bg-[var(--ct-surface)] p-3"
+          className="border-t border-(--ct-border) bg-(--ct-surface) p-3"
         >
           <div className={`space-y-2 ${contentWidthClass}`}>
             {pendingSelectionQuote ? (
               <div
                 data-testid="selection-quote-chip"
-                className="flex items-start justify-between gap-2 rounded-lg border border-[var(--ct-accent)]/35 bg-[var(--ct-accent-soft)] px-3 py-2 text-xs"
+                className="flex items-start justify-between gap-2 rounded-lg border border-(--ct-accent)/35 bg-(--ct-accent-soft) px-3 py-2 text-xs"
               >
                 <div className="min-w-0">
-                  <div className="font-medium text-[var(--ct-accent-ink)]">
+                  <div className="font-medium text-(--ct-accent-ink)">
                     {pendingSelectionQuote.intent === 'example' ? '补充举例' : '引用追问'} ·{' '}
                     {pendingSelectionQuote.sectionTitle}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[var(--ct-text-2)]">
+                  <p className="mt-1 line-clamp-2 text-(--ct-text-2)">
                     “{pendingSelectionQuote.excerpt}”
                   </p>
                 </div>
@@ -421,7 +419,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                   data-testid="remove-selection-quote-btn"
                   aria-label="移除引用"
                   onClick={() => setPendingSelectionQuote(null)}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--ct-text-3)] transition-colors hover:bg-[var(--ct-surface)] hover:text-[var(--ct-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ct-accent)]"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-(--ct-text-3) transition-colors hover:bg-(--ct-surface) hover:text-(--ct-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent)"
                 >
                   <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
@@ -438,7 +436,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 aria-label="输入问题"
                 enterKeyHint="send"
                 data-testid="chat-input"
-                className="h-10 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-sm text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+                className="h-10 flex-1 rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-3 text-sm text-(--ct-text) placeholder:text-(--ct-text-3) transition-colors focus:border-(--ct-accent) focus:outline-none"
               />
               {isStreaming ? (
                 <Button

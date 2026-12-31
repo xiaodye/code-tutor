@@ -65,7 +65,7 @@ function decorateCitations(
                 event.preventDefault();
                 onCitationClick?.(idx);
               }}
-              className="mx-0.5 inline-flex -translate-y-0.5 items-center rounded border border-[var(--ct-accent)]/30 bg-[var(--ct-accent-soft)] px-1 py-0 font-mono text-[11px] leading-tight font-medium text-[var(--ct-accent-ink)] no-underline transition-colors hover:border-[var(--ct-accent)] hover:bg-[var(--ct-accent)] hover:text-white"
+              className="mx-0.5 inline-flex -translate-y-0.5 items-center rounded border border-(--ct-accent)/30 bg-(--ct-accent-soft) px-1 py-0 font-mono text-[11px] leading-tight font-medium text-(--ct-accent-ink) no-underline transition-colors hover:border-(--ct-accent) hover:bg-(--ct-accent) hover:text-white"
             >
               [{idx}]
             </a>,

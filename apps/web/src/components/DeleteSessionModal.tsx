@@ -71,14 +71,11 @@ function DeleteSessionDialog({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface)] p-6">
+      <div className="w-full max-w-md rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface) p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--ct-red)]" strokeWidth={1.5} />
-            <h2
-              id="delete-session-dialog-title"
-              className="text-sm font-medium text-[var(--ct-text)]"
-            >
+            <AlertTriangle className="h-4 w-4 shrink-0 text-(--ct-red)" strokeWidth={1.5} />
+            <h2 id="delete-session-dialog-title" className="text-sm font-medium text-(--ct-text)">
               删除学习会话
             </h2>
           </div>
@@ -89,16 +86,15 @@ function DeleteSessionDialog({
             aria-label="关闭删除确认弹窗"
             isDisabled={submitting}
             onPress={onCancel}
-            className="h-8 w-8 rounded-lg text-[var(--ct-text-2)]"
+            className="h-8 w-8 rounded-lg text-(--ct-text-2)"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </Button>
         </div>
 
-        <div className="mt-3 space-y-2 text-xs leading-relaxed text-[var(--ct-text-2)]">
+        <div className="mt-3 space-y-2 text-xs leading-relaxed text-(--ct-text-2)">
           <p>
-            即将删除会话{' '}
-            <span className="font-medium text-[var(--ct-text)]">「{session.title}」</span>。
+            即将删除会话 <span className="font-medium text-(--ct-text)">「{session.title}」</span>。
           </p>
           <p>删除后将同时移除该会话下的全部对话记录与已生成的交互课件，且无法撤销。</p>
         </div>
@@ -106,7 +102,7 @@ function DeleteSessionDialog({
         {errorMsg ? (
           <p
             data-testid="delete-session-error"
-            className="mt-4 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
+            className="mt-4 rounded-lg border border-(--ct-red)/30 bg-(--ct-red-soft) px-3 py-2 text-xs text-(--ct-red)"
           >
             {errorMsg}
           </p>

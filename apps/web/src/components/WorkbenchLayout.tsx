@@ -101,7 +101,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     return (
       <div
         data-testid="login-layout-root"
-        className="flex h-screen w-full overflow-hidden bg-[var(--ct-bg)] text-[var(--ct-text)]"
+        className="flex h-screen w-full overflow-hidden bg-(--ct-bg) text-(--ct-text)"
       >
         {children}
       </div>
@@ -111,7 +111,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
   return (
     <div
       data-testid="workbench-root"
-      className="flex h-screen w-full overflow-hidden bg-[var(--ct-bg)] text-[var(--ct-text)]"
+      className="flex h-screen w-full overflow-hidden bg-(--ct-bg) text-(--ct-text)"
     >
       <SessionSidebar />
 
@@ -145,8 +145,8 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
               aria-hidden="true"
               className={`h-full transition-colors ${
                 isDragging
-                  ? 'w-0.5 bg-[var(--ct-accent)]'
-                  : 'w-px bg-[var(--ct-border)] group-hover:w-0.5 group-hover:bg-[var(--ct-accent)]'
+                  ? 'w-0.5 bg-(--ct-accent)'
+                  : 'w-px bg-(--ct-border) group-hover:w-0.5 group-hover:bg-(--ct-accent)'
               }`}
             />
           </div>
@@ -156,9 +156,9 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
           <section
             aria-label={isMemoryRoute ? '全局记忆图谱视图' : '活教材学习舞台'}
             data-testid="stage-panel"
-            className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--ct-bg)]"
+            className="flex min-h-0 min-w-0 flex-1 flex-col bg-(--ct-bg)"
           >
-            <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] bg-[var(--ct-surface)] px-3">
+            <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) bg-(--ct-surface) px-3">
               <div className="flex min-w-0 items-center gap-2">
                 {isCompact && !layout.chatOpen ? (
                   <Button
@@ -168,7 +168,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                     data-testid="compact-open-sidebar-btn"
                     aria-label="展开侧边栏"
                     onPress={() => setCompactDrawerOpen(true)}
-                    className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)] md:hidden"
+                    className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text) md:hidden"
                   >
                     <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
                   </Button>
@@ -182,7 +182,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                       data-testid="expand-chat-btn"
                       aria-label="展开对话"
                       onPress={toggleChatPanel}
-                      className="relative h-7 shrink-0 gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                      className="relative h-7 shrink-0 gap-1.5 rounded-lg px-2 text-xs font-medium text-(--ct-text-2) hover:text-(--ct-text)"
                     >
                       <PanelLeftOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
                       <span>展开对话</span>
@@ -190,21 +190,21 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                         <span
                           data-testid="chat-unread-dot"
                           aria-label="有未读私教消息"
-                          className="h-2 w-2 rounded-full bg-[var(--ct-accent-ink)]"
+                          className="h-2 w-2 rounded-full bg-(--ct-accent-ink)"
                         />
                       ) : null}
                     </Button>
-                    <span aria-hidden="true" className="h-4 w-px bg-[var(--ct-border)]" />
+                    <span aria-hidden="true" className="h-4 w-px bg-(--ct-border)" />
                   </>
                 ) : null}
 
                 {isMemoryRoute ? (
                   <div className="flex min-w-0 items-center gap-2">
                     <Network
-                      className="h-4 w-4 shrink-0 text-[var(--ct-accent-ink)]"
+                      className="h-4 w-4 shrink-0 text-(--ct-accent-ink)"
                       strokeWidth={1.5}
                     />
-                    <span className="truncate text-xs font-medium text-[var(--ct-text)]">
+                    <span className="truncate text-xs font-medium text-(--ct-text)">
                       全局记忆图谱
                     </span>
                     <Button
@@ -212,7 +212,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                       variant="ghost"
                       data-testid="back-to-lesson-btn"
                       onPress={() => void navigate({ to: '/' })}
-                      className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                      className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-(--ct-text-2) hover:text-(--ct-text)"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
                       <span>返回活教材</span>
@@ -224,7 +224,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                       role="group"
                       aria-label="活教材视图模式切换"
                       data-testid="stage-mode-switcher"
-                      className="flex items-center gap-0.5 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] p-0.5"
+                      className="flex items-center gap-0.5 rounded-lg border border-(--ct-border) bg-(--ct-bg) p-0.5"
                     >
                       {STAGE_MODE_OPTIONS.map((opt) => {
                         const Icon = opt.icon;
@@ -240,8 +240,8 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                             onClick={() => setStageMode(opt.id)}
                             className={`flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors ${
                               selected
-                                ? 'border border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-text)]'
-                                : 'border border-transparent text-[var(--ct-text-2)] hover:text-[var(--ct-text)]'
+                                ? 'border border-(--ct-border) bg-(--ct-surface) text-(--ct-text)'
+                                : 'border border-transparent text-(--ct-text-2) hover:text-(--ct-text)'
                             } ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
                           >
                             <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -257,7 +257,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                         variant="ghost"
                         data-testid="back-to-section-btn"
                         onPress={() => requestScrollToSection(activeLabSectionId)}
-                        className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-[var(--ct-accent-ink)] hover:bg-[var(--ct-accent-soft)]"
+                        className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-(--ct-accent-ink) hover:bg-(--ct-accent-soft)"
                       >
                         <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
                         <span>
@@ -278,7 +278,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                     data-testid="lesson-toc-toggle-btn"
                     aria-label="切换章节目录"
                     onPress={() => setLessonTocOpen(!lessonTocOpen)}
-                    className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                    className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
                   >
                     <ListTree className="h-4 w-4" strokeWidth={1.5} />
                   </Button>
@@ -292,7 +292,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                     data-testid="collapse-stage-btn"
                     aria-label="收起学习舞台"
                     onPress={toggleStagePanel}
-                    className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                    className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
                   >
                     <PanelRightClose className="h-4 w-4" strokeWidth={1.5} />
                   </Button>
