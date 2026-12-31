@@ -153,6 +153,28 @@ jobs:
           fi
           chmod 644 ~/.ssh/known_hosts
 
+      - name: Wait for Mac Mini SSH connectivity
+        env:
+          MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
+          MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
+        run: |
+          for attempt in $(seq 1 6); do
+            if ssh -i ~/.ssh/deploy_key \
+              -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=10 \
+              -o ServerAliveInterval=15 \
+              "${MAC_MINI_USER}@${MAC_MINI_HOST}" true; then
+              echo "Mac Mini is reachable over Tailscale"
+              exit 0
+            fi
+            echo "SSH not ready (attempt ${attempt}/6), retrying in 10s..."
+            sleep 10
+          done
+          echo "::error::Mac Mini not reachable over Tailscale after retries"
+          tailscale status || true
+          exit 1
+
       - name: Pull latest main and rebuild containers on Mac Mini
         env:
           MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
