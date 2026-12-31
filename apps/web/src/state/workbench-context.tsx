@@ -1367,32 +1367,35 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       streamingSessionIdRef.current = sessionId;
       setIsStreaming(true);
 
-      const currentActiveLab = sessionLabsRef.current.find((l) => l.id === activeLabId);
-      await fetch(`/api/sessions/${sessionId}/turns`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        },
-        body: JSON.stringify({
-          ...(options.message ? { message: options.message } : {}),
-          ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
-          ...(activeLabId ? { labId: activeLabId } : {}),
-          ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
-          ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
-          ...(options.milestone
-            ? {
-                milestone: {
-                  kind: options.milestone.kind,
-                  summary: options.milestone.summary,
-                  snapshot: options.milestone.snapshot ?? bridge.snapshot ?? undefined,
-                },
-              }
-            : {}),
-        }),
-        signal: controller.signal,
-      })
+      await Promise.resolve()
+        .then(() => {
+          const currentActiveLab = sessionLabsRef.current.find((l) => l.id === activeLabId);
+          return fetch(`/api/sessions/${sessionId}/turns`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'text/event-stream',
+            },
+            body: JSON.stringify({
+              ...(options.message ? { message: options.message } : {}),
+              ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
+              ...(activeLabId ? { labId: activeLabId } : {}),
+              ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
+              ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
+              ...(options.milestone
+                ? {
+                    milestone: {
+                      kind: options.milestone.kind,
+                      summary: options.milestone.summary,
+                      snapshot: options.milestone.snapshot ?? bridge.snapshot ?? undefined,
+                    },
+                  }
+                : {}),
+            }),
+            signal: controller.signal,
+          });
+        })
         .then(async (response) => {
           const headerTurnId = response.headers.get('x-turn-id');
           if (headerTurnId) {

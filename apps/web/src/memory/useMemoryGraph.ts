@@ -6,7 +6,7 @@ import {
   type MemoryGraphResponse,
   type UpdateConceptNodeInput,
 } from '@code-tutor/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from 'react';
 import { PREBUILT_DEMO_MEMORY_GRAPH } from './demo-seed';
 
 const LOCAL_DEMO_GRAPH_KEY = 'codetutor.memoryGraph.demo';
@@ -130,6 +130,107 @@ async function fetchRemoteGraph(): Promise<MemoryGraphResponse | null> {
   }
 }
 
+/** `updateConceptNode` 所需的节点、图谱与状态设置参数 */
+interface UpdateConceptNodeParams {
+  /** 要更新的概念节点主键 */
+  id: string;
+  /** 手动覆盖的掌握度与备注输入 */
+  input: UpdateConceptNodeInput;
+  /** 当前完整记忆图谱 */
+  graph: MemoryGraphResponse;
+  /** 当前图谱来源 */
+  sourceMode: MemoryGraphSource;
+  /** 更新图谱状态 */
+  setGraph: Dispatch<SetStateAction<MemoryGraphResponse>>;
+  /** 写入最近一次错误提示 */
+  setError: Dispatch<SetStateAction<string | null>>;
+  /** 更新保存中状态 */
+  setSaving: Dispatch<SetStateAction<boolean>>;
+}
+
+/**
+ * 按当前数据来源保存概念节点修正；离线模式写入 localStorage 并通知其它区域。
+ * @param params 保存所需的节点、输入、图谱、来源与状态设置函数
+ * @returns 是否保存成功
+ */
+async function updateConceptNode(params: UpdateConceptNodeParams): Promise<boolean> {
+  const { id, input, graph, sourceMode, setGraph, setError, setSaving } = params;
+  setSaving(true);
+  setError(null);
+
+  try {
+    if (sourceMode === 'backend') {
+      const response = await fetch(`/api/memory/nodes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!response.ok) {
+        throw new Error(`保存失败（HTTP ${response.status}）`);
+      }
+      const updated = ConceptNodeSchema.parse(await response.json());
+      const nextNodes = graph.nodes.map((n) => (n.id === id ? updated : n));
+      setGraph({ ...graph, nodes: nextNodes });
+      notifyMemoryGraphChanged(nextNodes);
+      return true;
+    }
+
+    // Offline no-Key demo fallback: update local state and persist in localStorage
+    const nextNodes = graph.nodes.map((node) => {
+      if (node.id !== id) return node;
+      const nextMastery = input.mastery ?? node.mastery;
+      const nextNotes = input.notes ?? node.notes;
+      const masteryChanged = Boolean(input.mastery && input.mastery !== node.mastery);
+      const nextEvidences =
+        masteryChanged || input.evidenceNote
+          ? [
+              {
+                id: `ev-local-${Date.now()}`,
+                conceptId: id,
+                source: '手动修正',
+                verdict:
+                  nextMastery === 'green'
+                    ? ('mastered' as const)
+                    : nextMastery === 'red'
+                      ? ('weak' as const)
+                      : ('learning' as const),
+                summary:
+                  input.evidenceNote ??
+                  `学习者手动将掌握状态调整为「${MASTERY_LABELS[nextMastery]}」`,
+                payload: { previousMastery: node.mastery, nextMastery },
+                createdAt: new Date().toISOString(),
+              },
+              ...node.evidences,
+            ]
+          : node.evidences;
+
+      return {
+        ...node,
+        mastery: nextMastery,
+        notes: nextNotes,
+        retrievability: masteryChanged
+          ? nextMastery === 'green'
+            ? 95
+            : nextMastery === 'red'
+              ? 35
+              : 65
+          : node.retrievability,
+        evidences: nextEvidences,
+      };
+    });
+    const nextGraph = { ...graph, nodes: nextNodes };
+    setGraph(nextGraph);
+    writeLocalDemoGraph(nextGraph);
+    notifyMemoryGraphChanged(nextNodes);
+    return true;
+  } catch (err) {
+    setError(err instanceof Error ? err.message : '保存概念修改失败');
+    return false;
+  } finally {
+    setSaving(false);
+  }
+}
+
 /**
  * 管理知识掌握度图谱数据拉取、免 Key 预置图谱降级以及节点手动修正持久化。
  */
@@ -174,86 +275,8 @@ export function useMemoryGraph(): UseMemoryGraphResult {
   }, [applyFetchedGraph]);
 
   const updateNode = useCallback(
-    (id: string, input: UpdateConceptNodeInput): Promise<boolean> => {
-      setSaving(true);
-      setError(null);
-
-      let updatePromise: Promise<boolean>;
-      if (sourceMode === 'backend') {
-        updatePromise = fetch(`/api/memory/nodes/${id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify(input),
-        }).then(async (response) => {
-          if (!response.ok) {
-            throw new Error(`保存失败（HTTP ${response.status}）`);
-          }
-          const updated = ConceptNodeSchema.parse(await response.json());
-          const nextNodes = graph.nodes.map((n) => (n.id === id ? updated : n));
-          setGraph({ ...graph, nodes: nextNodes });
-          notifyMemoryGraphChanged(nextNodes);
-          return true;
-        });
-      } else {
-        // Offline no-Key demo fallback: update local state and persist in localStorage
-        const nextNodes = graph.nodes.map((node) => {
-          if (node.id !== id) return node;
-          const nextMastery = input.mastery ?? node.mastery;
-          const nextNotes = input.notes ?? node.notes;
-          const masteryChanged = Boolean(input.mastery && input.mastery !== node.mastery);
-          const nextEvidences =
-            masteryChanged || input.evidenceNote
-              ? [
-                  {
-                    id: `ev-local-${Date.now()}`,
-                    conceptId: id,
-                    source: '手动修正',
-                    verdict:
-                      nextMastery === 'green'
-                        ? ('mastered' as const)
-                        : nextMastery === 'red'
-                          ? ('weak' as const)
-                          : ('learning' as const),
-                    summary:
-                      input.evidenceNote ??
-                      `学习者手动将掌握状态调整为「${MASTERY_LABELS[nextMastery]}」`,
-                    payload: { previousMastery: node.mastery, nextMastery },
-                    createdAt: new Date().toISOString(),
-                  },
-                  ...node.evidences,
-                ]
-              : node.evidences;
-
-          return {
-            ...node,
-            mastery: nextMastery,
-            notes: nextNotes,
-            retrievability: masteryChanged
-              ? nextMastery === 'green'
-                ? 95
-                : nextMastery === 'red'
-                  ? 35
-                  : 65
-              : node.retrievability,
-            evidences: nextEvidences,
-          };
-        });
-        const nextGraph = { ...graph, nodes: nextNodes };
-        setGraph(nextGraph);
-        writeLocalDemoGraph(nextGraph);
-        notifyMemoryGraphChanged(nextNodes);
-        updatePromise = Promise.resolve(true);
-      }
-
-      return updatePromise
-        .catch((err) => {
-          setError(err instanceof Error ? err.message : '保存概念修改失败');
-          return false;
-        })
-        .finally(() => {
-          setSaving(false);
-        });
-    },
+    (id: string, input: UpdateConceptNodeInput): Promise<boolean> =>
+      updateConceptNode({ id, input, graph, sourceMode, setGraph, setError, setSaving }),
     [graph, sourceMode],
   );
 

@@ -240,7 +240,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
     };
 
     setIsSaving(true);
-    await saveModelConfig(nextConfig)
+    return saveModelConfig(nextConfig)
       .then(() => {
         setApiKey('');
         setSavedNotice(true);
