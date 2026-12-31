@@ -10,7 +10,7 @@ const DEMO_TITLES = [
   '简谐振动与阻尼衰减模拟',
 ];
 
-const LANDING_TITLE = 'CodeTutor — 面向硬核概念的跨学科学习工作台';
+const LANDING_TITLE = 'WarmTutor — 面向硬核概念的跨学科学习工作台';
 
 test.describe('公开 SSR 落地页与工作台入口切换', () => {
   test('初始 HTTP 响应包含独立元数据、Hero、5 套示例与 CTA，且不输出工作台壳层', async ({
@@ -23,13 +23,18 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
     expect(html).toContain(`<title>${LANDING_TITLE}</title>`);
     expect(html).toContain('name="description"');
     expect(html).toContain('property="og:title"');
+    expect(html).toContain('property="og:image"');
     expect(html).toContain('name="twitter:card"');
+    expect(html).toContain('summary_large_image');
+    expect(html).toContain('rel="icon"');
+    expect(html).toContain('href="/favicon.svg"');
+    expect(html).toContain('rel="manifest"');
     expect(html).toContain('把硬核概念');
     for (const title of DEMO_TITLES) {
       expect(html).toContain(title);
     }
     expect(html).toContain('href="/app?demo=dijkstra"');
-    expect(html).toContain('href="https://github.com/xiaodye/code-tutor"');
+    expect(html).toContain('href="https://github.com/xiaodye/warm-tutor"');
     expect(html).toContain('MIT License');
 
     // 落地页不输出工作台、认证弹窗等壳层标记
@@ -146,7 +151,9 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
 
     await page.getByTestId('landing-theme-toggle').click();
     await expect(html).toHaveAttribute('data-theme', 'light');
-    expect(await page.evaluate(() => window.localStorage.getItem('codetutor.theme'))).toBe('light');
+    expect(await page.evaluate(() => window.localStorage.getItem('warm-tutor.theme'))).toBe(
+      'light',
+    );
 
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'light');
@@ -162,7 +169,7 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
   test('显式“跟随系统”偏好被落地页尊重并实时跟随系统明暗变化', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.addInitScript(() => {
-      window.localStorage.setItem('codetutor.theme', 'system');
+      window.localStorage.setItem('warm-tutor.theme', 'system');
     });
 
     await page.goto('/');

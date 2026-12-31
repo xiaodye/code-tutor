@@ -1,4 +1,4 @@
-import { TutorSseEnvelopeSchema, type TutorSseEnvelope } from '@code-tutor/shared';
+import { TutorSseEnvelopeSchema, type TutorSseEnvelope } from '@warm-tutor/shared';
 
 /** 持久化在 sessionStorage 中的活跃回合断点信息（用于刷新/断线后通过 Last-Event-ID 重放） */
 export interface ActiveTurnResumeState {
@@ -10,7 +10,7 @@ export interface ActiveTurnResumeState {
   lastEventId: string | null;
 }
 
-const RESUME_STORAGE_KEY = 'codetutor.activeTurnResume';
+const RESUME_STORAGE_KEY = 'warm-tutor.activeTurnResume';
 
 /**
  * 读取浏览器 `sessionStorage` 中记录的未完成回合断点信息。

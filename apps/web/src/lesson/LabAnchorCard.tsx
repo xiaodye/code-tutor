@@ -1,4 +1,4 @@
-import type { LessonAnchoredLab } from '@code-tutor/shared';
+import type { LessonAnchoredLab } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { FlaskConical, Loader2, Maximize2, RefreshCw, TriangleAlert } from 'lucide-react';
 

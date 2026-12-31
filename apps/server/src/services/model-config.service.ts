@@ -5,7 +5,7 @@ import {
   type ModelProvider,
   type PublicModelConfig,
   type SaveModelConfigInput,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import type {
   ModelConfigRepository,
   UserModelConfigRow,

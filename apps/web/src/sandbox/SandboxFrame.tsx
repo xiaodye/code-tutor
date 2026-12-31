@@ -7,7 +7,7 @@ import {
   type SandboxRuntimeErrorMessage,
   type SandboxSyncStateMessage,
   type ThemeMode,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useIsClient } from '../state/use-is-client';
 import { buildSandboxSrcDoc } from './build-srcdoc';

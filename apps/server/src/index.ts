@@ -14,7 +14,7 @@ const redis = createRedisClient(env.REDIS_URL);
 try {
   await runMigrations(database);
 } catch (error) {
-  console.error('[code-tutor/server] Database migrations failed; refusing to start:', error);
+  console.error('[warm-tutor/server] Database migrations failed; refusing to start:', error);
   await Promise.allSettled([database.close(), redis.close()]);
   process.exit(1);
 }
@@ -36,12 +36,12 @@ const server = serve(
     port: env.SERVER_PORT,
   },
   (info) => {
-    console.log(`[code-tutor/server] listening on http://${info.address}:${info.port}`);
+    console.log(`[warm-tutor/server] listening on http://${info.address}:${info.port}`);
   },
 );
 
 async function shutdown(signal: string) {
-  console.log(`[code-tutor/server] received ${signal}, shutting down...`);
+  console.log(`[warm-tutor/server] received ${signal}, shutting down...`);
   server.close();
   await Promise.allSettled([database.close(), redis.close()]);
   process.exit(0);

@@ -1,4 +1,4 @@
-import type { DemoId, ThemeMode } from '@code-tutor/shared';
+import type { DemoId, ThemeMode } from '@warm-tutor/shared';
 import { Link } from '@tanstack/react-router';
 import { AlertTriangle, ArrowRight, FlaskConical, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';

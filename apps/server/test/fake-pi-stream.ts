@@ -1,4 +1,4 @@
-import type { LlmUsageScene } from '@code-tutor/shared';
+import type { LlmUsageScene } from '@warm-tutor/shared';
 import type { StreamFn } from '@mariozechner/pi-agent-core';
 import {
   createAssistantMessageEventStream,

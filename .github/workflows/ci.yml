@@ -36,10 +36,10 @@ jobs:
 
       - name: Check Drizzle migration drift
         run: |
-          pnpm --filter @code-tutor/server db:generate
-          pnpm --filter @code-tutor/server db:check
+          pnpm --filter @warm-tutor/server db:generate
+          pnpm --filter @warm-tutor/server db:check
           if [ -n "$(git status --porcelain -- apps/server/drizzle)" ]; then
-            echo "::error::apps/server/drizzle 与 schema.ts 不一致，请运行 pnpm --filter @code-tutor/server db:generate 并提交生成的迁移。"
+            echo "::error::apps/server/drizzle 与 schema.ts 不一致，请运行 pnpm --filter @warm-tutor/server db:generate 并提交生成的迁移。"
             git status --short -- apps/server/drizzle
             git diff -- apps/server/drizzle
             exit 1
@@ -65,9 +65,9 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: codetutor
-          POSTGRES_PASSWORD: codetutor
-          POSTGRES_DB: codetutor
+          POSTGRES_USER: warm-tutor
+          POSTGRES_PASSWORD: warm-tutor
+          POSTGRES_DB: warm-tutor
         ports:
           - 5432:5432
         options: >-
@@ -85,7 +85,7 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://codetutor:codetutor@127.0.0.1:5432/codetutor
+      DATABASE_URL: postgresql://warm-tutor:warm-tutor@127.0.0.1:5432/warm-tutor
       REDIS_URL: redis://127.0.0.1:6379
       APP_ENCRYPTION_KEY: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
     steps:
@@ -191,7 +191,7 @@ jobs:
         env:
           MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
           MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
-          MAC_MINI_DEPLOY_DIR: ${{ secrets.MAC_MINI_DEPLOY_DIR || 'apps/code-tutor' }}
+          MAC_MINI_DEPLOY_DIR: ${{ secrets.MAC_MINI_DEPLOY_DIR || 'apps/warm-tutor' }}
         run: |
           for attempt in $(seq 1 5); do
             if ssh -i ~/.ssh/deploy_key \
@@ -214,7 +214,7 @@ jobs:
         env:
           MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
           MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
-          MAC_MINI_DEPLOY_DIR: ${{ secrets.MAC_MINI_DEPLOY_DIR || 'apps/code-tutor' }}
+          MAC_MINI_DEPLOY_DIR: ${{ secrets.MAC_MINI_DEPLOY_DIR || 'apps/warm-tutor' }}
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           ssh -i ~/.ssh/deploy_key \
@@ -224,7 +224,7 @@ jobs:
             -o ServerAliveInterval=15 \
             -o ServerAliveCountMax=20 \
             "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && rm -f /tmp/code-tutor-deploy.exit && { nohup env EXPECTED_SHA='${EXPECTED_SHA}' bash scripts/run-deploy-mac-mini.sh > /dev/null 2>&1 < /dev/null & echo 'Deployment started in background'; }"
+            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && rm -f /tmp/warm-tutor-deploy.exit && { nohup env EXPECTED_SHA='${EXPECTED_SHA}' bash scripts/run-deploy-mac-mini.sh > /dev/null 2>&1 < /dev/null & echo 'Deployment started in background'; }"
 
       - name: Wait for deployment to finish
         env:
@@ -239,7 +239,7 @@ jobs:
               -o ServerAliveInterval=5 \
               -o ServerAliveCountMax=2 \
               "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-              'cat /tmp/code-tutor-deploy.exit 2>/dev/null' 2>/dev/null || true)"
+              'cat /tmp/warm-tutor-deploy.exit 2>/dev/null' 2>/dev/null || true)"
             if [ -n "${STATUS}" ]; then
               echo "Deployment finished with exit code ${STATUS}"
               timeout 20 ssh -i ~/.ssh/deploy_key \
@@ -249,7 +249,7 @@ jobs:
                 -o ServerAliveInterval=5 \
                 -o ServerAliveCountMax=2 \
                 "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-                'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
+                'tail -n 200 /tmp/warm-tutor-deploy.log 2>/dev/null || true' || true
               if [ "${STATUS}" = "0" ]; then
                 exit 0
               fi
@@ -266,5 +266,5 @@ jobs:
             -o ServerAliveInterval=5 \
             -o ServerAliveCountMax=2 \
             "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-            'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
+            'tail -n 200 /tmp/warm-tutor-deploy.log 2>/dev/null || true' || true
           exit 1

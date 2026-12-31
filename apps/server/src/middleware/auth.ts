@@ -1,4 +1,4 @@
-import type { AuthUser } from '@code-tutor/shared';
+import type { AuthUser } from '@warm-tutor/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import {

@@ -56,7 +56,7 @@ export async function runMigrations(
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `[code-tutor/db] 数据库迁移失败（目录: ${migrationsFolder}，目标: ${target}）: ${detail}`,
+      `[warm-tutor/db] 数据库迁移失败（目录: ${migrationsFolder}，目标: ${target}）: ${detail}`,
       { cause: error },
     );
   } finally {

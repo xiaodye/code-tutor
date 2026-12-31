@@ -6,7 +6,7 @@ import type {
   LessonSelectionQuote,
   ResearchStepRecord,
   TurnToolCallRecord,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import {
   boolean,
   foreignKey,

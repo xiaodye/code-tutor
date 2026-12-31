@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/auth-context';
 import { sanitizeRedirectPath } from '../../auth/auth-redirect';
 import { AuthForm } from '../../components/AuthForm';
 import { BrandMark } from '../../components/BrandMark';
+import { BrandWordmark } from '../../components/BrandWordmark';
 
 interface LoginRouteSearch {
   redirect?: string;
@@ -37,7 +38,9 @@ function LoginPage() {
         <div className="mb-5 flex items-center gap-2.5">
           <BrandMark />
           <div>
-            <h1 className="text-sm font-medium text-(--ct-text)">CodeTutor</h1>
+            <h1 className="text-(--ct-text)">
+              <BrandWordmark />
+            </h1>
             <p className="text-xs text-(--ct-text-2)">邮箱登录或快速创建个人账号</p>
           </div>
         </div>

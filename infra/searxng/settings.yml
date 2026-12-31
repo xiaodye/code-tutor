@@ -1,12 +1,12 @@
-# CodeTutor 本地自托管 SearXNG 配置（免第三方搜索 API Key，开启 JSON 接口）
+# WarmTutor 本地自托管 SearXNG 配置（免第三方搜索 API Key，开启 JSON 接口）
 use_default_settings: true
 
 general:
-  instance_name: 'CodeTutor SearXNG'
-  contact_url: 'mailto:codetutor@localhost'
+  instance_name: 'WarmTutor SearXNG'
+  contact_url: 'mailto:warm-tutor@localhost'
 
 server:
-  secret_key: 'codetutor-local-searxng-dev-key-change-in-production'
+  secret_key: 'warm-tutor-local-searxng-dev-key-change-in-production'
   limiter: false
   image_proxy: false
 

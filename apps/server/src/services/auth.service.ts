@@ -1,4 +1,4 @@
-import type { AuthUser, LoginInput, RegisterInput } from '@code-tutor/shared';
+import type { AuthUser, LoginInput, RegisterInput } from '@warm-tutor/shared';
 import type { AuthRepository, UserRow } from '../repositories/auth.repository.js';
 import {
   generateSessionToken,

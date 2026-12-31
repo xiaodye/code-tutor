@@ -10,19 +10,22 @@ import {
   Sun,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
+import { BrandWordmark } from '../components/BrandWordmark';
 import { LandingHeroVisual } from '../components/LandingHeroVisual';
 import { LandingLiveDemos } from '../components/LandingLiveDemos';
 import { DEMO_CATALOG_LIST } from '../demos/catalog';
 import { useLandingTheme } from '../state/landing-theme';
 import { useIsClient } from '../state/use-is-client';
 
-const GITHUB_URL = 'https://github.com/xiaodye/code-tutor';
+const GITHUB_URL = 'https://github.com/xiaodye/warm-tutor';
 const DEPLOY_DOC_URL = `${GITHUB_URL}/blob/main/docs/deploy-mac-mini.md`;
 const LICENSE_URL = `${GITHUB_URL}/blob/main/LICENSE`;
 
-const LANDING_TITLE = 'CodeTutor — 面向硬核概念的跨学科学习工作台';
+const LANDING_TITLE = 'WarmTutor — 面向硬核概念的跨学科学习工作台';
+/** 公开站点的绝对 OG 图片地址；自托管部署时替换为自身域名 */
+const OG_IMAGE_URL = 'https://tutor.x-pages.cc.cd/og-image.png';
 const LANDING_DESCRIPTION =
-  'CodeTutor 是面向计算机、数学、物理、金融等硬核概念的学习工作台：苏格拉底式私教、双向交互课件与可审查记忆图谱，把追问、推演与长期记忆连成闭环。免登录即可体验 5 套内置示例。';
+  'WarmTutor 是面向计算机、数学、物理、金融等硬核概念的学习工作台：苏格拉底式私教、双向交互课件与可审查记忆图谱，把追问、推演与长期记忆连成闭环。免登录即可体验 5 套内置示例。';
 
 interface LandingSearch {
   /** 旧 Demo 链接携带的内置示例标识，命中时重定向到 /app */
@@ -116,13 +119,19 @@ export const Route = createFileRoute('/')({
       { title: LANDING_TITLE },
       { name: 'description', content: LANDING_DESCRIPTION },
       { property: 'og:type', content: 'website' },
-      { property: 'og:site_name', content: 'CodeTutor' },
+      { property: 'og:site_name', content: 'WarmTutor' },
       { property: 'og:title', content: LANDING_TITLE },
       { property: 'og:description', content: LANDING_DESCRIPTION },
       { property: 'og:locale', content: 'zh_CN' },
-      { name: 'twitter:card', content: 'summary' },
+      { property: 'og:image', content: OG_IMAGE_URL },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { property: 'og:image:alt', content: LANDING_TITLE },
+      { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:title', content: LANDING_TITLE },
       { name: 'twitter:description', content: LANDING_DESCRIPTION },
+      { name: 'twitter:image', content: OG_IMAGE_URL },
+      { name: 'twitter:image:alt', content: LANDING_TITLE },
     ],
   }),
   component: LandingPage,
@@ -210,11 +219,11 @@ function LandingPage() {
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
           <Link
             to="/"
-            aria-label="CodeTutor 公开主页"
+            aria-label="WarmTutor 公开主页"
             className="inline-flex shrink-0 items-center gap-2 rounded-lg text-sm font-medium text-(--ct-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent)"
           >
             <BrandMark />
-            <span>CodeTutor</span>
+            <BrandWordmark className="text-(--ct-text)" />
           </Link>
 
           <nav
@@ -243,7 +252,7 @@ function LandingPage() {
               href={GITHUB_URL}
               target="_blank"
               rel="noreferrer"
-              aria-label="在 GitHub 查看 CodeTutor 源码"
+              aria-label="在 GitHub 查看 WarmTutor 源码"
               className="hidden h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-(--ct-text-2) transition-colors hover:bg-(--ct-surface-2) hover:text-(--ct-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent) md:inline-flex"
             >
               <Github className="h-4 w-4" strokeWidth={1.5} />
@@ -304,7 +313,7 @@ function LandingPage() {
                 把硬核概念，学成可推演、可复习的长期记忆
               </h1>
               <p className="mt-5 max-w-xl text-sm leading-7 text-(--ct-text-2) sm:text-base">
-                CodeTutor 用苏格拉底式追问、双向交互课件与可审查记忆图谱，把「追问 → 动手推演 →
+                WarmTutor 用苏格拉底式追问、双向交互课件与可审查记忆图谱，把「追问 → 动手推演 →
                 记住」连成学习闭环。围绕计算机、数学、物理、金融等需要推演与实验的主题展开。
               </p>
               <p className="mt-3 max-w-xl text-xs leading-6 text-(--ct-text-3)">
@@ -426,7 +435,7 @@ function LandingPage() {
               eyebrow="核心差异 / CAPABILITIES"
               titleId="capabilities-heading"
               title="不是只给答案的聊天框"
-              description="CodeTutor 把追问、推演与记忆连成一套学习流程，让每一次卡壳都能被看见、被定位、被复习。"
+              description="WarmTutor 把追问、推演与记忆连成一套学习流程，让每一次卡壳都能被看见、被定位、被复习。"
             />
 
             <div className="mt-10 grid gap-3 md:grid-cols-3">
@@ -514,7 +523,7 @@ function LandingPage() {
                   MIT 开源，可以自己部署
                 </h2>
                 <p className="mt-3 text-sm leading-7 text-(--ct-text-2)">
-                  CodeTutor 以 MIT 许可证开源，源码与部署文档都在公开仓库中。本地启动需要 Node
+                  WarmTutor 以 MIT 许可证开源，源码与部署文档都在公开仓库中。本地启动需要 Node
                   22+、pnpm 与 Docker Compose，可用一条开发命令同时启动后端、Worker 与前端。
                 </p>
                 <p className="mt-4 font-mono text-[10px] tracking-[0.12em] text-(--ct-text-3)">
@@ -604,7 +613,7 @@ function LandingPage() {
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex min-w-0 items-center gap-2 text-xs text-(--ct-text-2)">
             <BrandMark />
-            <span className="font-medium text-(--ct-text)">CodeTutor</span>
+            <BrandWordmark className="text-(--ct-text)" height={12} />
             <span className="hidden text-(--ct-text-3) sm:inline">— 面向硬核概念的学习工作台</span>
           </div>
           <nav

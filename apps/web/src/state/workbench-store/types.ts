@@ -8,7 +8,7 @@ import type {
   LessonStageMode,
   PublicModelConfig,
   SandboxRuntimeErrorMessage,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import type { StateCreator } from 'zustand';
 import type { ChatMessage } from '../workbench-messages';
 

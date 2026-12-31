@@ -4,7 +4,7 @@ import type {
   LessonDocument,
   LessonSelectionQuote,
   ThemeMode,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import {
   BookOpen,

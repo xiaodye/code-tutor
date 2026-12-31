@@ -61,11 +61,11 @@ EOF
 fi
 
 if ! grep -qE '^POSTGRES_PASSWORD=.+' .env; then
-  echo "::warning::.env 未设置 POSTGRES_PASSWORD，将使用 compose 默认值 codetutor（仅建议本地使用）"
+  echo "::warning::.env 未设置 POSTGRES_PASSWORD，将使用 compose 默认值 warm-tutor（仅建议本地使用）"
 fi
 
 CURRENT_SHA="$(git rev-parse HEAD 2>/dev/null || echo 'unknown')"
-echo "==> Deploying code-tutor @ ${CURRENT_SHA}"
+echo "==> Deploying warm-tutor @ ${CURRENT_SHA}"
 if [ -n "${EXPECTED_SHA}" ] && [ "${CURRENT_SHA}" != "${EXPECTED_SHA}" ]; then
   echo "WARNING: Checked-out HEAD (${CURRENT_SHA}) differs from triggering SHA (${EXPECTED_SHA})"
 fi
@@ -92,7 +92,7 @@ for i in $(seq 1 60); do
   sleep 2
 done
 
-echo "::error::code-tutor failed health check after 120s"
+echo "::error::warm-tutor failed health check after 120s"
 docker compose --profile deploy ps -a || true
 docker compose --profile deploy logs --tail=80 gateway web server worker || true
 exit 1

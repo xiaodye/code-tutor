@@ -1,4 +1,4 @@
-import { SaveModelConfigInputSchema } from '@code-tutor/shared';
+import { SaveModelConfigInputSchema } from '@warm-tutor/shared';
 import { Hono } from 'hono';
 import { requireAuth, type AuthVariables } from '../middleware/auth.js';
 import { ModelConfigError, type ModelConfigService } from '../services/model-config.service.js';

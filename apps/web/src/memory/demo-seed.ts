@@ -1,4 +1,4 @@
-import type { ConceptEdge, ConceptNode, MemoryGraphResponse } from '@code-tutor/shared';
+import type { ConceptEdge, ConceptNode, MemoryGraphResponse } from '@warm-tutor/shared';
 
 /** 免 Key 离线演示模式下的预置 CS 知识掌握度图谱种子数据 */
 export const PREBUILT_DEMO_MEMORY_GRAPH: MemoryGraphResponse = {

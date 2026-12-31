@@ -105,9 +105,9 @@ test.describe('Zustand client state', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.addInitScript(() => {
-      window.localStorage.setItem('codetutor.theme', 'not-a-theme');
+      window.localStorage.setItem('warm-tutor.theme', 'not-a-theme');
       window.localStorage.setItem(
-        'codetutor.layoutState',
+        'warm-tutor.layoutState',
         JSON.stringify({
           sidebarOpen: false,
           chatOpen: false,
@@ -134,13 +134,15 @@ test.describe('Zustand client state', () => {
     await page.getByTestId('theme-option-light').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     // 主题仍以原始字符串格式写入，兼容既有用户数据
-    expect(await page.evaluate(() => window.localStorage.getItem('codetutor.theme'))).toBe('light');
+    expect(await page.evaluate(() => window.localStorage.getItem('warm-tutor.theme'))).toBe(
+      'light',
+    );
     await page.getByTestId('close-settings-btn').click();
 
     await page.getByTestId('expand-sidebar-btn').click();
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
     const rawLayout = (await page.evaluate(() =>
-      JSON.parse(window.localStorage.getItem('codetutor.layoutState') ?? 'null'),
+      JSON.parse(window.localStorage.getItem('warm-tutor.layoutState') ?? 'null'),
     )) as Record<string, unknown>;
     expect(rawLayout).toMatchObject({ sidebarOpen: true, chatOpen: true, stageOpen: true });
     expect(rawLayout).not.toHaveProperty('state');

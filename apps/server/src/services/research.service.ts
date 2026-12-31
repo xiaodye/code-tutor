@@ -1,6 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import type { ServiceHealth } from '@code-tutor/shared';
+import type { ServiceHealth } from '@warm-tutor/shared';
 
 /** 单条联网搜索结果摘要 */
 export interface WebSearchResultItem {
@@ -470,7 +470,7 @@ export function createResearchService(deps: ResearchServiceDeps) {
 
       try {
         const res = await fetchFn(searchUrl, {
-          headers: { Accept: 'application/json', 'User-Agent': 'CodeTutor-Research/1.0' },
+          headers: { Accept: 'application/json', 'User-Agent': 'WarmTutor-Research/1.0' },
           signal: makeTimeoutSignal(options?.signal),
         });
 
@@ -579,7 +579,7 @@ export function createResearchService(deps: ResearchServiceDeps) {
             redirect: 'manual',
             headers: {
               Accept: 'text/html,text/plain,text/markdown;q=0.9,*/*;q=0.5',
-              'User-Agent': 'CodeTutor-Research/1.0',
+              'User-Agent': 'WarmTutor-Research/1.0',
             },
             signal: makeTimeoutSignal(options?.signal),
           });

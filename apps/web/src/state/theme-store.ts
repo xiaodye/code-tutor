@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@code-tutor/shared';
+import type { ThemeMode } from '@warm-tutor/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -8,7 +8,7 @@ import { createLegacyPersistStorage } from './persisted-storage';
 export type ThemePreference = 'system' | ThemeMode;
 
 /** 主题偏好在 localStorage 中的持久化存储键（兼容历史 dark / light 值） */
-export const THEME_STORAGE_KEY = 'codetutor.theme';
+export const THEME_STORAGE_KEY = 'warm-tutor.theme';
 
 /** 操作系统深色外观媒体查询表达式 */
 export const DARK_COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)';

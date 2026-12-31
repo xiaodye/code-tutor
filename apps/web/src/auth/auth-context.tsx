@@ -1,4 +1,4 @@
-import { AuthResponseSchema, type AuthUser } from '@code-tutor/shared';
+import { AuthResponseSchema, type AuthUser } from '@warm-tutor/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,

@@ -1,4 +1,4 @@
-import type { HealthResponse, ServiceHealth } from '@code-tutor/shared';
+import type { HealthResponse, ServiceHealth } from '@warm-tutor/shared';
 import type { DatabaseClient } from '../db/client.js';
 import type { RedisClient } from '../redis/client.js';
 import type { ResearchService } from './research.service.js';

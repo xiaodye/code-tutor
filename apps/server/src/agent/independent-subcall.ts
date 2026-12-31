@@ -1,4 +1,4 @@
-import type { ModelConfig } from '@code-tutor/shared';
+import type { ModelConfig } from '@warm-tutor/shared';
 import type { StreamFn } from '@mariozechner/pi-agent-core';
 import { type Context, type StopReason, type TextContent } from '@mariozechner/pi-ai';
 import { resolvePiApiKey, resolvePiModel } from './pi-model-factory.js';

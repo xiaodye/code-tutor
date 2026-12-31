@@ -23,9 +23,6 @@ importers:
 
   apps/server:
     dependencies:
-      '@code-tutor/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@hono/node-server':
         specifier: ^1.14.4
         version: 1.19.20(hono@5.0.7)
@@ -38,6 +35,9 @@ importers:
       '@mariozechner/pi-ai':
         specifier: ^0.73.1
         version: 0.73.1(supports-color@8.1.1)(ws@8.23.4)(zod@4.6.7)
+      '@warm-tutor/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       bullmq:
         specifier: ^6.9.7
         version: 6.9.7(ioredis@5.11.1(supports-color@8.1.1))(pg@8.23.1)
@@ -81,9 +81,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@code-tutor/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@heroui/react':
         specifier: ^3.2.9
         version: 3.2.9(@internationalized/date@3.12.4)(react-aria-components@1.23.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-aria@3.54.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
@@ -111,6 +108,9 @@ importers:
       '@tanstack/router-core':
         specifier: 1.173.1
         version: 1.173.1
+      '@warm-tutor/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@xyflow/react':
         specifier: ^13.1.0
         version: 13.1.0(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))

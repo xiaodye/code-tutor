@@ -1,4 +1,4 @@
-import type { LlmUsageScene, TokenLedgerResponse } from '@code-tutor/shared';
+import type { LlmUsageScene, TokenLedgerResponse } from '@warm-tutor/shared';
 import { eq, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
 import { learningSessions, tokenUsageLedger } from '../db/schema.js';

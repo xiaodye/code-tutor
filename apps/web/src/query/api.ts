@@ -7,7 +7,7 @@ import {
   type LearningSession,
   type PublicModelConfig,
   type SaveModelConfigInput,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 
 /** 归一化后的 API 请求错误（携带 HTTP 状态与服务端业务错误码） */
 export class ApiError extends Error {

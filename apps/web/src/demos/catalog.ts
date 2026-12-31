@@ -1,4 +1,4 @@
-import type { DemoId } from '@code-tutor/shared';
+import type { DemoId } from '@warm-tutor/shared';
 
 /** 免 Key 内置示例的轻量元数据（不包含交互课件 HTML 源码，可供公开页轻量引用） */
 export interface DemoCatalogEntry {

@@ -1,4 +1,4 @@
-import { TUTOR_BRIDGE_PROTOCOL, TUTOR_BRIDGE_VERSION, type ThemeMode } from '@code-tutor/shared';
+import { TUTOR_BRIDGE_PROTOCOL, TUTOR_BRIDGE_VERSION, type ThemeMode } from '@warm-tutor/shared';
 import { SANDBOX_DESIGN_KIT_CSS, SANDBOX_TRAILING_GUARDRAIL } from './design-kit';
 import { formatCssVarBlock } from './theme-tokens';
 
@@ -36,7 +36,7 @@ function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
   const initialThemeJson = escapeInlineScriptJson(input.theme);
 
   return `
-<style id="codetutor-sandbox-theme">
+<style id="warm-tutor-sandbox-theme">
 ${formatCssVarBlock(input.theme)}
 ${SANDBOX_DESIGN_KIT_CSS}
 </style>

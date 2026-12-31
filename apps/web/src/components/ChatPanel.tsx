@@ -229,7 +229,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                   data-testid="chat-message-author"
                   className="min-w-0 truncate text-sm font-medium text-(--ct-text-2)"
                 >
-                  {msg.role === 'user' ? '学习者' : (msg.tag ?? 'CodeTutor')}
+                  {msg.role === 'user' ? '学习者' : (msg.tag ?? 'WarmTutor')}
                 </span>
                 <span className="shrink-0 tabular-nums">{msg.timestamp}</span>
               </div>

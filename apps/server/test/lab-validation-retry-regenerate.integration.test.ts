@@ -4,7 +4,7 @@ import {
   LearningSessionSchema,
   SessionDetailResponseSchema,
   TokenLedgerResponseSchema,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';

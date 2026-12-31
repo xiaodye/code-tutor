@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { SessionDetailResponseSchema, type TutorSseEnvelope } from '@code-tutor/shared';
+import { SessionDetailResponseSchema, type TutorSseEnvelope } from '@warm-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';

@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@code-tutor/shared';
+import type { ThemeMode } from '@warm-tutor/shared';
 import { memo, useEffect, useId, useState } from 'react';
 import { useIsClient } from '../state/use-is-client';
 

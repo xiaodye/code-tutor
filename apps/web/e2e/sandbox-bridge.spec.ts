@@ -83,7 +83,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
     await page.evaluate(() => {
       window.postMessage(
         {
-          protocol: 'codetutor.bridge',
+          protocol: 'warm-tutor.bridge',
           version: 1,
           channelToken: 'forged-token-12345',
           type: 'emit_milestone',

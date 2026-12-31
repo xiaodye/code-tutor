@@ -3,7 +3,7 @@ import type {
   DemoId,
   MasteryStatus,
   UpdateConceptNodeInput,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { useNavigate } from '@tanstack/react-router';
 import {

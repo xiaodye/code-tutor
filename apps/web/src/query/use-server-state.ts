@@ -1,4 +1,4 @@
-import type { HealthResponse, LearningSession, PublicModelConfig } from '@code-tutor/shared';
+import type { HealthResponse, LearningSession, PublicModelConfig } from '@warm-tutor/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useAuth } from '../auth/auth-context';

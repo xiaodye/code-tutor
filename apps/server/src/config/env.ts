@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { parseEncryptionKey } from '../security/crypto.js';
 
 /** 本地默认 PostgreSQL 连接地址 */
-export const DEFAULT_DATABASE_URL = 'postgresql://codetutor:codetutor@127.0.0.1:5433/codetutor';
+export const DEFAULT_DATABASE_URL = 'postgresql://warm-tutor:warm-tutor@127.0.0.1:5433/warm-tutor';
 /** 本地默认 Redis 连接地址 */
 export const DEFAULT_REDIS_URL = 'redis://127.0.0.1:6380';
 /** 本地默认自托管 SearXNG 服务地址 */

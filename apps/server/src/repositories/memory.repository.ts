@@ -8,7 +8,7 @@ import {
   type MasteryStatus,
   type MemoryGraphResponse,
   type UpdateConceptNodeInput,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { desc, eq, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
 import { conceptEdges, conceptNodes, learningEvidences } from '../db/schema.js';

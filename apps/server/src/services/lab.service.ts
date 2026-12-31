@@ -5,7 +5,7 @@ import type {
   InteractiveLab,
   ModelConfig,
   TutorSsePayload,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { runIndependentPiSubcall } from '../agent/independent-subcall.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
@@ -52,7 +52,7 @@ const LAB_VISUAL_DESIGN_SPEC = `【视觉同源与明暗主题规范（务必严
    - 严禁在 Canvas 绘图或 Chart.js 配置中写死纯黑/纯白文字与网格色；必须通过 getComputedStyle(document.documentElement).getPropertyValue('--ct-...').trim() 动态读取当前主题色。
    - 必须注册 window.TutorBridge?.onThemeChange(() => { /* 重新读取 CSS 变量并重绘 Canvas / 更新 Chart.js */ })，确保宿主切换深色与浅色主题时图形实时平滑同步。`;
 
-const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 全学科交互式课件生成器（覆盖编程/CS、数学、物理、化学、生物、金融/经济与人文社科）。
+const LAB_GENERATOR_SYSTEM_PROMPT = `你是 WarmTutor 全学科交互式课件生成器（覆盖编程/CS、数学、物理、化学、生物、金融/经济与人文社科）。
 请仅输出一份完整、可直接放入 iframe srcDoc 运行的单文件 HTML（包含内联 <style> 与 <script>）。
 要求：
 1. 严禁引用任何外部 CDN 资源；离线全局对象 window.katex、window.mermaid、window.Chart 与宿主主题 CSS 变量、Design Kit 样式均已由沙箱自动注入。
@@ -64,13 +64,13 @@ const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 全学科交互式课件�
 
 ${LAB_VISUAL_DESIGN_SPEC}`;
 
-const LAB_ITERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互式课件增量迭代专家。
+const LAB_ITERATOR_SYSTEM_PROMPT = `你是 WarmTutor 交互式课件增量迭代专家。
 你会收到课件的原始教学目标、当前可运行 HTML 源码与用户的修改指令（如增加参数滑块、添加对比模式、增加交互随堂测验等）。
 请在保留原有功能与 window.TutorBridge 集成的前提下，原地增量修改并返回完整单文件 HTML，直接以 <!DOCTYPE html> 开头并以 </html> 结束，严禁输出任何前导/尾随说明文字或外部 CDN 链接。
 
 ${LAB_VISUAL_DESIGN_SPEC}`;
 
-const LAB_HEALER_SYSTEM_PROMPT = `你是 CodeTutor 交互式课件 Self-Healing 修复专家。
+const LAB_HEALER_SYSTEM_PROMPT = `你是 WarmTutor 交互式课件 Self-Healing 修复专家。
 你会收到一份课件原始教学需求、当前存在运行时错误的完整 HTML 源码，以及浏览器沙箱捕获的异常消息与堆栈。
 请直接修复根因，并仅输出修复后的完整单文件 HTML（保持原有交互设计与 window.TutorBridge 集成），直接以 <!DOCTYPE html> 开头并以 </html> 结束，严禁输出任何额外解释或外部 CDN 链接。
 

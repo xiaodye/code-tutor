@@ -6,7 +6,7 @@ import type { LedgerService } from '../services/ledger.service.js';
 import { buildDefaultJobOptions, parseBullMqConnection } from './config.js';
 
 /** 异步记忆蒸馏队列名称 */
-export const MEMORY_DISTILL_QUEUE_NAME = 'codetutor-memory-distill';
+export const MEMORY_DISTILL_QUEUE_NAME = 'warm-tutor-memory-distill';
 
 /** 异步记忆蒸馏任务载荷 */
 export interface MemoryDistillJobData {

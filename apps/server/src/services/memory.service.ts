@@ -5,7 +5,7 @@ import type {
   CreateConceptNodeInput,
   MemoryGraphResponse,
   UpdateConceptNodeInput,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import type { DatabaseClient } from '../db/client.js';
 import { createMemoryRepository } from '../repositories/memory.repository.js';
 
