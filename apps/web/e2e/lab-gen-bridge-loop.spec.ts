@@ -85,7 +85,6 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
           id: SESSION_ID,
           title: '新学习会话',
           activeLabId: null,
-          activeWorkspaceId: null,
           modelProvider: 'anthropic',
           modelName: 'claude-sonnet-4-5',
           createdAt: '2026-12-31T00:00:00.000Z',

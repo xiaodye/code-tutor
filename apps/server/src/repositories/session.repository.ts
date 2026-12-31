@@ -84,7 +84,6 @@ function mapSessionRow(row: typeof learningSessions.$inferSelect): LearningSessi
     id: row.id,
     title: row.title,
     activeLabId: row.activeLabId ?? null,
-    activeWorkspaceId: row.activeWorkspaceId ?? null,
     modelProvider: toProvider(row.modelProvider),
     modelName: row.modelName ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -151,7 +150,7 @@ export function createSessionRepository(database: DatabaseClient) {
 
     /**
      * 创建一个新的学习会话。
-     * @param input 会话初始标题与模型/工作区绑定信息
+     * @param input 会话初始标题与模型绑定信息
      * @returns
      */
     async createSession(input: CreateSessionInput): Promise<LearningSession> {
@@ -161,7 +160,6 @@ export function createSessionRepository(database: DatabaseClient) {
           title: input.title,
           modelProvider: input.modelProvider ?? null,
           modelName: input.modelName ?? null,
-          activeWorkspaceId: input.activeWorkspaceId ?? null,
         })
         .returning();
       if (!inserted) throw new Error('Failed to create learning session');
@@ -213,7 +211,7 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 更新会话的活跃课件、活跃工作区、模型记录或标题。
+     * 更新会话的活跃课件、模型记录或标题。
      * @param id 会话 UUID
      * @param patch 需要更新的字段子集
      * @returns
@@ -223,7 +221,6 @@ export function createSessionRepository(database: DatabaseClient) {
       patch: {
         title?: string;
         activeLabId?: string | null;
-        activeWorkspaceId?: string | null;
         modelProvider?: ModelProvider | null;
         modelName?: string | null;
       },
@@ -241,7 +238,7 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 按 UUID 删除学习会话（由数据库外键级联清理关联回合与交互课件，并将关联源码工作区置空）。
+     * 按 UUID 删除学习会话（由数据库外键级联清理关联回合与交互课件）。
      * @param id 会话 UUID
      * @returns 是否命中并成功删除
      */

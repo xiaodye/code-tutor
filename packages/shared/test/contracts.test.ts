@@ -24,6 +24,8 @@ describe('shared contracts', () => {
 
   it('rejects invalid stage tab or theme values', () => {
     expect(StageTabSchema.safeParse('lab').success).toBe(true);
+    expect(StageTabSchema.safeParse('memory').success).toBe(true);
+    expect(StageTabSchema.safeParse('source').success).toBe(false);
     expect(StageTabSchema.safeParse('unknown').success).toBe(false);
     expect(ThemeModeSchema.safeParse('dark').success).toBe(true);
     expect(ThemeModeSchema.safeParse('sepia').success).toBe(false);

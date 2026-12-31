@@ -1,27 +1,11 @@
 import type { ConnectionOptions, JobsOptions } from 'bullmq';
 
-/** GitHub 仓库异步浅克隆任务队列名称 */
-export const SOURCE_IMPORT_QUEUE_NAME = 'codetutor-source-import';
 /** 耗尽重试次数后的统一死信隔离队列名称 */
 export const DEAD_LETTER_QUEUE_NAME = 'codetutor-dead-letter';
 /** Redis 中用于按原始 jobId 快速查询死信记录的键前缀 */
 export const DLQ_RECORD_PREFIX = 'codetutor:dlq:';
 /** 死信记录在 Redis 中的保留时长（7 天，单位：秒） */
 export const DLQ_RECORD_TTL_SECONDS = 7 * 24 * 3600;
-
-/** 源码导入 BullMQ 任务载荷 */
-export interface SourceImportJobData {
-  /** 关联的源码工作区 UUID */
-  workspaceId: string;
-  /** 待浅克隆的仓库地址（生产仅允许 https://github.com/owner/repo） */
-  repoUrl: string;
-  /** 可选目标分支名 */
-  branch?: string;
-  /** 可选归属学习会话 UUID */
-  sessionId?: string;
-  /** 标准化后的缓存目录子名（owner__repo[__branch]） */
-  cacheSlug: string;
-}
 
 /** 死信队列隔离任务载荷 */
 export interface DeadLetterJobData {

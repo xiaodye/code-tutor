@@ -22,18 +22,12 @@ function parseSseFrames(raw: string): TutorSseEnvelope[] {
 describe('DELETE /api/sessions/:id integration', () => {
   const ctx = createIntegrationTestContext();
   const cleanupSessionIds: string[] = [];
-  const cleanupWorkspaceIds: string[] = [];
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
   });
 
   afterAll(async () => {
-    if (cleanupWorkspaceIds.length > 0) {
-      await ctx.database.pool.query('DELETE FROM source_workspaces WHERE id = ANY($1::uuid[])', [
-        cleanupWorkspaceIds,
-      ]);
-    }
     if (cleanupSessionIds.length > 0) {
       await ctx.database.pool.query('DELETE FROM learning_sessions WHERE id = ANY($1::uuid[])', [
         cleanupSessionIds,
@@ -50,16 +44,15 @@ describe('DELETE /api/sessions/:id integration', () => {
     const invalidJson = (await invalidRes.json()) as { code: string };
     expect(invalidJson.code).toBe('INVALID_SESSION_ID');
 
-    const missingRes = await ctx.app.request(
-      '/api/sessions/99999999-9999-4999-8999-999999999999',
-      { method: 'DELETE' },
-    );
+    const missingRes = await ctx.app.request('/api/sessions/99999999-9999-4999-8999-999999999999', {
+      method: 'DELETE',
+    });
     expect(missingRes.status).toBe(404);
     const missingJson = (await missingRes.json()) as { code: string };
     expect(missingJson.code).toBe('SESSION_NOT_FOUND');
   });
 
-  it('deletes session, cascades turns and labs, and nullifies source_workspaces.session_id while preserving workspace', async () => {
+  it('deletes session and cascades turns and interactive labs', async () => {
     const createRes = await ctx.app.request('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -73,7 +66,7 @@ describe('DELETE /api/sessions/:id integration', () => {
     const session = LearningSessionSchema.parse(await createRes.json());
     cleanupSessionIds.push(session.id);
 
-    // Seed a turn, an interactive lab, and a linked source workspace for this session
+    // Seed a turn and an interactive lab for this session
     await ctx.database.pool.query(
       `INSERT INTO learning_turns (session_id, role, content, status)
        VALUES ($1::uuid, 'user', '测试消息', 'completed')`,
@@ -84,14 +77,6 @@ describe('DELETE /api/sessions/:id integration', () => {
        VALUES ($1::uuid, '测试课件', '验证级联删除', 'prompt', '<html></html>')`,
       [session.id],
     );
-    const wsRes = await ctx.database.pool.query<{ id: string }>(
-      `INSERT INTO source_workspaces (session_id, name, kind, status)
-       VALUES ($1::uuid, '保留的源码工作区', 'local', 'ready')
-       RETURNING id`,
-      [session.id],
-    );
-    const workspaceId = wsRes.rows[0]!.id;
-    cleanupWorkspaceIds.push(workspaceId);
 
     // Delete session via HTTP API
     const deleteRes = await ctx.app.request(`/api/sessions/${session.id}`, {
@@ -116,14 +101,6 @@ describe('DELETE /api/sessions/:id integration', () => {
     );
     expect(turnsCount.rows[0]?.count).toBe('0');
     expect(labsCount.rows[0]?.count).toBe('0');
-
-    // Linked source workspace survives with session_id = null
-    const wsRow = await ctx.database.pool.query<{ id: string; session_id: string | null }>(
-      'SELECT id, session_id FROM source_workspaces WHERE id = $1::uuid',
-      [workspaceId],
-    );
-    expect(wsRow.rows.length).toBe(1);
-    expect(wsRow.rows[0]?.session_id).toBeNull();
   });
 
   it('gracefully aborts an actively streaming turn before deleting the session', async () => {

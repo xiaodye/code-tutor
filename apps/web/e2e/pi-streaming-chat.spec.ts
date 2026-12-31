@@ -64,7 +64,6 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
           id: SESSION_ID,
           title: '新学习会话',
           activeLabId: null,
-          activeWorkspaceId: null,
           modelProvider: 'deepseek',
           modelName: 'deepseek-reasoner',
           createdAt: '2026-12-31T00:00:00.000Z',

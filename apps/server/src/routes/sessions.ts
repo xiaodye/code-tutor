@@ -18,7 +18,6 @@ const UuidParamSchema = z.string().uuid();
 const UpdateSessionPatchSchema = z.object({
   title: z.string().min(1).max(120).optional(),
   activeLabId: z.string().uuid().nullable().optional(),
-  activeWorkspaceId: z.string().uuid().nullable().optional(),
 });
 
 /**

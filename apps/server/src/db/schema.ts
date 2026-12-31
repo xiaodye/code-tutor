@@ -98,7 +98,7 @@ export const learningEvidences = pgTable('learning_evidences', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-/** 学习会话表（支持多会话新建、切换、绑定源码工作区与激活交互课件） */
+/** 学习会话表（支持多会话新建、切换与激活交互课件） */
 export const learningSessions = pgTable('learning_sessions', {
   /** 会话主键（UUID） */
   id: uuid('id').defaultRandom().primaryKey(),
@@ -106,8 +106,6 @@ export const learningSessions = pgTable('learning_sessions', {
   title: text('title').notNull().default('新学习会话'),
   /** 当前激活展示的交互课件主键（UUID，可为空） */
   activeLabId: uuid('active_lab_id'),
-  /** 当前关联的源码工作区主键（UUID，可为空） */
-  activeWorkspaceId: uuid('active_workspace_id'),
   /** 会话最近一次使用的模型提供商标识 */
   modelProvider: text('model_provider'),
   /** 会话最近一次使用的模型名称 */
@@ -189,35 +187,5 @@ export const interactiveLabs = pgTable('interactive_labs', {
   /** 课件创建时间 */
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   /** 课件最近更新时间 */
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
-
-/** 源码学习工作区表（统一管理受控本地目录挂载与 GitHub 异步浅克隆仓库） */
-export const sourceWorkspaces = pgTable('source_workspaces', {
-  /** 工作区主键（UUID） */
-  id: uuid('id').defaultRandom().primaryKey(),
-  /** 可选关联的学习会话外键（会话删除时置空） */
-  sessionId: uuid('session_id').references(() => learningSessions.id, { onDelete: 'set null' }),
-  /** 工作区展示名称 */
-  name: text('name').notNull(),
-  /** 来源分类（local | github） */
-  kind: text('kind').notNull(),
-  /** 规范化后的受控本地根目录绝对路径 */
-  rootPath: text('root_path'),
-  /** 公开 GitHub 仓库地址（本地挂载时为空） */
-  repoUrl: text('repo_url'),
-  /** 克隆指定的分支名称（默认分支时为空） */
-  branch: text('branch'),
-  /** 工作区就绪状态（queued | cloning | ready | failed） */
-  status: text('status').notNull().default('ready'),
-  /** 挂载或克隆失败的错误说明 */
-  errorMessage: text('error_message'),
-  /** 关联的 BullMQ 异步任务 ID */
-  jobId: text('job_id'),
-  /** 受控源码文件计数 */
-  fileCount: integer('file_count').notNull().default(0),
-  /** 工作区创建时间 */
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  /** 工作区最近更新时间 */
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
