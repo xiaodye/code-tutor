@@ -1,0 +1,326 @@
+import type {
+  LessonChangeKind,
+  LessonCitation,
+  LessonDocument,
+  LessonRevisionSummary,
+  LessonSection,
+  LessonStatus,
+} from '@code-tutor/shared';
+import { and, desc, eq } from 'drizzle-orm';
+import type { DatabaseClient } from '../db/client.js';
+import { lessonDocuments, lessonRevisions } from '../db/schema.js';
+
+/** 当会话尚无活教材文档或目标修订版本不存在时抛出的领域异常 */
+export class LessonNotFoundError extends Error {
+  /** 机器可读错误码 */
+  readonly code = 'LESSON_NOT_FOUND';
+
+  constructor(message = '未找到对应的活教材文档或修订版本。') {
+    super(message);
+    this.name = 'LessonNotFoundError';
+  }
+}
+
+function toLessonStatus(raw: string): LessonStatus {
+  if (
+    raw === 'idle' ||
+    raw === 'researching' ||
+    raw === 'streaming' ||
+    raw === 'ready' ||
+    raw === 'error'
+  ) {
+    return raw;
+  }
+  return 'ready';
+}
+
+function toChangeKind(raw: string): LessonChangeKind {
+  if (
+    raw === 'created' ||
+    raw === 'updated' ||
+    raw === 'appended' ||
+    raw === 'inserted' ||
+    raw === 'removed' ||
+    raw === 'undone'
+  ) {
+    return raw;
+  }
+  return 'updated';
+}
+
+function mapLessonRow(row: typeof lessonDocuments.$inferSelect): LessonDocument {
+  return {
+    id: row.id,
+    sessionId: row.sessionId,
+    title: row.title,
+    ...(row.subtitle ? { subtitle: row.subtitle } : {}),
+    ...(row.discipline ? { discipline: row.discipline } : {}),
+    sections: row.sections ?? [],
+    citations: row.citations ?? [],
+    version: row.version,
+    status: toLessonStatus(row.status),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function mapRevisionSummary(row: typeof lessonRevisions.$inferSelect): LessonRevisionSummary {
+  return {
+    id: row.id,
+    version: row.version,
+    summary: row.summary,
+    affectedSectionIds: row.affectedSectionIds ?? [],
+    changeKind: toChangeKind(row.changeKind),
+    turnId: row.turnId ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** 创建或覆盖初版活教材文档的入参 */
+export interface SaveLessonInput {
+  /** 所属学习会话 UUID */
+  sessionId: string;
+  /** 触发写入的助手回合 UUID */
+  turnId?: string | null;
+  /** 活教材主标题 */
+  title: string;
+  /** 可选副标题 */
+  subtitle?: string | null;
+  /** 可选学科分类 */
+  discipline?: string | null;
+  /** 结构化章节数组 */
+  sections: LessonSection[];
+  /** 参考来源清单 */
+  citations: LessonCitation[];
+  /** 变更摘要说明 */
+  summary: string;
+  /** 受影响的章节 sectionId 列表 */
+  affectedSectionIds: string[];
+  /** 变更动作类型 */
+  changeKind: LessonChangeKind;
+  /** 文档状态（默认 ready） */
+  status?: LessonStatus;
+}
+
+/**
+ * 创建基于 PostgreSQL + Drizzle ORM 的活教材文档与修订快照仓储。
+ * @param database PostgreSQL 客户端实例
+ * @returns
+ */
+export function createLessonRepository(database: DatabaseClient) {
+  const { db } = database;
+
+  return {
+    /**
+     * 读取指定会话的当前主活教材文档；无则返回 null。
+     * @param sessionId 会话 UUID
+     * @returns
+     */
+    async getBySessionId(sessionId: string): Promise<LessonDocument | null> {
+      const rows = await db
+        .select()
+        .from(lessonDocuments)
+        .where(eq(lessonDocuments.sessionId, sessionId))
+        .limit(1);
+      const row = rows[0];
+      return row ? mapLessonRow(row) : null;
+    },
+
+    /**
+     * 按版本号倒序列出指定会话活教材的修订历史摘要。
+     * @param sessionId 会话 UUID
+     * @returns
+     */
+    async listRevisions(sessionId: string): Promise<LessonRevisionSummary[]> {
+      const rows = await db
+        .select()
+        .from(lessonRevisions)
+        .where(eq(lessonRevisions.sessionId, sessionId))
+        .orderBy(desc(lessonRevisions.version));
+      return rows.map(mapRevisionSummary);
+    },
+
+    /**
+     * 在单事务中创建或推进活教材版本，并同步写入修订快照供一键撤销与回溯。
+     * @param input 活教材写入内容与变更元信息
+     * @returns 更新后的活教材文档与新生成的修订摘要
+     */
+    async saveLessonWithRevision(
+      input: SaveLessonInput,
+    ): Promise<{ lesson: LessonDocument; revision: LessonRevisionSummary }> {
+      return db.transaction(async (tx) => {
+        const existingRows = await tx
+          .select()
+          .from(lessonDocuments)
+          .where(eq(lessonDocuments.sessionId, input.sessionId))
+          .limit(1);
+        const existing = existingRows[0];
+        const now = new Date();
+
+        let saved: typeof lessonDocuments.$inferSelect | undefined;
+        if (!existing) {
+          const [inserted] = await tx
+            .insert(lessonDocuments)
+            .values({
+              sessionId: input.sessionId,
+              title: input.title,
+              subtitle: input.subtitle ?? null,
+              discipline: input.discipline ?? null,
+              sections: input.sections,
+              citations: input.citations,
+              version: 1,
+              status: input.status ?? 'ready',
+              updatedAt: now,
+            })
+            .returning();
+          saved = inserted;
+        } else {
+          const [updated] = await tx
+            .update(lessonDocuments)
+            .set({
+              title: input.title,
+              subtitle: input.subtitle ?? existing.subtitle,
+              discipline: input.discipline ?? existing.discipline,
+              sections: input.sections,
+              citations: input.citations,
+              version: existing.version + 1,
+              status: input.status ?? 'ready',
+              updatedAt: now,
+            })
+            .where(eq(lessonDocuments.id, existing.id))
+            .returning();
+          saved = updated;
+        }
+
+        if (!saved) {
+          throw new Error('Failed to persist lesson document');
+        }
+
+        const [revisionRow] = await tx
+          .insert(lessonRevisions)
+          .values({
+            lessonId: saved.id,
+            sessionId: input.sessionId,
+            turnId: input.turnId ?? null,
+            version: saved.version,
+            title: saved.title,
+            subtitle: saved.subtitle,
+            discipline: saved.discipline,
+            sections: saved.sections,
+            citations: saved.citations,
+            summary: input.summary,
+            affectedSectionIds: input.affectedSectionIds,
+            changeKind: input.changeKind,
+            createdAt: now,
+          })
+          .returning();
+
+        if (!revisionRow) {
+          throw new Error('Failed to persist lesson revision');
+        }
+
+        return {
+          lesson: mapLessonRow(saved),
+          revision: mapRevisionSummary(revisionRow),
+        };
+      });
+    },
+
+    /**
+     * 恢复活教材至指定历史版本号（若未传目标版本号则默认回退到上一版本），并写入新的 `undone` 快照保证历史可审计。
+     * @param sessionId 会话 UUID
+     * @param targetVersion 可选目标历史版本号
+     * @returns 恢复后的活教材文档与修订摘要
+     */
+    async restoreRevision(
+      sessionId: string,
+      targetVersion?: number,
+    ): Promise<{
+      lesson: LessonDocument;
+      revision: LessonRevisionSummary;
+      affectedSectionIds: string[];
+    }> {
+      return db.transaction(async (tx) => {
+        const currentRows = await tx
+          .select()
+          .from(lessonDocuments)
+          .where(eq(lessonDocuments.sessionId, sessionId))
+          .limit(1);
+        const current = currentRows[0];
+        if (!current) {
+          throw new LessonNotFoundError(`会话 ${sessionId} 尚无活教材文档`);
+        }
+
+        const targetVer = targetVersion ?? current.version - 1;
+        if (targetVer < 1) {
+          throw new LessonNotFoundError('当前已是最初版本，无法继续撤销');
+        }
+
+        const snapRows = await tx
+          .select()
+          .from(lessonRevisions)
+          .where(
+            and(eq(lessonRevisions.lessonId, current.id), eq(lessonRevisions.version, targetVer)),
+          )
+          .limit(1);
+        const snap = snapRows[0];
+        if (!snap) {
+          throw new LessonNotFoundError(`未找到活教材版本 v${targetVer}`);
+        }
+
+        const now = new Date();
+        const nextVersion = current.version + 1;
+        const [updated] = await tx
+          .update(lessonDocuments)
+          .set({
+            title: snap.title,
+            subtitle: snap.subtitle,
+            discipline: snap.discipline,
+            sections: snap.sections,
+            citations: snap.citations,
+            version: nextVersion,
+            status: 'ready',
+            updatedAt: now,
+          })
+          .where(eq(lessonDocuments.id, current.id))
+          .returning();
+
+        if (!updated) {
+          throw new Error('Failed to restore lesson revision');
+        }
+
+        const affectedSectionIds = snap.sections.map((s) => s.sectionId);
+        const [revisionRow] = await tx
+          .insert(lessonRevisions)
+          .values({
+            lessonId: current.id,
+            sessionId,
+            turnId: null,
+            version: nextVersion,
+            title: snap.title,
+            subtitle: snap.subtitle,
+            discipline: snap.discipline,
+            sections: snap.sections,
+            citations: snap.citations,
+            summary: `已撤销并恢复至 v${targetVer} 内容`,
+            affectedSectionIds,
+            changeKind: 'undone',
+            createdAt: now,
+          })
+          .returning();
+
+        if (!revisionRow) {
+          throw new Error('Failed to record undo revision');
+        }
+
+        return {
+          lesson: mapLessonRow(updated),
+          revision: mapRevisionSummary(revisionRow),
+          affectedSectionIds,
+        };
+      });
+    },
+  };
+}
+
+/** 活教材文档仓储实例类型 */
+export type LessonRepository = ReturnType<typeof createLessonRepository>;

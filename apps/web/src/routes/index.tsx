@@ -45,6 +45,7 @@ function LivingTextbookStage() {
     clearScrollToSection,
     sessionLabs,
     activeLab,
+    sessionLesson,
     selectLab,
     healing,
     handleSandboxRuntimeError,
@@ -93,11 +94,11 @@ function LivingTextbookStage() {
         ]
       : sessionLabs.map((lab) => ({
           id: lab.id,
-          sectionId: 'lab',
+          sectionId: lab.sectionId || 'lab',
           title: lab.title,
           objective: lab.objective || '交互式实验课件',
           status: lab.status,
-          version: 1,
+          version: lab.version ?? 1,
           html: lab.html,
         }));
 
@@ -245,17 +246,35 @@ function LivingTextbookStage() {
       ) : null}
 
       <div className="min-h-0 flex-1">
-        <SandboxFrame
-          key={frameKey}
-          html={labHtml}
-          title={labTitle}
-          theme={theme}
-          onSyncState={recordSyncState}
-          onMilestone={recordMilestone}
-          onRuntimeError={
-            usingGeneratedLab ? (err) => void handleSandboxRuntimeError(err) : undefined
-          }
-        />
+        {activeLab?.status === 'generating' && !activeLab.html ? (
+          <div
+            data-testid="lab-generating-view"
+            className="flex h-full flex-col items-center justify-center bg-[var(--ct-canvas-bg)] px-6 text-center"
+          >
+            <Loader2
+              className="h-7 w-7 animate-spin text-[var(--ct-accent-ink)]"
+              strokeWidth={1.75}
+            />
+            <h3 className="mt-4 text-sm font-medium text-[var(--ct-text)]">
+              交互实验构建中…（{activeLab.title}）
+            </h3>
+            <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
+              后台独立模型子调用正在生成交互实验沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
+            </p>
+          </div>
+        ) : (
+          <SandboxFrame
+            key={frameKey}
+            html={labHtml}
+            title={labTitle}
+            theme={theme}
+            onSyncState={recordSyncState}
+            onMilestone={recordMilestone}
+            onRuntimeError={
+              usingGeneratedLab ? (err) => void handleSandboxRuntimeError(err) : undefined
+            }
+          />
+        )}
       </div>
     </div>
   );
@@ -275,6 +294,8 @@ function LivingTextbookStage() {
     </div>
   );
 
+  const activeLessonDoc = activeSessionKind === 'demo' ? demoLesson.document : sessionLesson;
+
   return (
     <div
       data-testid="stage-view-lab"
@@ -282,9 +303,9 @@ function LivingTextbookStage() {
       className="relative flex h-full min-h-0 flex-col"
     >
       {effectiveMode === 'reading' ? (
-        activeSessionKind === 'demo' ? (
+        activeLessonDoc ? (
           <LivingTextbookReader
-            lesson={demoLesson.document}
+            lesson={activeLessonDoc}
             labs={anchoredLabs}
             activeLabId={activeAnchoredLabId}
             theme={theme}
@@ -307,9 +328,9 @@ function LivingTextbookStage() {
           className="flex h-full min-h-0 flex-1 flex-col lg:flex-row"
         >
           <div className="flex min-h-0 min-w-0 flex-1 border-b border-[var(--ct-border)] lg:border-r lg:border-b-0">
-            {activeSessionKind === 'demo' ? (
+            {activeLessonDoc ? (
               <LivingTextbookReader
-                lesson={demoLesson.document}
+                lesson={activeLessonDoc}
                 labs={anchoredLabs}
                 activeLabId={activeAnchoredLabId}
                 theme={theme}

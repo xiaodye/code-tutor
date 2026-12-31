@@ -164,6 +164,22 @@ export const learningTurns = pgTable('learning_turns', {
     >()
     .notNull()
     .default([]),
+  /** 本回合产生的活教材或实验变更定位卡数组（JSONB） */
+  changeCards: jsonb('change_cards')
+    .$type<
+      Array<{
+        cardId: string;
+        targetType: 'lesson' | 'lab';
+        sectionId?: string;
+        sectionTitle?: string;
+        labId?: string;
+        version?: number;
+        summary: string;
+        changeKind: 'created' | 'updated' | 'appended' | 'inserted' | 'removed' | 'undone';
+      }>
+    >()
+    .notNull()
+    .default([]),
   /** 本回合新生成或关联的交互课件主键（UUID，可为空） */
   labId: uuid('lab_id'),
   /** 里程碑主动唤醒类型（可为空） */
@@ -188,6 +204,10 @@ export const interactiveLabs = pgTable('interactive_labs', {
   turnId: uuid('turn_id'),
   /** 课件展示标题 */
   title: text('title').notNull(),
+  /** 锚定在活教材中的所属章节标识 */
+  sectionId: text('section_id').notNull().default('lab'),
+  /** 课件当前版本号（从 1 起递增） */
+  version: integer('version').notNull().default(1),
   /** 课件核心教学目标摘要 */
   objective: text('objective').notNull().default(''),
   /** 原始课件生成需求（供 Self-Healing 自修复子调用携带） */
@@ -208,4 +228,111 @@ export const interactiveLabs = pgTable('interactive_labs', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   /** 课件最近更新时间 */
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** 活教材主文档表（单会话 1:1 绑定，作为当前会话结构化知识唯一真相源） */
+export const lessonDocuments = pgTable('lesson_documents', {
+  /** 活教材文档主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属学习会话外键（唯一约束，级联删除） */
+  sessionId: uuid('session_id')
+    .notNull()
+    .unique()
+    .references(() => learningSessions.id, { onDelete: 'cascade' }),
+  /** 活教材主标题 */
+  title: text('title').notNull(),
+  /** 副标题或导读摘要 */
+  subtitle: text('subtitle'),
+  /** 所属学科分类标签 */
+  discipline: text('discipline'),
+  /** 有序结构化章节数组（JSONB） */
+  sections: jsonb('sections')
+    .$type<
+      Array<{
+        sectionId: string;
+        title: string;
+        level: 1 | 2 | 3;
+        markdown: string;
+      }>
+    >()
+    .notNull()
+    .default([]),
+  /** 文末参考来源与行内引用清单（JSONB） */
+  citations: jsonb('citations')
+    .$type<
+      Array<{
+        index: number;
+        title: string;
+        url: string;
+        domain: string;
+        snippet?: string;
+      }>
+    >()
+    .notNull()
+    .default([]),
+  /** 当前活教材修订版本号（从 1 起递增） */
+  version: integer('version').notNull().default(1),
+  /** 文档生成状态（idle | researching | streaming | ready | error） */
+  status: text('status').notNull().default('ready'),
+  /** 创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** 最近更新时间 */
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** 活教材修订快照表（用于一键撤销、历史版本回溯与变更定位） */
+export const lessonRevisions = pgTable('lesson_revisions', {
+  /** 修订快照主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属活教材文档外键（级联删除） */
+  lessonId: uuid('lesson_id')
+    .notNull()
+    .references(() => lessonDocuments.id, { onDelete: 'cascade' }),
+  /** 所属学习会话外键（级联删除） */
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => learningSessions.id, { onDelete: 'cascade' }),
+  /** 触发本次修订的助手回合主键（可为空） */
+  turnId: uuid('turn_id'),
+  /** 对应修订版本号 */
+  version: integer('version').notNull(),
+  /** 快照时的文档主标题 */
+  title: text('title').notNull(),
+  /** 快照时的副标题 */
+  subtitle: text('subtitle'),
+  /** 快照时的学科标签 */
+  discipline: text('discipline'),
+  /** 快照时的有序章节列表（JSONB） */
+  sections: jsonb('sections')
+    .$type<
+      Array<{
+        sectionId: string;
+        title: string;
+        level: 1 | 2 | 3;
+        markdown: string;
+      }>
+    >()
+    .notNull()
+    .default([]),
+  /** 快照时的参考来源列表（JSONB） */
+  citations: jsonb('citations')
+    .$type<
+      Array<{
+        index: number;
+        title: string;
+        url: string;
+        domain: string;
+        snippet?: string;
+      }>
+    >()
+    .notNull()
+    .default([]),
+  /** 变更摘要说明 */
+  summary: text('summary').notNull().default(''),
+  /** 本次修订受影响的章节 sectionId 列表（JSONB） */
+  affectedSectionIds: jsonb('affected_section_ids').$type<string[]>().notNull().default([]),
+  /** 变更动作类型（created | updated | appended | inserted | removed | undone） */
+  changeKind: text('change_kind').notNull().default('created'),
+  /** 快照创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });

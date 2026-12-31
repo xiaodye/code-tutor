@@ -4,6 +4,7 @@ import type {
   InteractiveLab,
   InteractiveLabStatus,
   LearningSession,
+  LessonChangeCard,
   MilestoneKind,
   ModelProvider,
   ResearchStepRecord,
@@ -14,7 +15,13 @@ import type {
 } from '@code-tutor/shared';
 import { asc, desc, eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
-import { interactiveLabs, learningSessions, learningTurns } from '../db/schema.js';
+import {
+  interactiveLabs,
+  learningSessions,
+  learningTurns,
+  lessonDocuments,
+  lessonRevisions,
+} from '../db/schema.js';
 
 /** 当目标学习会话不存在时抛出的领域异常 */
 export class SessionNotFoundError extends Error {
@@ -76,7 +83,7 @@ function toMilestoneKind(raw: string | null): MilestoneKind | null {
 }
 
 function toLabStatus(raw: string): InteractiveLabStatus {
-  if (raw === 'ready' || raw === 'healing' || raw === 'failed') return raw;
+  if (raw === 'generating' || raw === 'ready' || raw === 'healing' || raw === 'failed') return raw;
   return 'ready';
 }
 
@@ -102,6 +109,7 @@ function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
     status: toTurnStatus(row.status),
     toolCalls: row.toolCalls ?? [],
     researchSteps: row.researchSteps ?? [],
+    changeCards: row.changeCards ?? [],
     labId: row.labId ?? null,
     milestoneKind: toMilestoneKind(row.milestoneKind),
     snapshot: row.snapshot ?? null,
@@ -116,6 +124,8 @@ function mapLabRow(row: typeof interactiveLabs.$inferSelect): InteractiveLab {
     sessionId: row.sessionId,
     turnId: row.turnId ?? null,
     title: row.title,
+    sectionId: row.sectionId || 'lab',
+    version: row.version || 1,
     objective: row.objective,
     prompt: row.prompt,
     html: row.html,
@@ -192,7 +202,7 @@ export function createSessionRepository(database: DatabaseClient) {
       const session = await this.getSessionById(id);
       if (!session) throw new SessionNotFoundError(id);
 
-      const [turnRows, labRows] = await Promise.all([
+      const [turnRows, labRows, lessonRows, revisionRows] = await Promise.all([
         db
           .select()
           .from(learningTurns)
@@ -203,12 +213,57 @@ export function createSessionRepository(database: DatabaseClient) {
           .from(interactiveLabs)
           .where(eq(interactiveLabs.sessionId, id))
           .orderBy(desc(interactiveLabs.createdAt)),
+        db.select().from(lessonDocuments).where(eq(lessonDocuments.sessionId, id)).limit(1),
+        db
+          .select()
+          .from(lessonRevisions)
+          .where(eq(lessonRevisions.sessionId, id))
+          .orderBy(desc(lessonRevisions.version)),
       ]);
 
+      const lessonRow = lessonRows[0];
       return {
         session,
         turns: turnRows.map(mapTurnRow),
         labs: labRows.map(mapLabRow),
+        lesson: lessonRow
+          ? {
+              id: lessonRow.id,
+              sessionId: lessonRow.sessionId,
+              title: lessonRow.title,
+              ...(lessonRow.subtitle ? { subtitle: lessonRow.subtitle } : {}),
+              ...(lessonRow.discipline ? { discipline: lessonRow.discipline } : {}),
+              sections: lessonRow.sections ?? [],
+              citations: lessonRow.citations ?? [],
+              version: lessonRow.version,
+              status:
+                lessonRow.status === 'idle' ||
+                lessonRow.status === 'researching' ||
+                lessonRow.status === 'streaming' ||
+                lessonRow.status === 'ready' ||
+                lessonRow.status === 'error'
+                  ? lessonRow.status
+                  : 'ready',
+              updatedAt: lessonRow.updatedAt.toISOString(),
+            }
+          : null,
+        lessonRevisions: revisionRows.map((rev) => ({
+          id: rev.id,
+          version: rev.version,
+          summary: rev.summary,
+          affectedSectionIds: rev.affectedSectionIds ?? [],
+          changeKind:
+            rev.changeKind === 'created' ||
+            rev.changeKind === 'updated' ||
+            rev.changeKind === 'appended' ||
+            rev.changeKind === 'inserted' ||
+            rev.changeKind === 'removed' ||
+            rev.changeKind === 'undone'
+              ? rev.changeKind
+              : 'updated',
+          turnId: rev.turnId ?? null,
+          createdAt: rev.createdAt.toISOString(),
+        })),
       };
     },
 
@@ -298,6 +353,7 @@ export function createSessionRepository(database: DatabaseClient) {
         status?: TurnStatus;
         toolCalls?: TurnToolCallRecord[];
         researchSteps?: ResearchStepRecord[];
+        changeCards?: LessonChangeCard[];
         labId?: string | null;
       },
     ): Promise<TurnRecord | null> {
@@ -336,9 +392,12 @@ export function createSessionRepository(database: DatabaseClient) {
       sessionId: string;
       turnId?: string | null;
       title: string;
+      sectionId?: string;
       objective: string;
       prompt: string;
       html: string;
+      status?: InteractiveLabStatus;
+      version?: number;
       maxRepairs?: number;
     }): Promise<InteractiveLab> {
       return db.transaction(async (tx) => {
@@ -348,11 +407,13 @@ export function createSessionRepository(database: DatabaseClient) {
             sessionId: input.sessionId,
             turnId: input.turnId ?? null,
             title: input.title,
+            sectionId: input.sectionId ?? 'lab',
+            version: input.version ?? 1,
             objective: input.objective,
             prompt: input.prompt,
             html: input.html,
             maxRepairs: input.maxRepairs ?? 2,
-            status: 'ready',
+            status: input.status ?? 'ready',
           })
           .returning();
         if (!inserted) throw new Error('Failed to create interactive lab');
@@ -390,6 +451,11 @@ export function createSessionRepository(database: DatabaseClient) {
     async updateLab(
       labId: string,
       patch: {
+        title?: string;
+        sectionId?: string;
+        version?: number;
+        objective?: string;
+        prompt?: string;
         html?: string;
         snapshot?: BridgeSnapshot | null;
         repairCount?: number;

@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import { BridgeSnapshotSchema, MilestoneKindSchema } from './bridge.js';
+import {
+  LessonChangeCardSchema,
+  LessonChangeKindSchema,
+  LessonDocumentSchema,
+  LessonRevisionSummarySchema,
+  LessonStreamDeltaSchema,
+} from './lesson.js';
 
 /** 支持的大模型提供商枚举（含本地 Ollama） */
 export const ModelProviderSchema = z.enum(['openai', 'anthropic', 'gemini', 'deepseek', 'ollama']);
@@ -26,7 +33,7 @@ export const TurnStatusSchema = z.enum(['streaming', 'completed', 'aborted', 'er
 export type TurnStatus = z.infer<typeof TurnStatusSchema>;
 
 /** 交互课件当前运行状态枚举 */
-export const InteractiveLabStatusSchema = z.enum(['ready', 'healing', 'failed']);
+export const InteractiveLabStatusSchema = z.enum(['generating', 'ready', 'healing', 'failed']);
 /** 交互课件运行状态类型 */
 export type InteractiveLabStatus = z.infer<typeof InteractiveLabStatusSchema>;
 
@@ -81,6 +88,10 @@ export const InteractiveLabSchema = z.object({
   turnId: z.string().uuid().nullable(),
   /** 面向学习者展示的课件标题 */
   title: z.string().min(1),
+  /** 锚定在活教材中的所属章节标识 */
+  sectionId: z.string().min(1).default('lab'),
+  /** 课件当前版本号（从 1 起递增） */
+  version: z.number().int().positive().default(1),
   /** 课件对应的核心教学目标摘要 */
   objective: z.string(),
   /** 触发独立子调用生成该课件的原始需求说明 */
@@ -128,6 +139,8 @@ export const TurnRecordSchema = z.object({
   toolCalls: z.array(TurnToolCallRecordSchema),
   /** 本回合自主联网调研轨迹清单 */
   researchSteps: z.array(ResearchStepRecordSchema).default([]),
+  /** 本回合触发的活教材/课件变更定位卡清单 */
+  changeCards: z.array(LessonChangeCardSchema).default([]),
   /** 本回合关联或新生成的交互课件 ID */
   labId: z.string().uuid().nullable(),
   /** 若为里程碑唤醒回合，记录对应里程碑类型 */
@@ -182,6 +195,10 @@ export const SessionDetailResponseSchema = z.object({
   turns: z.array(TurnRecordSchema),
   /** 该会话历史上生成的所有交互课件列表（含 HTML 供随时重开） */
   labs: z.array(InteractiveLabSchema),
+  /** 当前会话关联的主活教材文档（无则为 null） */
+  lesson: LessonDocumentSchema.nullable().default(null),
+  /** 活教材修订快照摘要列表（按版本号倒序） */
+  lessonRevisions: z.array(LessonRevisionSummarySchema).default([]),
 });
 /** 学习会话详情响应 */
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>;
@@ -311,6 +328,36 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     type: z.literal('research_step'),
     /** 当前调研步骤记录 */
     step: ResearchStepRecordSchema,
+  }),
+  z.object({
+    /** 活教材首轮构建实时流式增量事件 */
+    type: z.literal('lesson_stream_delta'),
+    /** 本次增量字段 */
+    delta: LessonStreamDeltaSchema,
+  }),
+  z.object({
+    /** 活教材初版落盘、局部修订或撤销后的完整状态广播事件 */
+    type: z.literal('lesson_updated'),
+    /** 最新完整活教材文档 */
+    lesson: LessonDocumentSchema,
+    /** 本次变更涉及的章节 sectionId 列表 */
+    affectedSectionIds: z.array(z.string()),
+    /** 变更动作类型 */
+    changeKind: LessonChangeKindSchema,
+    /** 面向用户的变更摘要 */
+    summary: z.string(),
+  }),
+  z.object({
+    /** 对话流内渲染的可点击变更定位卡事件 */
+    type: z.literal('lesson_change_card'),
+    /** 变更定位卡详情 */
+    card: LessonChangeCardSchema,
+  }),
+  z.object({
+    /** 文内交互实验骨架占位已创建事件（后台独立子调用异步生成中） */
+    type: z.literal('lab_placeholder_created'),
+    /** 处于 generating 状态的占位课件实体 */
+    lab: InteractiveLabSchema,
   }),
   z.object({
     /** 独立子调用成功生成交互课件事件 */

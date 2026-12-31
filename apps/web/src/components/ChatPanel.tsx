@@ -1,6 +1,7 @@
 import { Button } from '@heroui/react';
 import { useNavigate } from '@tanstack/react-router';
 import {
+  BookOpen,
   Brain,
   FlaskConical,
   KeyRound,
@@ -45,6 +46,8 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
     stopStreaming,
     activeDemo,
     selectLab,
+    setStageMode,
+    requestScrollToSection,
     bridge,
   } = useWorkbench();
   const [draft, setDraft] = useState('');
@@ -197,7 +200,53 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 {msg.text ? msg.text : msg.status === 'streaming' ? '思考与生成中' : ''}
               </p>
 
-              {msg.labId ? (
+              {msg.changeCards && msg.changeCards.length > 0 ? (
+                <div data-testid="lesson-change-cards" className="mt-3 space-y-1.5">
+                  {msg.changeCards.map((card) => (
+                    <button
+                      key={card.cardId}
+                      type="button"
+                      data-testid={`lesson-change-card-${card.cardId}`}
+                      onClick={() => {
+                        if (card.targetType === 'lab' && card.labId) {
+                          selectLab(card.labId);
+                          setStageMode('lab');
+                          void navigate({ to: '/' });
+                        } else if (card.sectionId) {
+                          requestScrollToSection(card.sectionId);
+                          void navigate({ to: '/' });
+                        } else {
+                          setStageMode('reading');
+                          void navigate({ to: '/' });
+                        }
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--ct-accent)]/25 bg-[var(--ct-surface)] px-3 py-2 text-left text-xs transition-colors hover:border-[var(--ct-accent)] hover:bg-[var(--ct-accent-soft)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {card.targetType === 'lab' ? (
+                          <FlaskConical
+                            className="h-3.5 w-3.5 shrink-0 text-[var(--ct-accent-ink)]"
+                            strokeWidth={1.5}
+                          />
+                        ) : (
+                          <BookOpen
+                            className="h-3.5 w-3.5 shrink-0 text-[var(--ct-accent-ink)]"
+                            strokeWidth={1.5}
+                          />
+                        )}
+                        <span className="truncate font-medium text-[var(--ct-text)]">
+                          {card.summary}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-[var(--ct-accent-ink)]">
+                        {card.version ? `v${card.version} →` : '定位 →'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {msg.labId && !(msg.changeCards ?? []).some((c) => c.targetType === 'lab') ? (
                 <div className="mt-3">
                   <Button
                     size="sm"
