@@ -1,17 +1,33 @@
 import { TUTOR_BRIDGE_PROTOCOL, TUTOR_BRIDGE_VERSION, type ThemeMode } from '@code-tutor/shared';
+import { SANDBOX_DESIGN_KIT_CSS, SANDBOX_TRAILING_GUARDRAIL } from './design-kit';
 import { formatCssVarBlock } from './theme-tokens';
 
+/** 构建安全交互课件沙箱 `srcDoc` 文档所需的输入参数 */
 export interface BuildSandboxSrcDocInput {
+  /** 单文件交互式课件 HTML 源码 */
   html: string;
+  /** 宿主当前明暗主题（dark / light） */
   theme: ThemeMode;
+  /** 当前 iframe 实例专属随机通信令牌 */
   channelToken: string;
+  /** 宿主离线 vendor 静态资源根路径（如 `http://localhost:4000`） */
   assetBaseUrl: string;
 }
 
+/**
+ * 安全序列化内联脚本 JSON 字面量，避免 `<` 提前闭合 `<script>` 标签。
+ * @param value
+ * @returns
+ */
 function escapeInlineScriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
+/**
+ * 构造注入沙箱 `<head>` 顶部的主题变量、Design Kit 样式、离线依赖与 TutorBridge 运行时脚本。
+ * @param input
+ * @returns
+ */
 function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
   const base = input.assetBaseUrl.replace(/\/$/, '');
   const protocolJson = escapeInlineScriptJson(TUTOR_BRIDGE_PROTOCOL);
@@ -22,16 +38,7 @@ function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
   return `
 <style id="codetutor-sandbox-theme">
 ${formatCssVarBlock(input.theme)}
-*, *::before, *::after { box-sizing: border-box; }
-html, body {
-  margin: 0;
-  padding: 0;
-  min-height: 100%;
-  background: var(--ct-canvas-bg);
-  color: var(--ct-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "PingFang SC", sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
+${SANDBOX_DESIGN_KIT_CSS}
 </style>
 <link rel="stylesheet" href="${base}/vendor/katex/katex.min.css" />
 <script src="${base}/vendor/katex/katex.min.js"></script>
@@ -148,22 +155,44 @@ html, body {
 </script>`;
 }
 
+/**
+ * 将尾部主题护栏安全插入文档末尾（优先位于最后一个 `</body>` 或 `</html>` 之前，确保在课件自身样式之后生效）。
+ * @param doc 已注入头部脚本的完整 HTML 文档
+ * @returns
+ */
+function appendTrailingGuardrail(doc: string): string {
+  const lastBodyClose = doc.search(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i);
+  if (lastBodyClose >= 0) {
+    return `${doc.slice(0, lastBodyClose)}${SANDBOX_TRAILING_GUARDRAIL}\n${doc.slice(lastBodyClose)}`;
+  }
+  const lastHtmlClose = doc.search(/<\/html\s*>(?![\s\S]*<\/html\s*>)/i);
+  if (lastHtmlClose >= 0) {
+    return `${doc.slice(0, lastHtmlClose)}${SANDBOX_TRAILING_GUARDRAIL}\n${doc.slice(lastHtmlClose)}`;
+  }
+  return `${doc}${SANDBOX_TRAILING_GUARDRAIL}`;
+}
+
+/**
+ * 构建最终交付安全 `iframe srcDoc` 的完整 HTML 文档：
+ * 头部注入宿主主题 CSS 变量、同源 Design Kit 样式、离线渲染库与 TutorBridge 通信桥，
+ * 文档尾部追加根画布明暗主题护栏。
+ * @param input
+ * @returns
+ */
 export function buildSandboxSrcDoc(input: BuildSandboxSrcDocInput): string {
   const injectedHead = buildInjectedHead(input);
   const raw = input.html.trim();
 
+  let assembled: string;
   if (/<head[\s>]/i.test(raw)) {
-    return raw.replace(/<head([^>]*)>/i, `<head$1>${injectedHead}`);
-  }
-
-  if (/<html[\s>]/i.test(raw)) {
-    return raw.replace(
+    assembled = raw.replace(/<head([^>]*)>/i, `<head$1>${injectedHead}`);
+  } else if (/<html[\s>]/i.test(raw)) {
+    assembled = raw.replace(
       /<html([^>]*)>/i,
       `<html$1 data-theme="${input.theme}"><head>${injectedHead}</head>`,
     );
-  }
-
-  return `<!DOCTYPE html>
+  } else {
+    assembled = `<!DOCTYPE html>
 <html lang="zh-CN" data-theme="${input.theme}">
 <head>
 <meta charset="UTF-8" />
@@ -174,4 +203,7 @@ ${injectedHead}
 ${raw}
 </body>
 </html>`;
+  }
+
+  return appendTrailingGuardrail(assembled);
 }

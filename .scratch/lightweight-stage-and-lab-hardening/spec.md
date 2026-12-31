@@ -1,6 +1,6 @@
 # 一版轻量化舞台、本地 SearXNG 可用性与交互式课件加固规格说明书
 
-Status: in-progress
+Status: done
 
 ## Problem Statement
 
