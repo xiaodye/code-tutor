@@ -1,6 +1,6 @@
 # 移除「源码对照」模块与双舞台产品收敛规格说明书
 
-Status: ready-for-agent
+Status: implemented
 
 ## Problem Statement
 

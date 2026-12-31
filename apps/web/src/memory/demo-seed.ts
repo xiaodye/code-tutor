@@ -88,10 +88,10 @@ export const PREBUILT_DEMO_MEMORY_GRAPH: MemoryGraphResponse = {
         {
           id: 'ev-demo-4',
           conceptId: 'demo-relaxation',
-          source: '源码精读 · dijkstra.ts',
+          source: 'Dijkstra 实验 · 对话复盘',
           verdict: 'learning',
-          summary: '对 relaxEdge 在负权边场景下贪心失效的原因解释尚不完整。',
-          payload: { file: 'src/graph/dijkstra.ts' },
+          summary: '对边松弛在负权边场景下贪心失效的原因解释尚不完整。',
+          payload: { demo: 'dijkstra', topic: 'negative-weight-edges' },
           createdAt: '2026-12-29T12:00:00.000Z',
         },
       ],
