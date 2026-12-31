@@ -1,4 +1,3 @@
-import type { DemoId } from '@code-tutor/shared';
 import { Link, createFileRoute, redirect } from '@tanstack/react-router';
 import {
   ArrowRight,
@@ -159,7 +158,7 @@ function DemoCard({ demo, index }: { demo: (typeof DEMO_CATALOG_LIST)[number]; i
   return (
     <Link
       to="/app"
-      search={{ demo: demo.id as DemoId }}
+      search={{ demo: demo.id }}
       data-testid={`landing-demo-${demo.id}`}
       className={`group flex min-w-0 flex-col rounded-2xl border border-(--ct-border) bg-(--ct-surface) p-5 transition-colors hover:border-(--ct-border-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent) ${
         index < 3 ? 'lg:col-span-2' : 'lg:col-span-3'
@@ -188,7 +187,7 @@ function DemoCard({ demo, index }: { demo: (typeof DEMO_CATALOG_LIST)[number]; i
 }
 
 function LandingPage() {
-  const { toggle } = useLandingTheme();
+  const { resolved, toggle } = useLandingTheme();
   const isClient = useIsClient();
 
   return (
@@ -252,8 +251,8 @@ function LandingPage() {
               data-testid="landing-theme-toggle"
               onClick={toggle}
               disabled={!isClient}
-              aria-label="切换明暗主题"
-              title="切换明暗主题"
+              aria-label={resolved === 'dark' ? '切换到浅色主题' : '切换到深色主题'}
+              title={resolved === 'dark' ? '切换到浅色主题' : '切换到深色主题'}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-(--ct-border) bg-(--ct-surface) text-(--ct-text-2) transition-colors hover:border-(--ct-border-strong) hover:text-(--ct-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent) disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Sun className="landing-theme-icon-sun h-4 w-4" strokeWidth={1.5} />

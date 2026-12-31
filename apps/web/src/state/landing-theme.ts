@@ -1,13 +1,17 @@
 import type { ThemeMode } from '@code-tutor/shared';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import {
   applyThemeToDocument,
   readSystemTheme,
+  resolveThemeMode,
   subscribeSystemTheme,
   THEME_STORAGE_KEY,
   useThemeStore,
   type ThemePreference,
 } from './theme-store';
+
+// 服务端渲染阶段使用 useEffect，避免 React 输出 useLayoutEffect 警告；客户端在绘制前同步读写主题
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** 落地页主题解析结果与切换动作 */
 export interface LandingThemeState {
@@ -27,6 +31,14 @@ function readStoredThemePreference(): ThemePreference | null {
   }
 }
 
+function resolveLandingTheme(
+  preference: ThemePreference | null,
+  systemTheme: ThemeMode,
+): ThemeMode {
+  if (preference === null) return 'dark';
+  return resolveThemeMode(preference, systemTheme);
+}
+
 /**
  * 公开落地页专用主题 Hook：无存储偏好时默认深色，显式偏好（含 system）与工作台共享并实时生效，
  * 同时监听系统外观与跨标签页存储变化。
@@ -44,11 +56,14 @@ export function useLandingTheme(): LandingThemeState {
   );
   const setThemePreference = useThemeStore((state) => state.setThemePreference);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     let active = true;
     const sync = () => {
       if (!active) return;
-      setStoredPreference(readStoredThemePreference());
+      const nextPreference = readStoredThemePreference();
+      setStoredPreference(nextPreference);
+      // 在绘制前应用，覆盖从工作台客户端导航回落地页时可能残留的浅色外观
+      applyThemeToDocument(resolveLandingTheme(nextPreference, readSystemTheme()));
     };
     sync();
     void useThemeStore.persist.rehydrate();
@@ -60,11 +75,7 @@ export function useLandingTheme(): LandingThemeState {
   }, []);
 
   const resolved: ThemeMode =
-    storedPreference === 'light' || storedPreference === 'dark'
-      ? storedPreference
-      : storedPreference === 'system'
-        ? systemTheme
-        : 'dark';
+    storedPreference === undefined ? 'dark' : resolveLandingTheme(storedPreference, systemTheme);
 
   useEffect(() => {
     // 偏好尚未读取前不写根节点，避免覆盖内联初始化脚本已应用的正确主题
