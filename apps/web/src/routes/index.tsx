@@ -1,9 +1,11 @@
 import { DemoIdSchema } from '@code-tutor/shared';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAuth } from '../auth/auth-context';
 import { LearningStage } from '../components/LearningStage';
-import { useWorkbench } from '../state/workbench-context';
+import { useSessionListView } from '../query/use-server-state';
+import { useSessionViewState, useWorkbenchActions } from '../state/workbench-provider';
 
 interface LabRouteSearch {
   demo?: string;
@@ -19,14 +21,14 @@ export const Route = createFileRoute('/')({
 function IndexStageRoute() {
   const { demo } = Route.useSearch();
   const { user, authReady } = useAuth();
-  const {
-    sessions,
-    sessionsLoaded,
-    activeDemo,
-    selectDemoSession,
-    enterEmptyLiveState,
-    consumeSuppressAutoRedirect,
-  } = useWorkbench();
+  const { sessions, sessionsLoaded } = useSessionListView();
+  const { activeDemo, selectDemoSession } = useSessionViewState(
+    useShallow((state) => ({
+      activeDemo: state.activeDemo,
+      selectDemoSession: state.selectDemoSession,
+    })),
+  );
+  const { enterEmptyLiveState, consumeSuppressAutoRedirect } = useWorkbenchActions();
   const navigate = useNavigate();
   const handledAutoRedirectRef = useRef(false);
 

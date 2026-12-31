@@ -18,8 +18,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/auth-context';
-import type { ThemePreference } from '../state/theme-storage';
-import { type SettingsTab, useWorkbench } from '../state/workbench-context';
+import { useHealthStatusView, useModelConfigView } from '../query/use-server-state';
+import { useResolvedTheme, useThemeStore, type ThemePreference } from '../state/theme-store';
+import {
+  useChatState,
+  useStageState,
+  useWorkbenchActions,
+  useWorkbenchUiState,
+} from '../state/workbench-provider';
+import type { SettingsTab } from '../state/workbench-store';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -112,7 +119,9 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 }
 
 function SettingsModalDialog({ onClose }: { onClose: () => void }) {
-  const { isHealthDegraded, settingsTab, setSettingsTab } = useWorkbench();
+  const { isHealthDegraded } = useHealthStatusView();
+  const settingsTab = useWorkbenchUiState((state) => state.settingsTab);
+  const setSettingsTab = useWorkbenchUiState((state) => state.setSettingsTab);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -206,7 +215,8 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
 
 function ModelSettingsTab({ onClose }: { onClose: () => void }) {
   const { user, openAuthModal } = useAuth();
-  const { modelConfig, hasModelConfig, saveModelConfig, clearModelConfig } = useWorkbench();
+  const { modelConfig, hasModelConfig } = useModelConfigView();
+  const { saveModelConfig, clearModelConfig } = useWorkbenchActions();
   const [provider, setProvider] = useState<ModelProvider>(modelConfig?.provider ?? 'openai');
   const [modelName, setModelName] = useState(modelConfig?.model ?? 'gpt-4.1');
   const [apiKey, setApiKey] = useState('');
@@ -443,7 +453,9 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
 }
 
 function AppearanceSettingsTab() {
-  const { theme, themePreference, setThemePreference } = useWorkbench();
+  const theme = useResolvedTheme();
+  const themePreference = useThemeStore((state) => state.themePreference);
+  const setThemePreference = useThemeStore((state) => state.setThemePreference);
 
   return (
     <div data-testid="settings-panel-appearance" className="space-y-4">
@@ -567,9 +579,9 @@ function SystemStatusTab() {
     isHealthDegraded,
     isResearchDegraded,
     refreshHealth,
-    totalTokens,
-    bridge,
-  } = useWorkbench();
+  } = useHealthStatusView();
+  const totalTokens = useChatState((state) => state.totalTokens);
+  const bridge = useStageState((state) => state.bridge);
   const { user } = useAuth();
   const [ledgerState, setLedgerState] = useState<{
     userId: string;

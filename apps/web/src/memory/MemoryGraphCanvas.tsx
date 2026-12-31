@@ -28,7 +28,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useIsClient } from '../state/use-is-client';
-import { useWorkbench } from '../state/workbench-context';
+import { useResolvedTheme } from '../state/theme-store';
+import { useSessionViewState, useWorkbenchActions } from '../state/workbench-provider';
 import { computeDagLayout } from './demo-seed';
 import { useMemoryGraph } from './useMemoryGraph';
 
@@ -361,14 +362,11 @@ function resolveBuiltinDemoTarget(slug: string): { demoId: DemoId; sectionId: st
 
 export function MemoryGraphCanvas() {
   const isClient = useIsClient();
-  const {
-    theme,
-    selectDemoSession,
-    selectSession,
-    startTargetedReviewSession,
-    requestScrollToSection,
-    setStageMode,
-  } = useWorkbench();
+  const theme = useResolvedTheme();
+  const selectDemoSession = useSessionViewState((state) => state.selectDemoSession);
+  const requestScrollToSection = useSessionViewState((state) => state.requestScrollToSection);
+  const setStageMode = useSessionViewState((state) => state.setStageMode);
+  const { selectSession, startTargetedReviewSession } = useWorkbenchActions();
   const navigate = useNavigate();
   const {
     graph,
