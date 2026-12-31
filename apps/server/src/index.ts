@@ -16,6 +16,7 @@ await ensureSchema(database.pool).catch((err: unknown) => {
 const app = createApp({
   database,
   redis,
+  labGenTimeoutMs: env.LAB_GEN_TIMEOUT_MS,
   healTimeoutMs: env.LAB_HEAL_TIMEOUT_MS,
   searxngBaseUrl: env.SEARXNG_BASE_URL,
 });

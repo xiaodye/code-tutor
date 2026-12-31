@@ -7,6 +7,7 @@ import { createRedisClient, type RedisClient } from '../src/redis/client.js';
 import type { ResearchServiceDeps } from '../src/services/research.service.js';
 
 export interface IntegrationTestContextOptions {
+  labGenTimeoutMs?: number;
   healTimeoutMs?: number;
   searxngBaseUrl?: string;
   researchOptions?: Omit<ResearchServiceDeps, 'searxngBaseUrl'>;
@@ -33,6 +34,7 @@ export function createIntegrationTestContext(
     database,
     redis,
     llm: fakeLlm,
+    labGenTimeoutMs: options.labGenTimeoutMs,
     healTimeoutMs: options.healTimeoutMs,
     searxngBaseUrl: options.searxngBaseUrl,
     researchOptions: options.researchOptions,

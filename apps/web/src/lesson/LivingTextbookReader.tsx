@@ -35,6 +35,8 @@ interface LivingTextbookReaderProps {
   scrollToSectionId: string | null;
   onSectionScrolled?: () => void;
   onOpenLab: (labId: string) => void;
+  regeneratingLabId?: string | null;
+  onRegenerateLab?: (labId: string) => void;
   recentChange?: RecentChangeMeta | null;
   onDismissRecentChange?: () => void;
   onQuoteSelection?: (quote: LessonSelectionQuote) => void;
@@ -58,6 +60,8 @@ export function LivingTextbookReader({
   scrollToSectionId,
   onSectionScrolled,
   onOpenLab,
+  regeneratingLabId,
+  onRegenerateLab,
   recentChange,
   onDismissRecentChange,
   onQuoteSelection,
@@ -315,7 +319,9 @@ export function LivingTextbookReader({
                       key={lab.id}
                       lab={lab}
                       isActive={activeLabId === lab.id}
+                      isRegenerating={regeneratingLabId === lab.id}
                       onOpenLab={onOpenLab}
+                      onRegenerateLab={onRegenerateLab}
                     />
                   ))}
                 </section>

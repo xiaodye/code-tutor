@@ -1,5 +1,6 @@
 import {
   HealLabInputSchema,
+  RegenerateLabInputSchema,
   SyncLabSnapshotInputSchema,
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
@@ -44,6 +45,33 @@ export function createLabRoutes(labService: LabService) {
     try {
       const updated = await labService.syncSnapshot(id, c.req.valid('json').snapshot);
       return c.json(updated, 200);
+    } catch (err) {
+      if (err instanceof LabNotFoundError) {
+        return c.json({ code: err.code, message: err.message }, 404);
+      }
+      throw err;
+    }
+  });
+
+  router.post('/labs/:id/regenerate', zValidator('json', RegenerateLabInputSchema), async (c) => {
+    const id = c.req.param('id');
+    if (!UuidParamSchema.safeParse(id).success) {
+      return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
+    }
+    try {
+      const input = c.req.valid('json');
+      const result = await labService.regenerateLab(id, input.modelConfig, c.req.raw.signal);
+      if (!result.ok) {
+        return c.json(
+          {
+            code: 'LAB_GENERATION_FAILED',
+            message: result.error,
+            lab: result.lab,
+          },
+          422,
+        );
+      }
+      return c.json(result.lab, 200);
     } catch (err) {
       if (err instanceof LabNotFoundError) {
         return c.json({ code: err.code, message: err.message }, 404);

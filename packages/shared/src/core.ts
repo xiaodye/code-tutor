@@ -99,6 +99,8 @@ export const LlmStreamChunkSchema = z.discriminatedUnion('type', [
   z.object({
     /** 流式输出正常终止事件标识 */
     type: z.literal('done'),
+    /** 可选模型结束原因（stop / length / toolUse，用于识别输出截断） */
+    stopReason: z.enum(['stop', 'length', 'toolUse']).optional(),
   }),
 ]);
 /** LLM 流式响应块联合类型 */

@@ -279,6 +279,14 @@ export const HealLabResultSchema = z.object({
 /** 沙箱自修复结果 */
 export type HealLabResult = z.infer<typeof HealLabResultSchema>;
 
+/** 交互式课件失败后重新生成请求入参 Schema */
+export const RegenerateLabInputSchema = z.object({
+  /** 用于独立生成子调用的模型配置 */
+  modelConfig: ModelConfigSchema,
+});
+/** 交互式课件重新生成请求入参 */
+export type RegenerateLabInput = z.infer<typeof RegenerateLabInputSchema>;
+
 /** 结构化 SSE 流式事件载荷联合 Schema */
 export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
   z.object({

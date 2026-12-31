@@ -8,6 +8,7 @@ import {
   Code2,
   FlaskConical,
   Loader2,
+  RefreshCw,
   RotateCcw,
   X,
 } from 'lucide-react';
@@ -52,6 +53,8 @@ function LivingTextbookStage() {
     healing,
     handleSandboxRuntimeError,
     manualRetryLabHeal,
+    regeneratingLabId,
+    regenerateLab,
     recordSyncState,
     recordMilestone,
   } = useWorkbench();
@@ -99,6 +102,7 @@ function LivingTextbookStage() {
           title: lab.title,
           objective: lab.objective || '交互式课件',
           status: lab.status,
+          lastError: lab.lastError,
           html: lab.html,
         }));
 
@@ -112,9 +116,16 @@ function LivingTextbookStage() {
     setStageMode('lab');
   };
 
+  const showPersistedFailedBanner =
+    usingGeneratedLab &&
+    activeLab?.status === 'failed' &&
+    Boolean(activeLab.html) &&
+    healing.status === 'idle';
+
   const hasLabTopStrip =
     (activeSessionKind === 'live' && sessionLabs.length > 0) ||
-    (usingGeneratedLab && healing.status !== 'idle');
+    (usingGeneratedLab && healing.status !== 'idle') ||
+    showPersistedFailedBanner;
 
   const renderSandboxPane = () => (
     <div data-testid="sandbox-stage-pane" className="flex h-full min-h-0 flex-1 flex-col">
@@ -191,6 +202,50 @@ function LivingTextbookStage() {
             </div>
           ) : null}
 
+          {showPersistedFailedBanner && activeLab ? (
+            <div
+              data-testid="lab-persisted-failed-card"
+              className="flex flex-col gap-3 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] p-3 text-xs text-[var(--ct-text)]"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ct-red)]"
+                  strokeWidth={1.5}
+                />
+                <div>
+                  <p className="font-medium text-[var(--ct-red)]">交互式课件最近一次修复未成功</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--ct-text-2)]">
+                    {activeLab.lastError ||
+                      '可点击「重新生成」重新构建交互式课件，或查看源码排查。'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isDisabled={regeneratingLabId === activeLab.id}
+                  data-testid="lab-regenerate-btn"
+                  onPress={() => void regenerateLab(activeLab.id)}
+                  className="h-8 gap-2 rounded-lg px-3 text-xs font-medium"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>重新生成</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-testid="lab-view-source-btn"
+                  onPress={() => setShowSourceModal(true)}
+                  className="h-8 gap-2 rounded-lg px-3 text-xs font-medium"
+                >
+                  <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>查看课件源码</span>
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           {usingGeneratedLab && healing.status === 'failed' ? (
             <div
               data-testid="lab-heal-failed-card"
@@ -224,6 +279,19 @@ function LivingTextbookStage() {
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>手动重试修复</span>
                 </Button>
+                {activeLab ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    isDisabled={regeneratingLabId === activeLab.id}
+                    data-testid="lab-regenerate-btn"
+                    onPress={() => void regenerateLab(activeLab.id)}
+                    className="h-8 gap-2 rounded-lg px-3 text-xs font-medium"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>重新生成</span>
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="outline"
@@ -241,7 +309,9 @@ function LivingTextbookStage() {
       ) : null}
 
       <div className="min-h-0 flex-1">
-        {activeLab?.status === 'generating' && !activeLab.html ? (
+        {activeLab &&
+        (activeLab.status === 'generating' || regeneratingLabId === activeLab.id) &&
+        !activeLab.html ? (
           <div
             data-testid="lab-generating-view"
             className="flex h-full flex-col items-center justify-center bg-[var(--ct-canvas-bg)] px-6 text-center"
@@ -256,6 +326,37 @@ function LivingTextbookStage() {
             <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
               后台独立模型子调用正在生成交互式课件沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
             </p>
+          </div>
+        ) : activeLab?.status === 'failed' && !activeLab.html ? (
+          <div
+            data-testid="lab-generation-failed-view"
+            className="flex h-full flex-col items-center justify-center bg-[var(--ct-canvas-bg)] px-6 text-center"
+          >
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] text-[var(--ct-red)]">
+              <AlertTriangle className="h-5 w-5" strokeWidth={1.5} />
+            </div>
+            <h3 className="mt-4 text-sm font-medium text-[var(--ct-text)]">
+              交互式课件生成失败（{activeLab.title}）
+            </h3>
+            <p
+              data-testid="lab-generation-failed-reason"
+              className="mt-2 max-w-lg text-xs leading-relaxed text-[var(--ct-text-2)]"
+            >
+              {activeLab.lastError || '模型输出未通过 HTML 完整性校验，已阻止残次页面渲染。'}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                isDisabled={regeneratingLabId === activeLab.id}
+                data-testid="lab-regenerate-btn"
+                onPress={() => void regenerateLab(activeLab.id)}
+                className="h-8 gap-2 rounded-lg px-4 text-xs font-medium"
+              >
+                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>重新生成</span>
+              </Button>
+            </div>
           </div>
         ) : (
           <SandboxFrame
@@ -309,6 +410,10 @@ function LivingTextbookStage() {
             scrollToSectionId={pendingScrollSectionId}
             onSectionScrolled={clearScrollToSection}
             onOpenLab={handleOpenLab}
+            regeneratingLabId={activeSessionKind === 'live' ? regeneratingLabId : null}
+            onRegenerateLab={
+              activeSessionKind === 'live' ? (id) => void regenerateLab(id) : undefined
+            }
             recentChange={activeSessionKind === 'live' ? recentLessonChange : null}
             onDismissRecentChange={clearRecentLessonChange}
             onQuoteSelection={activeSessionKind === 'live' ? setPendingSelectionQuote : undefined}

@@ -35,7 +35,10 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
     {
       chunks: [{ type: 'text_delta', text: HEALED_LAB_HTML }, { type: 'done' }],
     },
-    // Attempt #2: returns invalid short payload -> fails and hits 2x circuit breaker
+    // Attempt #2 (initial + 1 targeted retry): both return invalid short payload -> fails and hits 2x circuit breaker
+    {
+      chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
+    },
     {
       chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
     },
