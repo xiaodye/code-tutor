@@ -61,8 +61,10 @@ export function SessionSidebar() {
     openSettings,
     activeSessionKind,
     activeDemo,
+    isDemoViewConfirmed,
     selectDemoSession,
     sessions,
+    sessionsLoaded,
     activeSessionId,
     createNewSession,
     selectSession,
@@ -81,6 +83,8 @@ export function SessionSidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const isMemoryActive = pathname.startsWith('/memory');
+  const isDemoFallbackAtRoot =
+    Boolean(user) && pathname === '/' && sessionsLoaded && sessions.length === 0;
 
   const [demosExpanded, setDemosExpanded] = useState(true);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -510,7 +514,10 @@ export function SessionSidebar() {
           {demosExpanded ? (
             <ul className="mt-2 space-y-0.5">
               {DEMO_LIST.map((item) => {
-                const isActive = activeSessionKind === 'demo' && activeDemo === item.id;
+                const isActive =
+                  activeSessionKind === 'demo' &&
+                  activeDemo === item.id &&
+                  (isDemoViewConfirmed || isDemoFallbackAtRoot);
                 return (
                   <li key={item.id}>
                     <button

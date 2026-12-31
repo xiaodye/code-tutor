@@ -263,3 +263,53 @@ test('authenticated /?demo=raft skips redirect; unauthenticated /sessions/:id re
   await page.getByTestId('login-page-submit-btn').click();
   await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_B}$`));
 });
+
+test('refreshing a session route never marks the default demo active while session detail is loading', async ({
+  page,
+}) => {
+  await installRoutingApiStub(page, true);
+
+  await page.goto('/');
+  await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_A}$`));
+  await page.getByTestId(`session-item-${SESSION_B}`).locator('button').first().click();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_B}$`));
+  await expect(page.getByText('当前会话内容：Raft 选主脑裂')).toBeVisible();
+
+  let releaseDetail: (() => void) | undefined;
+  const detailGate = new Promise<void>((resolve) => {
+    releaseDetail = resolve;
+  });
+  await page.route(`**/api/sessions/${SESSION_B}`, async (route) => {
+    await detailGate;
+    await route.fallback();
+  });
+
+  const detailRequest = page.waitForRequest(
+    (request) =>
+      request.method() === 'GET' &&
+      new URL(request.url()).pathname === `/api/sessions/${SESSION_B}`,
+  );
+
+  try {
+    await page.reload();
+    await detailRequest;
+    await expect(page.getByTestId(`session-item-${SESSION_B}`)).toBeVisible();
+
+    // 会话详情尚未返回时，默认 Dijkstra 示例和个人会话都不应被误标为激活
+    await expect(page.getByTestId('session-demo-dijkstra')).toHaveAttribute('data-active', 'false');
+    await expect(page.getByTestId(`session-item-${SESSION_B}`)).toHaveAttribute(
+      'data-active',
+      'false',
+    );
+
+    releaseDetail?.();
+    await expect(page.getByText('当前会话内容：Raft 选主脑裂')).toBeVisible();
+    await expect(page.getByTestId('session-demo-dijkstra')).toHaveAttribute('data-active', 'false');
+    await expect(page.getByTestId(`session-item-${SESSION_B}`)).toHaveAttribute(
+      'data-active',
+      'true',
+    );
+  } finally {
+    releaseDetail?.();
+  }
+});
