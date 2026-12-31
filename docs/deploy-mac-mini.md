@@ -32,7 +32,7 @@ GitHub Actions (ubuntu-latest)
   构建日志与退出码分别写入 `/tmp/warm-tutor-deploy.log` 和 `/tmp/warm-tutor-deploy.exit`。
 - 生产数据保存在 Docker 卷 `warm-tutor_pgdata`、`warm-tutor_redisdata`，重建镜像不会丢失。
 
-## 一次性环境准备（已完成，供迁移/重建参考）
+## 一次性环境准备（已完成，供重建参考）
 
 ### 1. Mac Mini
 
@@ -45,7 +45,7 @@ mkdir -p ~/apps
 git clone git@github.com:xiaodye/warm-tutor.git ~/apps/warm-tutor
 ```
 
-> 部署目录为 `~/apps/warm-tutor`（CI 中 `MAC_MINI_DEPLOY_DIR` 的默认值为 `apps/warm-tutor`），从旧路径迁移见下方[一次性迁移步骤](#从旧品牌部署迁移一次性仅既有-mac-mini-环境)。
+> 部署目录为 `~/apps/warm-tutor`（CI 中 `MAC_MINI_DEPLOY_DIR` 的默认值为 `apps/warm-tutor`）。
 
 - 已把 GitHub Actions 部署公钥加入 Mac Mini 的 `~/.ssh/authorized_keys`。
   部署使用密钥 `~/.ssh/deploy_macmini`，与参考项目相同。
@@ -116,58 +116,6 @@ SEARXNG_IMAGE=docker.m.daocloud.io/searxng/searxng:latest
 `https://docker.1ms.run/` registry mirror，`node:22-alpine`、`nginx:1.27-alpine`、
 `postgres:17-alpine`、`redis:7-alpine` 已在本机缓存。SearXNG 通过可覆盖的
 `SEARXNG_IMAGE` 使用下载更快的 `docker.m.daocloud.io`，不消耗代理流量。
-
-## 从旧品牌部署迁移（一次性，仅既有 Mac Mini 环境）
-
-本次更名同时更改了部署目录、数据库角色/库名、容器名与 Docker 卷名。**已有 Mac Mini 部署必须在合并 PR 前完成迁移**；否则 CD 会启动一套全新的空数据库卷。整个迁移期间服务停机，迁移前先备份。
-
-```bash
-ssh macmini
-
-# 1. 备份旧库（旧容器仍在运行）
-mkdir -p ~/backups
-docker exec codetutor-postgres pg_dump -U codetutor -d codetutor > ~/backups/codetutor-$(date +%F).sql
-
-# 2. 停止旧栈（只移除容器，保留旧卷）
-cd ~/apps/code-tutor
-docker compose --profile deploy down
-
-# 3. 用新名字创建卷并复制旧数据（--user root 以保留文件所有者与权限）
-docker volume create warm-tutor_warm-tutor_pgdata
-docker volume create warm-tutor_warm-tutor_redisdata
-docker run --rm --user root --entrypoint sh \
-  -v code-tutor_codetutor_pgdata:/from -v warm-tutor_warm-tutor_pgdata:/to \
-  postgres:17-alpine -c 'cp -a /from/. /to/'
-docker run --rm --user root --entrypoint sh \
-  -v code-tutor_codetutor_redisdata:/from -v warm-tutor_warm-tutor_redisdata:/to \
-  postgres:17-alpine -c 'cp -a /from/. /to/'
-
-# 4. 移动部署目录
-cd ~/apps && mv code-tutor warm-tutor
-
-# 5. 临时启动 PostgreSQL，完成数据库与角色改名
-docker run -d --name warm-tutor-pg-migrate \
-  -v warm-tutor_warm-tutor_pgdata:/var/lib/postgresql/data postgres:17-alpine
-until docker exec warm-tutor-pg-migrate pg_isready -U codetutor -d postgres >/dev/null 2>&1; do sleep 1; done
-docker exec warm-tutor-pg-migrate psql -U codetutor -d postgres \
-  -c 'ALTER DATABASE codetutor RENAME TO "warm-tutor";'
-docker exec warm-tutor-pg-migrate psql -U codetutor -d postgres \
-  -c 'CREATE ROLE warm_tutor_migrator LOGIN SUPERUSER;'
-# PostgreSQL 不允许会话用户给自己改名，因此用临时超级用户执行 ALTER ROLE
-docker exec warm-tutor-pg-migrate psql -U warm_tutor_migrator -d postgres \
-  -c 'ALTER ROLE codetutor RENAME TO "warm-tutor";'
-docker exec warm-tutor-pg-migrate psql -U warm-tutor -d postgres \
-  -c 'DROP ROLE warm_tutor_migrator;'
-docker stop warm-tutor-pg-migrate && docker rm warm-tutor-pg-migrate
-```
-
-随后：
-
-1. 若 GitHub Secrets 中显式设置了 `MAC_MINI_DEPLOY_DIR`，改为 `apps/warm-tutor`（未设置时使用新默认值）。
-2. 合并 PR，等待 CD 在 `~/apps/warm-tutor` 从 `main` 完成构建与健康检查。
-3. 验收无误后再删除旧卷：`docker volume rm code-tutor_codetutor_pgdata code-tutor_codetutor_redisdata`。
-
-> 若旧 `.env` 曾显式设置 `POSTGRES_USER` 或 `POSTGRES_DB`，需同步改为 `warm-tutor`；`POSTGRES_PASSWORD` 保持不变。上面按旧目录名前缀 `code-tutor_codetutor_*` 引用旧卷，如实际名称不同请先 `docker volume ls` 确认。
 
 ## 手动部署 / 重发
 
