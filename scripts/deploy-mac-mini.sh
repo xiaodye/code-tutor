@@ -72,6 +72,8 @@ fi
 
 echo "==> Building and restarting containers (gateway / web / server / worker)"
 docker compose --profile deploy up -d --build --remove-orphans
+# server/web 重建后容器 IP 会变化，Nginx 在启动时解析 upstream 域名；重启 gateway 刷新 DNS。
+docker compose --profile deploy restart gateway
 
 echo "==> Waiting for ${HEALTH_URL} and ${WEB_URL} to report healthy..."
 for i in $(seq 1 60); do

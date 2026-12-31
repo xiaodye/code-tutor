@@ -181,14 +181,22 @@ jobs:
           MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
           MAC_MINI_DEPLOY_DIR: ${{ secrets.MAC_MINI_DEPLOY_DIR || 'apps/code-tutor' }}
         run: |
-          ssh -i ~/.ssh/deploy_key \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=15 \
-            -o ServerAliveInterval=15 \
-            -o ServerAliveCountMax=20 \
-            "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && git fetch origin main && git checkout main && git pull --ff-only origin main"
+          for attempt in $(seq 1 5); do
+            if ssh -i ~/.ssh/deploy_key \
+              -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=15 \
+              -o ServerAliveInterval=15 \
+              -o ServerAliveCountMax=20 \
+              "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
+              "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && git fetch origin main && git checkout main && git pull --ff-only origin main"; then
+              echo "Mac Mini checkout updated to latest main"
+              exit 0
+            fi
+            echo "git sync with GitHub failed (attempt ${attempt}/5), retrying in 15s..."
+            sleep 15
+          done
+          exit 1
 
       - name: Start deployment on Mac Mini in background
         env:
