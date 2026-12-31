@@ -130,7 +130,8 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     await page.getByTestId('save-model-settings-btn').click();
 
     await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('实时私教');
-    await expect(page.getByTestId('session-selector')).toBeVisible();
+    await expect(page.getByTestId('session-sidebar')).toBeVisible();
+    await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
 
     // Send live Socratic prompt and verify thinking + text + token counter
     await page.getByTestId('chat-input').fill('为什么 Dijkstra 不能处理负权边？');
@@ -140,10 +141,11 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     await expect(page.getByTestId('chat-messages')).toContainText('负权边');
     await expect(page.getByTestId('ledger-pill')).toContainText('200 tokens');
 
-    // Switch back to no-key demo cleanly
+    // Clear model config cleanly and fall back to read-only demo session
     await page.getByTestId('demo-mode-settings-btn').click();
     await page.getByTestId('switch-to-demo-btn').click();
-    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('免 Key 演示');
+    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('配置模型');
+    await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

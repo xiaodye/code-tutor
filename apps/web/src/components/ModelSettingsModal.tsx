@@ -54,7 +54,7 @@ const PROVIDERS: Array<{
 ];
 
 export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps) {
-  const { modelConfig, workbenchMode, saveModelConfig, switchToDemoMode } = useWorkbench();
+  const { modelConfig, hasModelConfig, saveModelConfig, clearModelConfig } = useWorkbench();
   const [provider, setProvider] = useState<ModelProvider>(modelConfig?.provider ?? 'openai');
   const [modelName, setModelName] = useState(modelConfig?.model ?? 'gpt-4.1');
   const [apiKey, setApiKey] = useState(modelConfig?.apiKey ?? '');
@@ -114,9 +114,9 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
         </div>
 
         <p className="mt-2 text-xs leading-relaxed text-[var(--ct-text-2)]">
-          {workbenchMode === 'live'
-            ? '当前处于实时 Pi 私教模式，支持流式苏格拉底引导、按需生成交互课件与自动修复。'
-            : '当前处于免 API Key 演示模式，配置主流模型提供商或本地 Ollama 即可切换至实时 Pi 私教。'}
+          {hasModelConfig
+            ? '已配置实时 Pi 私教模型，可创建多轮个人会话，也可随时在左侧体验只读内置示例。'
+            : '配置主流模型提供商或本地 Ollama 后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
         </p>
 
         <div className="mt-4 space-y-4">
@@ -224,24 +224,24 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
             data-testid="settings-saved-notice"
             className="mt-4 rounded-lg border border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] px-3 py-2 text-xs text-[var(--ct-green)]"
           >
-            已激活实时 Pi 私教（{activeProvider.label} · {modelName || activeProvider.defaultModel}
-            ）
+            已保存实时 Pi 私教配置（{activeProvider.label} ·{' '}
+            {modelName || activeProvider.defaultModel}）
           </p>
         ) : null}
 
         <div className="mt-6 flex items-center justify-between gap-2">
-          {workbenchMode === 'live' ? (
+          {hasModelConfig ? (
             <Button
               size="sm"
               variant="ghost"
               data-testid="switch-to-demo-btn"
               onPress={() => {
-                switchToDemoMode();
+                clearModelConfig();
                 onClose();
               }}
               className="h-9 rounded-lg px-3 text-xs font-medium"
             >
-              切回免 Key 演示
+              清除模型配置
             </Button>
           ) : (
             <Button
@@ -250,7 +250,7 @@ export function ModelSettingsModal({ isOpen, onClose }: ModelSettingsModalProps)
               onPress={onClose}
               className="h-9 rounded-lg px-3 text-xs font-medium"
             >
-              继续免 Key 体验
+              先看内置示例
             </Button>
           )}
           <Button

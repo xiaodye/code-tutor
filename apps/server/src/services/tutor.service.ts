@@ -224,6 +224,22 @@ export function createTutorService(deps: TutorServiceDependencies) {
     },
 
     /**
+     * 优雅中止指定学习会话下全部正在流式执行的私教回合（用于删除会话前清理活跃任务）。
+     * @param sessionId 目标学习会话 UUID
+     * @returns 触发中止的活跃回合数量
+     */
+    abortSessionTurns(sessionId: string): number {
+      let abortedCount = 0;
+      for (const handle of activeTurns.values()) {
+        if (handle.sessionId === sessionId) {
+          handle.abort();
+          abortedCount += 1;
+        }
+      }
+      return abortedCount;
+    },
+
+    /**
      * 内部执行主 Pi Agent 回合：配置工具、挂载 `convertToLlm` 上下文注入并流式写入 Redis Stream。
      * @param ctx 回合执行上下文
      */
@@ -533,6 +549,20 @@ export function createTutorService(deps: TutorServiceDependencies) {
         }
       });
 
+      const persistTurnUpdate = (
+        status: 'completed' | 'aborted' | 'error',
+        labId: string | null = labState.current?.id ?? ctx.effectiveLabId,
+      ) =>
+        deps.sessionRepo
+          .updateTurn(turnId, {
+            content: accumulatedText,
+            thinking: accumulatedThinking,
+            status,
+            toolCalls,
+            labId,
+          })
+          .catch(() => null);
+
       try {
         await deps.sseBus.publish(turnId, sessionId, {
           type: 'turn_started',
@@ -556,13 +586,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.stopReason : 'stop';
 
         if (abortedByUser || stopReason === 'aborted') {
-          await deps.sessionRepo.updateTurn(turnId, {
-            content: accumulatedText,
-            thinking: accumulatedThinking,
-            status: 'aborted',
-            toolCalls,
-            labId: labState.current?.id ?? ctx.effectiveLabId,
-          });
+          await persistTurnUpdate('aborted');
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'turn_aborted',
             turnId,
@@ -576,13 +600,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
             (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
             agent.state.errorMessage ||
             '模型流式推理失败';
-          await deps.sessionRepo.updateTurn(turnId, {
-            content: accumulatedText,
-            thinking: accumulatedThinking,
-            status: 'error',
-            toolCalls,
-            labId: labState.current?.id ?? ctx.effectiveLabId,
-          });
+          await persistTurnUpdate('error');
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'error',
             code: 'MODEL_STREAM_ERROR',
@@ -603,13 +621,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         }
 
         const finalLabId = labState.current?.id ?? ctx.effectiveLabId;
-        await deps.sessionRepo.updateTurn(turnId, {
-          content: accumulatedText,
-          thinking: accumulatedThinking,
-          status: 'completed',
-          toolCalls,
-          labId: finalLabId,
-        });
+        await persistTurnUpdate('completed', finalLabId);
 
         await deps.sseBus.publish(turnId, sessionId, {
           type: 'turn_completed',
@@ -620,13 +632,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        await deps.sessionRepo.updateTurn(turnId, {
-          content: accumulatedText,
-          thinking: accumulatedThinking,
-          status: abortedByUser ? 'aborted' : 'error',
-          toolCalls,
-          labId: labState.current?.id ?? ctx.effectiveLabId,
-        });
+        await persistTurnUpdate(abortedByUser ? 'aborted' : 'error');
 
         if (abortedByUser) {
           await deps.sseBus.publish(turnId, sessionId, {

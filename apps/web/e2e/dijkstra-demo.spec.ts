@@ -55,11 +55,12 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await expect(iframeEl).toBeVisible();
     await expect(iframeEl).toHaveAttribute('title', 'Dijkstra / A* 寻路步进实验');
 
-    // 1. No-Key Demo indicator & one-click Model Settings entry
-    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('免 Key 演示');
+    // 1. Unified read-only demo session & one-click Model Settings entry
+    await expect(page.getByTestId('demo-mode-settings-btn')).toContainText('配置模型');
+    await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
     await page.getByTestId('demo-mode-settings-btn').click();
     await expect(page.getByTestId('model-settings-modal')).toBeVisible();
-    await page.getByRole('button', { name: '继续免 Key 体验' }).click();
+    await page.getByRole('button', { name: '先看内置示例' }).click();
     await expect(page.getByTestId('model-settings-modal')).toBeHidden();
 
     // 2. Dijkstra / A* lab renders inside isolated iframe with offline KaTeX formula

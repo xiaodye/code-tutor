@@ -189,6 +189,20 @@ export function createSessionRoutes(deps: {
     }
   });
 
+  router.delete('/sessions/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!UuidParamSchema.safeParse(id).success) {
+      return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
+    }
+    deps.tutorService.abortSessionTurns(id);
+    const deleted = await deps.sessionRepo.deleteSession(id);
+    if (!deleted) {
+      const err = new SessionNotFoundError(id);
+      return c.json({ code: err.code, message: err.message }, 404);
+    }
+    return c.json({ deleted: true, id }, 200);
+  });
+
   router.post('/sessions/:id/turns', zValidator('json', CreateTurnInputSchema), async (c) => {
     const id = c.req.param('id');
     if (!UuidParamSchema.safeParse(id).success) {

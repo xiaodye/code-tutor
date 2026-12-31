@@ -68,7 +68,7 @@ export const EVENT_LOOP_LAB_HTML = `<!DOCTYPE html>
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(356px, 1.06fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(396px, 1.15fr) minmax(0, 1fr);
     gap: 12px;
   }
   @media (max-width: 720px) {

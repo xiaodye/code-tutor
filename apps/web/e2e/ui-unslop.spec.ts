@@ -37,11 +37,11 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     await expect(page.locator('svg.lucide-sparkles')).toHaveCount(0);
 
     // Control buttons share crisp non-pill radius (<= 10px, not HeroUI 9999px full pill)
-    const sendRadius = await page
-      .getByTestId('chat-send-btn')
+    const ctaRadius = await page
+      .getByTestId('readonly-demo-cta-btn')
       .evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius));
-    expect(sendRadius).toBeGreaterThanOrEqual(6);
-    expect(sendRadius).toBeLessThanOrEqual(10);
+    expect(ctaRadius).toBeGreaterThanOrEqual(6);
+    expect(ctaRadius).toBeLessThanOrEqual(10);
 
     await page.getByTestId('demo-mode-settings-btn').click();
     await expect(page.getByTestId('model-settings-modal')).toBeVisible();
@@ -75,7 +75,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
   }) => {
     await page.goto('/');
     await expect(page.getByTestId('health-badge')).toContainText('PG + Redis 就绪');
-    await page.getByTestId('demo-pill-event-loop').click();
+    await page.getByTestId('session-demo-event-loop').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute('title', /Event Loop/);
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');

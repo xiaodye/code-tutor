@@ -29,7 +29,7 @@ export const Route = createFileRoute('/')({
 function InteractiveLabStage() {
   const { demo } = Route.useSearch();
   const {
-    workbenchMode,
+    activeSessionKind,
     activeDemo,
     theme,
     sessionLabs,
@@ -60,14 +60,14 @@ function InteractiveLabStage() {
   const frameKey = isDiagnostics ? 'diagnostics' : activeLab ? `lab-${activeLab.id}` : activeDemo;
 
   const hasTopStrip =
-    (workbenchMode === 'live' && sessionLabs.length > 0) ||
+    (activeSessionKind === 'live' && sessionLabs.length > 0) ||
     (usingGeneratedLab && healing.status !== 'idle');
 
   return (
     <div data-testid="stage-view-lab" className="relative flex h-full min-h-0 flex-col">
       {hasTopStrip ? (
         <div className="flex shrink-0 flex-col gap-2 border-b border-[var(--ct-border)] bg-[var(--ct-surface)] px-4 py-2">
-          {workbenchMode === 'live' && sessionLabs.length > 0 ? (
+          {activeSessionKind === 'live' && sessionLabs.length > 0 ? (
             <div
               data-testid="lab-history-bar"
               className="flex flex-wrap items-center justify-between gap-2 text-xs"
