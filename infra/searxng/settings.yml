@@ -1,0 +1,15 @@
+# CodeTutor 本地自托管 SearXNG 配置（免第三方搜索 API Key，开启 JSON 接口）
+use_default_settings: true
+
+server:
+  secret_key: 'codetutor-local-searxng-dev-key-change-in-production'
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  autocomplete: ''
+  default_lang: 'auto'
+  formats:
+    - html
+    - json

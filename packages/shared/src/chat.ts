@@ -44,6 +44,33 @@ export const TurnToolCallRecordSchema = z.object({
 /** 单次工具调用记录 */
 export type TurnToolCallRecord = z.infer<typeof TurnToolCallRecordSchema>;
 
+/** 调研轨迹单步执行状态枚举 */
+export const ResearchStepStatusSchema = z.enum(['running', 'done', 'skipped']);
+/** 调研轨迹单步执行状态类型 */
+export type ResearchStepStatus = z.infer<typeof ResearchStepStatusSchema>;
+
+/** 单条自主联网调研轨迹记录 Schema（用于 SSE 流式展示与回合持久化） */
+export const ResearchStepRecordSchema = z.object({
+  /** 调研步骤唯一标识（同一工具调用内用于状态原位更新） */
+  stepId: z.string().min(1),
+  /** 调研动作类型（search=关键词检索，fetch=网页正文抓取） */
+  kind: z.enum(['search', 'fetch']),
+  /** 搜索关键词或目标网页 URL */
+  queryOrUrl: z.string().min(1),
+  /** 可选抓取到的网页标题 */
+  title: z.string().optional(),
+  /** 可选来源域名 */
+  domain: z.string().optional(),
+  /** 当前执行状态（进行中 / 完成 / 降级跳过） */
+  status: ResearchStepStatusSchema,
+  /** 命中结果条数（search 步骤使用） */
+  resultCount: z.number().int().nonnegative().optional(),
+  /** 状态补充说明或软失败原因 */
+  note: z.string().optional(),
+});
+/** 单条自主联网调研轨迹记录 */
+export type ResearchStepRecord = z.infer<typeof ResearchStepRecordSchema>;
+
 /** 持久化在 PostgreSQL 中的交互式 HTML/Canvas 课件实体 Schema */
 export const InteractiveLabSchema = z.object({
   /** 交互课件主键（UUID） */
@@ -99,6 +126,8 @@ export const TurnRecordSchema = z.object({
   status: TurnStatusSchema,
   /** 本回合触发的工具调用摘要清单 */
   toolCalls: z.array(TurnToolCallRecordSchema),
+  /** 本回合自主联网调研轨迹清单 */
+  researchSteps: z.array(ResearchStepRecordSchema).default([]),
   /** 本回合关联或新生成的交互课件 ID */
   labId: z.string().uuid().nullable(),
   /** 若为里程碑唤醒回合，记录对应里程碑类型 */
@@ -276,6 +305,12 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     summary: z.string(),
     /** 是否执行出错 */
     isError: z.boolean(),
+  }),
+  z.object({
+    /** 自主联网调研轨迹更新事件（按 stepId 原位合并状态） */
+    type: z.literal('research_step'),
+    /** 当前调研步骤记录 */
+    step: ResearchStepRecordSchema,
   }),
   z.object({
     /** 独立子调用成功生成交互课件事件 */

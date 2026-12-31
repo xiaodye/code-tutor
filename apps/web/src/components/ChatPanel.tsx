@@ -18,6 +18,7 @@ import {
 import { useState, type FormEvent } from 'react';
 import { getDemoDefinition } from '../demos/registry';
 import { useWorkbench } from '../state/workbench-context';
+import { ResearchTraceCard } from './ResearchTraceCard';
 
 interface ChatPanelProps {
   activeStageLabel: string;
@@ -167,6 +168,10 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                   </summary>
                   <p className="mt-2 whitespace-pre-wrap leading-relaxed">{msg.thinking}</p>
                 </details>
+              ) : null}
+
+              {msg.researchSteps && msg.researchSteps.length > 0 ? (
+                <ResearchTraceCard steps={msg.researchSteps} />
               ) : null}
 
               {msg.toolCalls && msg.toolCalls.length > 0 ? (

@@ -13,9 +13,10 @@ import { createSessionRoutes } from './routes/sessions.js';
 import { createHealthService } from './services/health.service.js';
 import { createLabService } from './services/lab.service.js';
 import { createMemoryService } from './services/memory.service.js';
+import { createResearchService, type ResearchServiceDeps } from './services/research.service.js';
 import { createTutorService } from './services/tutor.service.js';
 
-/** 组装 Hono 应用实例所需的外部基础设施与最外层 LLM Seam 依赖 */
+/** 组装 Hono 应用实例所需的外部基础设施与最外层 LLM/网络 Seam 依赖 */
 export interface AppDependencies {
   /** PostgreSQL + Drizzle 客户端 */
   database: DatabaseClient;
@@ -25,6 +26,10 @@ export interface AppDependencies {
   llm?: LlmStreamPort;
   /** 可选覆盖课件单次自修复超时（毫秒） */
   healTimeoutMs?: number;
+  /** 自托管 SearXNG 基础地址 */
+  searxngBaseUrl?: string;
+  /** 可选联网调研最外层网络边界配置（测试注入本地 HTTP Stub / DNS Lookup） */
+  researchOptions?: Omit<ResearchServiceDeps, 'searxngBaseUrl'>;
 }
 
 /**
@@ -45,9 +50,14 @@ export function createApp(deps: AppDependencies) {
     }),
   );
 
+  const researchService = createResearchService({
+    searxngBaseUrl: deps.searxngBaseUrl ?? 'http://127.0.0.1:8888',
+    ...deps.researchOptions,
+  });
   const healthService = createHealthService({
     database: deps.database,
     redis: deps.redis,
+    researchService,
   });
   const memoryRepo = createMemoryRepository(deps.database);
   const memoryService = createMemoryService(deps.database);
@@ -62,6 +72,7 @@ export function createApp(deps: AppDependencies) {
     sessionRepo,
     memoryRepo,
     labService,
+    researchService,
     sseBus,
     llm: deps.llm,
   });

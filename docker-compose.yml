@@ -32,6 +32,22 @@ services:
       timeout: 3s
       retries: 10
 
+  searxng:
+    image: searxng/searxng:latest
+    container_name: codetutor-searxng
+    restart: unless-stopped
+    environment:
+      SEARXNG_BASE_URL: http://localhost:${SEARXNG_PORT:-8888}/
+    ports:
+      - '${SEARXNG_PORT:-8888}:8080'
+    volumes:
+      - ./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
 volumes:
   codetutor_pgdata:
   codetutor_redisdata:

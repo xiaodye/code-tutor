@@ -9,6 +9,7 @@ import {
   type LessonStageMode,
   type ModelConfig,
   ModelConfigSchema,
+  type ResearchStepRecord,
   type SandboxEmitMilestoneMessage,
   type SandboxRuntimeErrorMessage,
   type SandboxSyncStateMessage,
@@ -77,6 +78,8 @@ export interface ChatMessage {
   thinking?: string;
   /** 当前正在执行或已完成的工具状态摘要列表 */
   toolCalls?: Array<TurnToolCallRecord & { running?: boolean }>;
+  /** 本回合自主联网调研轨迹记录列表 */
+  researchSteps?: ResearchStepRecord[];
   /** 本回合关联或生成的交互课件 UUID */
   labId?: string | null;
   /** 是否处于流式输出或被手动中断态 */
@@ -139,6 +142,7 @@ interface WorkbenchContextValue {
   healthError: string | null;
   healthLoading: boolean;
   isHealthDegraded: boolean;
+  isResearchDegraded: boolean;
   refreshHealth: () => Promise<void>;
   sessions: LearningSession[];
   activeSessionId: string | null;
@@ -545,6 +549,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       text: turn.content,
       thinking: turn.thinking || undefined,
       toolCalls: turn.toolCalls,
+      researchSteps: turn.researchSteps ?? [],
       labId: turn.labId,
       status: turn.status,
       timestamp: new Date(turn.createdAt).toLocaleTimeString('zh-CN', {
@@ -680,6 +685,19 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
                 }
               : m,
           ),
+        );
+      } else if (payload.type === 'research_step') {
+        const nextStep = payload.step;
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.id !== assistantMsgId) return m;
+            const currentSteps = m.researchSteps ?? [];
+            const exists = currentSteps.some((s) => s.stepId === nextStep.stepId);
+            const updatedSteps = exists
+              ? currentSteps.map((s) => (s.stepId === nextStep.stepId ? nextStep : s))
+              : [...currentSteps, nextStep];
+            return { ...m, researchSteps: updatedSteps };
+          }),
         );
       } else if (payload.type === 'lab_generated') {
         const lab = payload.lab;
@@ -1421,6 +1439,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       health.status !== 'ok' ||
       !health.services.postgres.ok ||
       !health.services.redis.ok);
+  const isResearchDegraded =
+    !healthLoading &&
+    health !== null &&
+    (Boolean(health.researchDegraded) ||
+      (health.services.searxng !== undefined && !health.services.searxng.ok));
 
   return (
     <WorkbenchContext.Provider
@@ -1447,6 +1470,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         healthError,
         healthLoading,
         isHealthDegraded,
+        isResearchDegraded,
         refreshHealth,
         sessions,
         activeSessionId,

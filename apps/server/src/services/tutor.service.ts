@@ -3,6 +3,7 @@ import type {
   CreateTurnInput,
   InteractiveLab,
   LlmStreamPort,
+  ResearchStepRecord,
   TurnRecord,
   TurnToolCallRecord,
 } from '@code-tutor/shared';
@@ -17,6 +18,7 @@ import {
   type SessionRepository,
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
+import { extractUrlsFromText, type ResearchService } from './research.service.js';
 
 const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 苏格拉底式计算机科学深度学习私教。
 教学原则：
@@ -26,6 +28,8 @@ const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 苏格拉底式计算机科学�
 
 const TOOL_LABELS: Record<string, string> = {
   generate_interactive_lab: '正在生成交互式实验课件...',
+  web_search: '正在自主联网检索资料...',
+  fetch_webpage: '正在精读目标网页正文...',
 };
 
 /** 创建 Pi 私教流式对话编排服务所需依赖 */
@@ -36,6 +40,8 @@ export interface TutorServiceDependencies {
   memoryRepo: ReturnType<typeof createMemoryRepository>;
   /** 独立课件生成与自修复服务 */
   labService: LabService;
+  /** 可选自主联网调研服务（SearXNG 搜索 + SSRF 安全网页抓取） */
+  researchService?: ResearchService;
   /** 基于 Redis Stream 的 SSE 事件总线 */
   sseBus: SseEventBus;
   /** 可选最外层 LLM 测试接缝 */
@@ -247,7 +253,21 @@ export function createTutorService(deps: TutorServiceDependencies) {
       let accumulatedThinking = '';
       const labState: { current: InteractiveLab | null } = { current: null };
       const toolCalls: TurnToolCallRecord[] = [];
+      const researchSteps: ResearchStepRecord[] = [];
       let abortedByUser = false;
+
+      const upsertResearchStep = async (step: ResearchStepRecord) => {
+        const idx = researchSteps.findIndex((item) => item.stepId === step.stepId);
+        if (idx >= 0) {
+          researchSteps[idx] = step;
+        } else {
+          researchSteps.push(step);
+        }
+        await deps.sseBus.publish(turnId, sessionId, {
+          type: 'research_step',
+          step,
+        });
+      };
 
       const model = resolvePiModel(input.modelConfig);
       const streamFn = createPiStreamFn(deps.llm, 'tutor');
@@ -296,8 +316,98 @@ export function createTutorService(deps: TutorServiceDependencies) {
         },
       };
 
-      // 构造主 Pi Agent 工具集合：聚焦交互式实验课件生成（独立 pi-ai 子调用）
+      // 构造主 Pi Agent 工具集合：交互课件生成 + 零额外 Key 自主联网调研工具
       const tools: AgentTool<any>[] = [generateLabTool];
+
+      if (deps.researchService) {
+        const research = deps.researchService;
+
+        const webSearchParams = Type.Object({
+          query: Type.String({ description: '精炼的检索关键词' }),
+          maxResults: Type.Optional(
+            Type.Number({ description: '返回结果数量上限（1~8）', minimum: 1, maximum: 8 }),
+          ),
+        });
+        const webSearchTool: AgentTool<typeof webSearchParams> = {
+          name: 'web_search',
+          label: '联网搜索',
+          description:
+            '通过本地自托管 SearXNG 执行联网检索，返回去重后的标题、URL 与精简摘要。不可用时返回软失败提示。',
+          parameters: webSearchParams,
+          async execute(toolCallId, params, signal) {
+            await upsertResearchStep({
+              stepId: toolCallId,
+              kind: 'search',
+              queryOrUrl: params.query,
+              status: 'running',
+            });
+            const result = await research.webSearch(params.query, {
+              maxResults: params.maxResults,
+              signal,
+            });
+            await upsertResearchStep({
+              stepId: toolCallId,
+              kind: 'search',
+              queryOrUrl: params.query,
+              status: result.ok ? 'done' : 'skipped',
+              resultCount: result.results.length,
+              note: result.ok ? `找到 ${result.results.length} 条结果` : result.error,
+            });
+            return {
+              content: [{ type: 'text', text: JSON.stringify(result) }],
+              details: { ok: result.ok, count: result.results.length },
+            };
+          },
+        };
+
+        const fetchWebpageParams = Type.Object({
+          url: Type.String({ description: '需要精读的 HTTP/HTTPS 网页地址' }),
+        });
+        const fetchWebpageTool: AgentTool<typeof fetchWebpageParams> = {
+          name: 'fetch_webpage',
+          label: '抓取网页正文',
+          description:
+            '安全抓取公网 HTTP/HTTPS 网页正文并清洗为紧凑 Markdown/纯文本。遇到内网拦截、超时或反爬返回软失败。',
+          parameters: fetchWebpageParams,
+          async execute(toolCallId, params, signal) {
+            let domain = params.url;
+            try {
+              domain = new URL(params.url).hostname.replace(/^www\./, '');
+            } catch {
+              // 保留原始文本用于展示
+            }
+            await upsertResearchStep({
+              stepId: toolCallId,
+              kind: 'fetch',
+              queryOrUrl: params.url,
+              domain,
+              status: 'running',
+            });
+            const result = await research.fetchWebpage(params.url, { signal });
+            await upsertResearchStep({
+              stepId: toolCallId,
+              kind: 'fetch',
+              queryOrUrl: result.url,
+              domain: result.domain || domain,
+              title: result.title || undefined,
+              status: result.ok ? 'done' : 'skipped',
+              note: result.ok
+                ? result.truncated
+                  ? '已提取正文摘要（已截断）'
+                  : '已提取正文'
+                : result.error,
+            });
+            return {
+              content: [{ type: 'text', text: JSON.stringify(result) }],
+              details: { ok: result.ok, domain: result.domain },
+            };
+          },
+        };
+
+        tools.push(webSearchTool, fetchWebpageTool);
+      }
+
+      const detectedUrls = extractUrlsFromText(ctx.userContent);
 
       // 预拉取当前薄弱/待复习概念节点供 convertToLlm 注入个性化教学上下文
       const weakConceptSummary = await deps.memoryRepo
@@ -343,6 +453,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
           }
           if (weakConceptSummary.length > 0) {
             contextLines.push(`[历史薄弱概念参考] ${weakConceptSummary.join('；')}`);
+          }
+          if (detectedUrls.length > 0) {
+            contextLines.push(
+              `[用户贴入的参考链接] ${detectedUrls.join(', ')}（可优先调用 fetch_webpage 抓取研读）`,
+            );
           }
 
           if (contextLines.length === 0 || standard.length === 0) {
@@ -404,12 +519,21 @@ export function createTutorService(deps: TutorServiceDependencies) {
             label: TOOL_LABELS[event.toolName] ?? `正在调用工具 ${event.toolName}...`,
           });
         } else if (event.type === 'tool_execution_end') {
+          const matchingStep = researchSteps.find((s) => s.stepId === event.toolCallId);
           const summary =
             event.toolName === 'generate_interactive_lab' && labState.current
               ? `已生成交互课件「${labState.current.title}」`
-              : event.isError
-                ? `工具 ${event.toolName} 执行失败`
-                : `已完成 ${event.toolName}`;
+              : event.toolName === 'web_search' && matchingStep
+                ? matchingStep.status === 'done'
+                  ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
+                  : `检索已降级：${matchingStep.queryOrUrl}`
+                : event.toolName === 'fetch_webpage' && matchingStep
+                  ? matchingStep.status === 'done'
+                    ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
+                    : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
+                  : event.isError
+                    ? `工具 ${event.toolName} 执行失败`
+                    : `已完成 ${event.toolName}`;
           toolCalls.push({
             toolCallId: event.toolCallId,
             toolName: event.toolName,
@@ -436,6 +560,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
             thinking: accumulatedThinking,
             status,
             toolCalls,
+            researchSteps,
             labId,
           })
           .catch(() => null);
