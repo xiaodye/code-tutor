@@ -284,7 +284,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                         </span>
                       </span>
                       <span className="shrink-0 font-mono text-[11px] text-[var(--ct-accent-ink)]">
-                        {card.version ? `v${card.version} →` : '定位 →'}
+                        定位 →
                       </span>
                     </button>
                   ))}

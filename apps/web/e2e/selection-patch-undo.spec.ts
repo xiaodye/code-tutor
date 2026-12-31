@@ -16,8 +16,8 @@ function sseChunk(turnId: string, id: string, payload: unknown): string {
   })}\n\n`;
 }
 
-test.describe('Selection QA, partial patch highlight, one-click undo & message distillation', () => {
-  test('selects lesson text to quote into collapsed chat, applies partial patch highlight, undoes modification, and distills Q&A message', async ({
+test.describe('Selection QA, in-place partial patch highlight & message distillation (versionless)', () => {
+  test('selects lesson text to quote into collapsed chat, applies in-place partial patch highlight with zero version/undo UI, and distills Q&A message', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -37,12 +37,11 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
       updatedAt: new Date().toISOString(),
     };
 
-    const lessonV1 = {
+    const lessonInitial = {
       id: LESSON_ID,
       sessionId: SESSION_ID,
       title: '牛顿力学三大定律',
       discipline: '物理学',
-      version: 1,
       status: 'ready',
       updatedAt: new Date().toISOString(),
       sections: [
@@ -62,13 +61,12 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
       citations: [],
     };
 
-    const lessonV2 = {
-      ...lessonV1,
-      version: 2,
+    const lessonPatched = {
+      ...lessonInitial,
       sections: [
-        lessonV1.sections[0]!,
+        lessonInitial.sections[0]!,
         {
-          ...lessonV1.sections[1]!,
+          ...lessonInitial.sections[1]!,
           markdown:
             '在质量恒定假设下合外力满足牛顿第二定律。\n\n变质量火箭系统需使用动量变化率形式。',
         },
@@ -107,18 +105,7 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
         contentType: 'application/json',
         body: JSON.stringify({
           session,
-          lesson: lessonV1,
-          lessonRevisions: [
-            {
-              id: '66660000-0000-4000-8000-000000000001',
-              version: 1,
-              summary: '初版活教材',
-              affectedSectionIds: ['first-law', 'second-law'],
-              changeKind: 'created',
-              turnId: TURN_1_ID,
-              createdAt: new Date().toISOString(),
-            },
-          ],
+          lesson: lessonInitial,
           turns: [
             {
               id: TURN_1_ID,
@@ -159,7 +146,7 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
         }),
         sseChunk(TURN_2_ID, '2-0', {
           type: 'lesson_updated',
-          lesson: lessonV2,
+          lesson: lessonPatched,
           affectedSectionIds: ['second-law'],
           changeKind: 'appended',
           summary: '补充了变质量火箭反例',
@@ -171,7 +158,6 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
             targetType: 'lesson',
             sectionId: 'second-law',
             sectionTitle: '加速度定律',
-            version: 2,
             summary: '补充了变质量火箭反例',
             changeKind: 'appended',
           },
@@ -196,37 +182,6 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
       });
     });
 
-    await page.route(`**/api/sessions/${SESSION_ID}/lesson/restore`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          lesson: { ...lessonV1, version: 3 },
-          revision: {
-            id: '66660000-0000-4000-8000-000000000003',
-            version: 3,
-            summary: '已撤销并恢复至 v1 内容',
-            affectedSectionIds: ['first-law', 'second-law'],
-            changeKind: 'undone',
-            turnId: null,
-            createdAt: new Date().toISOString(),
-          },
-          revisions: [
-            {
-              id: '66660000-0000-4000-8000-000000000003',
-              version: 3,
-              summary: '已撤销并恢复至 v1 内容',
-              affectedSectionIds: ['first-law', 'second-law'],
-              changeKind: 'undone',
-              turnId: null,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-          affectedSectionIds: ['first-law', 'second-law'],
-        }),
-      });
-    });
-
     await page.goto('/');
     await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible({
       timeout: 15_000,
@@ -239,6 +194,12 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
     await page.getByTestId('save-model-settings-btn').click();
 
     await expect(page.getByTestId('lesson-title')).toHaveText('牛顿力学三大定律');
+
+    // No version badge or history controls anywhere
+    await expect(page.getByTestId('lesson-version-badge')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-undo-btn')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-history-btn')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-history-popover')).toHaveCount(0);
 
     // Collapse chat panel to verify quoting auto-expands it
     await page.getByTestId('collapse-chat-btn').click();
@@ -272,7 +233,7 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
       intent: 'ask',
     });
 
-    // Partial patch highlights changed section with badge and change banner
+    // Partial patch highlights changed section with badge and change banner, STILL with zero version/undo UI
     await expect(page.getByTestId('lesson-section-second-law')).toHaveAttribute(
       'data-change-kind',
       'appended',
@@ -281,19 +242,10 @@ test.describe('Selection QA, partial patch highlight, one-click undo & message d
       '新补充',
     );
     await expect(page.getByTestId('lesson-section-second-law')).toContainText('变质量火箭系统');
-
-    // One-click undo restores v1 content
-    await page.getByTestId('lesson-undo-btn').click();
-    await expect(page.getByTestId('lesson-section-second-law')).not.toContainText('变质量火箭系统');
-    await expect(page.getByTestId('lesson-recent-change-banner')).toContainText('已撤销');
-
-    // After undo, no pending revision remains -> undo button hides (no flip-flop), history stays reachable
     await expect(page.getByTestId('lesson-undo-btn')).toHaveCount(0);
-    await page.getByTestId('lesson-history-btn').click();
-    await expect(page.getByTestId('lesson-history-popover')).toBeVisible();
-    await expect(page.getByTestId('lesson-revision-item-3')).toContainText('已恢复');
-    await page.getByTestId('lesson-history-btn').click();
-    await expect(page.getByTestId('lesson-history-popover')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-history-btn')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-change-card-card-patch-1')).toContainText('定位 →');
+    await expect(page.getByTestId('lesson-change-card-card-patch-1')).not.toContainText('v2');
 
     // Dismiss highlight banner
     await page.getByTestId('dismiss-lesson-change-btn').click();

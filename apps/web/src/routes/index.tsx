@@ -44,7 +44,6 @@ function LivingTextbookStage() {
     clearScrollToSection,
     sessionLabs,
     activeLab,
-    restoreLabVersion,
     sessionLesson,
     recentLessonChange,
     clearRecentLessonChange,
@@ -73,11 +72,7 @@ function LivingTextbookStage() {
     : activeLab
       ? activeLab.title
       : currentDemo.title;
-  const frameKey = isDiagnostics
-    ? 'diagnostics'
-    : activeLab
-      ? `lab-${activeLab.id}-v${activeLab.version ?? 1}`
-      : activeDemo;
+  const frameKey = isDiagnostics ? 'diagnostics' : activeLab ? `lab-${activeLab.id}` : activeDemo;
 
   // 诊断模式始终直出沙箱，其余严格按双态（reading / lab）呈现
   const effectiveMode = isDiagnostics ? 'lab' : stageMode;
@@ -91,7 +86,6 @@ function LivingTextbookStage() {
             title: currentDemo.title,
             objective: currentDemo.summary,
             status: 'ready',
-            version: 1,
             html: currentDemo.html,
           },
         ]
@@ -101,7 +95,6 @@ function LivingTextbookStage() {
           title: lab.title,
           objective: lab.objective || '交互式课件',
           status: lab.status,
-          version: lab.version ?? 1,
           html: lab.html,
         }));
 
@@ -151,46 +144,6 @@ function LivingTextbookStage() {
               </div>
               {usingGeneratedLab && activeLab ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    data-testid="lab-version-badge"
-                    className="rounded border border-[var(--ct-border)] bg-[var(--ct-bg)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ct-text-2)]"
-                  >
-                    v{activeLab.version ?? 1}
-                  </span>
-                  {(activeLab.versions?.length ?? 0) > 1 ? (
-                    <>
-                      <select
-                        aria-label="切换课件历史版本"
-                        data-testid="lab-version-select"
-                        value={activeLab.version ?? 1}
-                        onChange={(e) => {
-                          const target = Number.parseInt(e.target.value, 10);
-                          if (Number.isFinite(target)) {
-                            void restoreLabVersion(activeLab.id, target);
-                          }
-                        }}
-                        className="h-7 rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 font-mono text-[11px] text-[var(--ct-text)] focus:border-[var(--ct-accent)] focus:outline-none"
-                      >
-                        {(activeLab.versions ?? []).map((ver) => (
-                          <option key={ver.id} value={ver.version}>
-                            v{ver.version} · {ver.summary.slice(0, 14)}
-                          </option>
-                        ))}
-                      </select>
-                      {(activeLab.version ?? 1) > 1 ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          data-testid="lab-undo-version-btn"
-                          onPress={() => void restoreLabVersion(activeLab.id)}
-                          className="h-7 gap-1 rounded-lg px-2 text-xs font-medium"
-                        >
-                          <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
-                          <span>回退上一版</span>
-                        </Button>
-                      ) : null}
-                    </>
-                  ) : null}
                   <Button
                     size="sm"
                     variant="ghost"

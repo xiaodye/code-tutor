@@ -86,7 +86,6 @@ export function createLabService(deps: LabServiceDependencies) {
         prompt: input.prompt,
         html: '',
         status: 'generating',
-        version: 1,
         maxRepairs: MAX_AUTO_LAB_REPAIRS,
       });
     },
@@ -144,11 +143,9 @@ export function createLabService(deps: LabServiceDependencies) {
           throw new Error('独立课件子调用未返回有效的 HTML 源码');
         }
 
-        return await deps.sessionRepo.appendLabVersion({
+        return await deps.sessionRepo.replaceLabHtml({
           labId,
           html,
-          summary: '初版交互实验',
-          incrementVersion: false,
         });
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
@@ -220,8 +217,8 @@ export function createLabService(deps: LabServiceDependencies) {
     },
 
     /**
-     * 基于现有课件 HTML 与修改意图，通过独立 `pi-ai` 子调用原地增量迭代出新版 `v(N+1)` 并保留历史快照。
-     * 迭代成功后自动重置 `repairCount` 计数，确保新版享有完整的 Self-Healing 自修复配额。
+     * 基于现有课件 HTML 与修改意图，通过独立 `pi-ai` 子调用原地增量修改并覆写主表记录。
+     * 更新成功后自动重置 `repairCount` 计数，确保新版享有完整的 Self-Healing 自修复配额。
      * @param input 目标课件 ID、修改指令与模型配置
      * @returns
      */
@@ -229,7 +226,6 @@ export function createLabService(deps: LabServiceDependencies) {
       labId: string;
       turnId?: string | null;
       instruction: string;
-      summary: string;
       modelConfig: ModelConfig;
       signal?: AbortSignal;
     }): Promise<InteractiveLab> {
@@ -274,36 +270,11 @@ export function createLabService(deps: LabServiceDependencies) {
         throw new Error('课件增量迭代子调用未返回有效的 HTML 源码');
       }
 
-      return deps.sessionRepo.appendLabVersion({
+      return deps.sessionRepo.replaceLabHtml({
         labId: input.labId,
-        turnId: input.turnId ?? null,
         html: nextHtml,
-        summary: input.summary,
-        incrementVersion: true,
         promptAppend: input.instruction,
       });
-    },
-
-    /**
-     * 查询指定交互课件的历史版本摘要列表。
-     * @param labId 课件 UUID
-     * @returns
-     */
-    async listLabVersions(labId: string) {
-      const lab = await deps.sessionRepo.getLabById(labId);
-      if (!lab) throw new LabNotFoundError(labId);
-      const versions = await deps.sessionRepo.listLabVersions(labId);
-      return { labId, currentVersion: lab.version, versions };
-    },
-
-    /**
-     * 将交互课件回退或切换至指定历史版本快照。
-     * @param labId 课件 UUID
-     * @param targetVersion 可选目标版本号（省略时默认回退上一版本）
-     * @returns
-     */
-    async restoreLabVersion(labId: string, targetVersion?: number): Promise<InteractiveLab> {
-      return deps.sessionRepo.restoreLabVersion(labId, targetVersion);
     },
 
     /**

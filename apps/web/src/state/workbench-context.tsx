@@ -9,13 +9,11 @@ import {
   type LessonChangeCard,
   type LessonChangeKind,
   type LessonDocument,
-  type LessonRevisionSummary,
   type LessonSelectionQuote,
   type LessonStageMode,
   type ModelConfig,
   ModelConfigSchema,
   type ResearchStepRecord,
-  RestoreLessonRevisionResponseSchema,
   type SandboxEmitMilestoneMessage,
   type SandboxRuntimeErrorMessage,
   type SandboxSyncStateMessage,
@@ -189,16 +187,13 @@ interface WorkbenchContextValue {
   totalTokens: number;
   sessionLabs: InteractiveLab[];
   activeLab: InteractiveLab | null;
-  restoreLabVersion: (labId: string, targetVersion?: number) => Promise<void>;
   sessionLesson: LessonDocument | null;
-  lessonRevisions: LessonRevisionSummary[];
   recentLessonChange: {
     sectionIds: string[];
     changeKind: LessonChangeKind;
     summary: string;
   } | null;
   clearRecentLessonChange: () => void;
-  undoLessonRevision: (targetVersion?: number) => Promise<void>;
   pendingSelectionQuote: LessonSelectionQuote | null;
   setPendingSelectionQuote: (quote: LessonSelectionQuote | null) => void;
   selectLab: (labId: string | null) => void;
@@ -394,7 +389,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [sessionLabs, setSessionLabs] = useState<InteractiveLab[]>([]);
   const [activeLabId, setActiveLabId] = useState<string | null>(null);
   const [sessionLesson, setSessionLesson] = useState<LessonDocument | null>(null);
-  const [lessonRevisions, setLessonRevisions] = useState<LessonRevisionSummary[]>([]);
   const [recentLessonChange, setRecentLessonChange] = useState<{
     sectionIds: string[];
     changeKind: LessonChangeKind;
@@ -574,7 +568,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveSessionId(detail.session.id);
     setSessionLabs(detail.labs);
     setSessionLesson(detail.lesson ?? null);
-    setLessonRevisions(detail.lessonRevisions ?? []);
     setRecentLessonChange(null);
     setPendingSelectionQuoteState(null);
     const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
@@ -762,7 +755,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             discipline: d.discipline,
             sections: [],
             citations: [],
-            version: 0,
             status: 'streaming',
             updatedAt: envelope.timestamp,
           };
@@ -802,18 +794,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           changeKind: payload.changeKind,
           summary: payload.summary,
         });
-        setLessonRevisions((prev) => [
-          {
-            id: `rev-${Date.now()}-${payload.lesson.version}`,
-            version: payload.lesson.version,
-            summary: payload.summary,
-            affectedSectionIds: payload.affectedSectionIds,
-            changeKind: payload.changeKind,
-            turnId: envelope.turnId,
-            createdAt: envelope.timestamp,
-          },
-          ...prev.filter((r) => r.version !== payload.lesson.version),
-        ]);
         openStagePanel();
         setStageModeState((prev) => (prev === 'lab' ? 'reading' : prev));
       } else if (payload.type === 'lesson_change_card') {
@@ -1025,7 +1005,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setSessionLabs([]);
     setActiveLabId(null);
     setSessionLesson(null);
-    setLessonRevisions([]);
     setRecentLessonChange(null);
     setPendingSelectionQuoteState(null);
     setStageModeState('reading');
@@ -1103,7 +1082,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setSessionLabs([]);
       setActiveLabId(null);
       setSessionLesson(null);
-      setLessonRevisions([]);
       setHealing(INITIAL_HEALING);
       setBridge(INITIAL_BRIDGE);
       setMessages(
@@ -1220,7 +1198,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setSessionLabs([]);
     setActiveLabId(null);
     setSessionLesson(null);
-    setLessonRevisions([]);
 
     if (activeViewRef.current.kind === 'live') {
       setActiveSessionKind('demo');
@@ -1380,27 +1357,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setRecentLessonChange(null);
   }, []);
 
-  const undoLessonRevision = useCallback(
-    async (targetVersion?: number) => {
-      if (!activeSessionId || activeSessionKind !== 'live') return;
-      const res = await fetch(`/api/sessions/${activeSessionId}/lesson/restore`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(targetVersion !== undefined ? { version: targetVersion } : {}),
-      });
-      if (!res.ok) return;
-      const restored = RestoreLessonRevisionResponseSchema.parse(await res.json());
-      setSessionLesson(restored.lesson);
-      setLessonRevisions(restored.revisions);
-      setRecentLessonChange({
-        sectionIds: restored.affectedSectionIds,
-        changeKind: 'undone',
-        summary: restored.revision.summary,
-      });
-    },
-    [activeSessionId, activeSessionKind],
-  );
-
   const sendMessage = useCallback(
     async (text: string, options?: { selectionQuote?: LessonSelectionQuote }) => {
       const trimmed = text.trim();
@@ -1458,7 +1414,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setSessionLabs([]);
       setActiveLabId(null);
       setSessionLesson(null);
-      setLessonRevisions([]);
       setRecentLessonChange(null);
       setPendingSelectionQuoteState(null);
       setStageModeState('reading');
@@ -1692,20 +1647,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     await executeLabHeal(activeLabId, healing.lastRuntimeError, true);
   }, [activeLabId, executeLabHeal, healing.lastRuntimeError]);
 
-  const restoreLabVersion = useCallback(async (labId: string, targetVersion?: number) => {
-    const res = await fetch(`/api/labs/${labId}/versions/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(targetVersion !== undefined ? { version: targetVersion } : {}),
-    });
-    if (!res.ok) return;
-    const restored = (await res.json()) as InteractiveLab;
-    setSessionLabs((prev) => prev.map((item) => (item.id === restored.id ? restored : item)));
-    setActiveLabId(restored.id);
-    setHealing(INITIAL_HEALING);
-    autoHealAttemptsForLabRef.current.delete(restored.id);
-  }, []);
-
   const selectLab = useCallback(
     (labId: string | null) => {
       setActiveLabId(labId);
@@ -1796,12 +1737,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         totalTokens,
         sessionLabs,
         activeLab,
-        restoreLabVersion,
         sessionLesson,
-        lessonRevisions,
         recentLessonChange,
         clearRecentLessonChange,
-        undoLessonRevision,
         pendingSelectionQuote,
         setPendingSelectionQuote,
         selectLab,

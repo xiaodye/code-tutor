@@ -4,7 +4,6 @@ import {
   LessonChangeCardSchema,
   LessonChangeKindSchema,
   LessonDocumentSchema,
-  LessonRevisionSummarySchema,
   LessonSelectionQuoteSchema,
   LessonStreamDeltaSchema,
 } from './lesson.js';
@@ -79,47 +78,9 @@ export const ResearchStepRecordSchema = z.object({
 /** 单条自主联网调研轨迹记录 */
 export type ResearchStepRecord = z.infer<typeof ResearchStepRecordSchema>;
 
-/** 持久化在 PostgreSQL 中的交互课件历史版本摘要 Schema */
-export const InteractiveLabVersionSummarySchema = z.object({
-  /** 版本快照主键（UUID） */
-  id: z.string().uuid(),
-  /** 所属交互课件主键（UUID） */
-  labId: z.string().uuid(),
-  /** 课件版本号（从 1 起递增） */
-  version: z.number().int().positive(),
-  /** 本次生成或增量迭代的变更说明 */
-  summary: z.string(),
-  /** 触发该版本的助手回合主键（可为空） */
-  turnId: z.string().uuid().nullable(),
-  /** 快照创建时间（ISO-8601 UTC 字符串） */
-  createdAt: z.string(),
-});
-/** 交互课件历史版本摘要 */
-export type InteractiveLabVersionSummary = z.infer<typeof InteractiveLabVersionSummarySchema>;
-
-/** 恢复或切换交互课件历史版本入参 Schema */
-export const RestoreLabVersionInputSchema = z.object({
-  /** 可选目标版本号；省略时默认回退至上一历史版本 */
-  version: z.number().int().positive().optional(),
-});
-/** 恢复交互课件版本入参 */
-export type RestoreLabVersionInput = z.infer<typeof RestoreLabVersionInputSchema>;
-
-/** 交互课件历史版本列表响应 Schema */
-export const LabVersionsResponseSchema = z.object({
-  /** 目标交互课件 UUID */
-  labId: z.string().uuid(),
-  /** 当前激活版本号 */
-  currentVersion: z.number().int().positive(),
-  /** 按版本号倒序排列的历史版本摘要列表 */
-  versions: z.array(InteractiveLabVersionSummarySchema),
-});
-/** 交互课件历史版本列表响应 */
-export type LabVersionsResponse = z.infer<typeof LabVersionsResponseSchema>;
-
 /** 持久化在 PostgreSQL 中的交互式 HTML/Canvas 课件实体 Schema */
 export const InteractiveLabSchema = z.object({
-  /** 交互课件主键（UUID） */
+  /** 交互式课件主键（UUID） */
   id: z.string().uuid(),
   /** 所属学习会话主键（UUID） */
   sessionId: z.string().uuid(),
@@ -129,8 +90,6 @@ export const InteractiveLabSchema = z.object({
   title: z.string().min(1),
   /** 锚定在活教材中的所属章节标识 */
   sectionId: z.string().min(1).default('lab'),
-  /** 课件当前版本号（从 1 起递增） */
-  version: z.number().int().positive().default(1),
   /** 课件对应的核心教学目标摘要 */
   objective: z.string(),
   /** 触发独立子调用生成该课件的原始需求说明 */
@@ -151,8 +110,6 @@ export const InteractiveLabSchema = z.object({
   createdAt: z.string(),
   /** 课件最近更新时间（ISO-8601 UTC 字符串） */
   updatedAt: z.string(),
-  /** 历史版本摘要列表（按版本号倒序，可选） */
-  versions: z.array(InteractiveLabVersionSummarySchema).optional(),
 });
 /** 持久化交互式课件实体 */
 export type InteractiveLab = z.infer<typeof InteractiveLabSchema>;
@@ -240,8 +197,6 @@ export const SessionDetailResponseSchema = z.object({
   labs: z.array(InteractiveLabSchema),
   /** 当前会话关联的主活教材文档（无则为 null） */
   lesson: LessonDocumentSchema.nullable().default(null),
-  /** 活教材修订快照摘要列表（按版本号倒序） */
-  lessonRevisions: z.array(LessonRevisionSummarySchema).default([]),
 });
 /** 学习会话详情响应 */
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>;
@@ -383,7 +338,7 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     delta: LessonStreamDeltaSchema,
   }),
   z.object({
-    /** 活教材初版落盘、局部修订或撤销后的完整状态广播事件 */
+    /** 活教材初版落盘或原地局部修订后的完整状态广播事件 */
     type: z.literal('lesson_updated'),
     /** 最新完整活教材文档 */
     lesson: LessonDocumentSchema,
@@ -413,11 +368,11 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     lab: InteractiveLabSchema,
   }),
   z.object({
-    /** 交互课件原地增量迭代或版本回退后的热替换事件 */
+    /** 交互式课件原地增量迭代或重新生成后的热替换事件 */
     type: z.literal('lab_updated'),
-    /** 更新后的完整交互课件对象（含最新版本号与可选版本列表） */
+    /** 更新后的完整交互式课件对象 */
     lab: InteractiveLabSchema,
-    /** 本次迭代或回退说明 */
+    /** 本次迭代或更新说明 */
     summary: z.string(),
   }),
   z.object({

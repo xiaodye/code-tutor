@@ -20,7 +20,6 @@ export const DEMO_LESSONS: Record<DemoId, DemoLessonEntry> = {
       title: 'Dijkstra 与 A* 启发式最短路',
       subtitle: '从无权图 BFS 到带权边松弛、优先队列贪心不变量与可采纳启发函数',
       discipline: '图论与算法',
-      version: 1,
       status: 'ready',
       updatedAt: DEMO_UPDATED_AT,
       sections: [
@@ -106,7 +105,6 @@ flowchart LR
       title: 'Raft 分布式共识：选主、任期与多数派安全',
       subtitle: '拆解逻辑时钟 Term、随机选举超时与网络分区下的脑裂防护不变量',
       discipline: '分布式系统',
-      version: 1,
       status: 'ready',
       updatedAt: DEMO_UPDATED_AT,
       sections: [
@@ -185,7 +183,6 @@ function onReceiveTerm(localTerm: number, incomingTerm: number): 'step-down' | '
       title: 'JavaScript Event Loop 宏微任务调度机制',
       subtitle: '掌握调用栈、Microtask 检查点排空规则与 async/await 执行切分',
       discipline: 'JavaScript 运行时底层',
-      version: 1,
       status: 'ready',
       updatedAt: DEMO_UPDATED_AT,
       sections: [
@@ -263,7 +260,6 @@ $$
       title: '复利增长、通胀折现与 72 法则',
       subtitle: '从指数复利公式到实际购买力计算与翻倍时间心算直觉',
       discipline: '金融与经济学',
-      version: 1,
       status: 'ready',
       updatedAt: DEMO_UPDATED_AT,
       sections: [
@@ -324,7 +320,6 @@ $$
       title: '简谐振动与阻尼衰减动力学',
       subtitle: '用二阶微分方程与阻尼比 ζ 统一理解弹簧振子、减震器与电路振荡',
       discipline: '自然科学与物理',
-      version: 1,
       status: 'ready',
       updatedAt: DEMO_UPDATED_AT,
       sections: [

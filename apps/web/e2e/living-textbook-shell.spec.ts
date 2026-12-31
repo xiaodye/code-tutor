@@ -119,6 +119,9 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     await expect(page.getByTestId('lab-card-open-demo-lab-dijkstra')).toContainText(
       '进入交互式课件',
     );
+    await expect(page.getByTestId('lesson-version-badge')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-undo-btn')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-history-btn')).toHaveCount(0);
     await expect(page.getByTestId('lesson-title')).toContainText('Dijkstra');
 
     // KaTeX, Mermaid, code highlighting & citations render cleanly
