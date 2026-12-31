@@ -5,7 +5,7 @@
 @source '../node_modules/@heroui';
 
 /*
- * CodeTutor Bench Instrument Design Tokens (Graphite Neutral + Restrained Cobalt)
+ * WarmTutor Bench Instrument Design Tokens (Graphite Neutral + Restrained Cobalt)
  * Synchronized across host workbench, HeroUI v3 controls, React Flow, and sandbox iframes.
  */
 @layer base {

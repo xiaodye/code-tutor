@@ -1,4 +1,4 @@
-import type { DemoId, MilestoneKind } from '@code-tutor/shared';
+import type { DemoId, MilestoneKind } from '@warm-tutor/shared';
 import { DEMO_CATALOG, DEMO_CATALOG_LIST, type DemoCatalogEntry } from './catalog';
 import { COMPOUND_INTEREST_LAB_HTML } from './compound-interest-lab';
 import { DIJKSTRA_LAB_HTML } from './dijkstra-lab';

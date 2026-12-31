@@ -1,4 +1,4 @@
-import type { TutorSseEnvelope, TutorSsePayload } from '@code-tutor/shared';
+import type { TutorSseEnvelope, TutorSsePayload } from '@warm-tutor/shared';
 import type { RedisClient } from './client.js';
 
 const STREAM_KEY_PREFIX = 'codetutor:sse:turn:';

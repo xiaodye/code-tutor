@@ -13,7 +13,7 @@ import type {
   TurnRecord,
   TurnStatus,
   TurnToolCallRecord,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
 import { interactiveLabs, learningSessions, learningTurns, lessonDocuments } from '../db/schema.js';

@@ -1,4 +1,4 @@
-import type { DemoId, LessonDocument } from '@code-tutor/shared';
+import type { DemoId, LessonDocument } from '@warm-tutor/shared';
 
 /** 内置免 Key 示例对应的轻量活教材定义与交互实验锚定章节 */
 export interface DemoLessonEntry {

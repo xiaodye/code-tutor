@@ -1,4 +1,4 @@
-import type { LessonSection, LessonStreamDelta } from '@code-tutor/shared';
+import type { LessonSection, LessonStreamDelta } from '@warm-tutor/shared';
 
 interface EmittedSectionState {
   sectionId: string;

@@ -1,4 +1,4 @@
-import { TutorSseEnvelopeSchema, type TutorSseEnvelope } from '@code-tutor/shared';
+import { TutorSseEnvelopeSchema, type TutorSseEnvelope } from '@warm-tutor/shared';
 
 /** 持久化在 sessionStorage 中的活跃回合断点信息（用于刷新/断线后通过 Last-Event-ID 重放） */
 export interface ActiveTurnResumeState {

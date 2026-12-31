@@ -2,7 +2,7 @@ import {
   CreateSessionInputSchema,
   CreateTurnInputSchema,
   type TutorSseEnvelope,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';

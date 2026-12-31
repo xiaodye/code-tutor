@@ -51,7 +51,7 @@ services:
   # 以下服务仅在部署时启用：docker compose --profile deploy up -d --build
   server:
     profiles: ['deploy']
-    image: code-tutor-app:latest
+    image: warm-tutor-app:latest
     build:
       context: .
       dockerfile: Dockerfile
@@ -88,10 +88,10 @@ services:
 
   worker:
     profiles: ['deploy']
-    image: code-tutor-app:latest
+    image: warm-tutor-app:latest
     pull_policy: never
     restart: unless-stopped
-    command: ['node', '--conditions=code-tutor-runtime', '/app/server/dist/worker.js']
+    command: ['node', '--conditions=warm-tutor-runtime', '/app/server/dist/worker.js']
     environment: *app-env
     depends_on:
       postgres: { condition: service_healthy }
@@ -100,7 +100,7 @@ services:
 
   web:
     profiles: ['deploy']
-    image: code-tutor-app:latest
+    image: warm-tutor-app:latest
     pull_policy: never
     restart: unless-stopped
     command: ['node', '/app/web/server/index.mjs']

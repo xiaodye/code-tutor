@@ -36,10 +36,10 @@ jobs:
 
       - name: Check Drizzle migration drift
         run: |
-          pnpm --filter @code-tutor/server db:generate
-          pnpm --filter @code-tutor/server db:check
+          pnpm --filter @warm-tutor/server db:generate
+          pnpm --filter @warm-tutor/server db:check
           if [ -n "$(git status --porcelain -- apps/server/drizzle)" ]; then
-            echo "::error::apps/server/drizzle 与 schema.ts 不一致，请运行 pnpm --filter @code-tutor/server db:generate 并提交生成的迁移。"
+            echo "::error::apps/server/drizzle 与 schema.ts 不一致，请运行 pnpm --filter @warm-tutor/server db:generate 并提交生成的迁移。"
             git status --short -- apps/server/drizzle
             git diff -- apps/server/drizzle
             exit 1
@@ -224,7 +224,7 @@ jobs:
             -o ServerAliveInterval=15 \
             -o ServerAliveCountMax=20 \
             "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && rm -f /tmp/code-tutor-deploy.exit && { nohup env EXPECTED_SHA='${EXPECTED_SHA}' bash scripts/run-deploy-mac-mini.sh > /dev/null 2>&1 < /dev/null & echo 'Deployment started in background'; }"
+            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && rm -f /tmp/warm-tutor-deploy.exit && { nohup env EXPECTED_SHA='${EXPECTED_SHA}' bash scripts/run-deploy-mac-mini.sh > /dev/null 2>&1 < /dev/null & echo 'Deployment started in background'; }"
 
       - name: Wait for deployment to finish
         env:
@@ -239,7 +239,7 @@ jobs:
               -o ServerAliveInterval=5 \
               -o ServerAliveCountMax=2 \
               "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-              'cat /tmp/code-tutor-deploy.exit 2>/dev/null' 2>/dev/null || true)"
+              'cat /tmp/warm-tutor-deploy.exit 2>/dev/null' 2>/dev/null || true)"
             if [ -n "${STATUS}" ]; then
               echo "Deployment finished with exit code ${STATUS}"
               timeout 20 ssh -i ~/.ssh/deploy_key \
@@ -249,7 +249,7 @@ jobs:
                 -o ServerAliveInterval=5 \
                 -o ServerAliveCountMax=2 \
                 "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-                'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
+                'tail -n 200 /tmp/warm-tutor-deploy.log 2>/dev/null || true' || true
               if [ "${STATUS}" = "0" ]; then
                 exit 0
               fi
@@ -266,5 +266,5 @@ jobs:
             -o ServerAliveInterval=5 \
             -o ServerAliveCountMax=2 \
             "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-            'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
+            'tail -n 200 /tmp/warm-tutor-deploy.log 2>/dev/null || true' || true
           exit 1

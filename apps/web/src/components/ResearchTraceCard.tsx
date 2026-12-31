@@ -1,4 +1,4 @@
-import type { ResearchStepRecord } from '@code-tutor/shared';
+import type { ResearchStepRecord } from '@warm-tutor/shared';
 import { CheckCircle2, Globe, Loader2, Search, SkipForward } from 'lucide-react';
 
 interface ResearchTraceCardProps {

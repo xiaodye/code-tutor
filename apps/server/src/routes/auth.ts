@@ -1,4 +1,4 @@
-import { LoginInputSchema, RegisterInputSchema } from '@code-tutor/shared';
+import { LoginInputSchema, RegisterInputSchema } from '@warm-tutor/shared';
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { clearSessionCookie, setSessionCookie, type AuthVariables } from '../middleware/auth.js';

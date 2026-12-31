@@ -1,4 +1,4 @@
-import type { LessonStageMode } from '@code-tutor/shared';
+import type { LessonStageMode } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import {

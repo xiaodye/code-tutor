@@ -1,4 +1,4 @@
-import type { LessonCitation, ThemeMode } from '@code-tutor/shared';
+import type { LessonCitation, ThemeMode } from '@warm-tutor/shared';
 import {
   Children,
   cloneElement,

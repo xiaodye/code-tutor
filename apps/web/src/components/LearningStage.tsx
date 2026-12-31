@@ -1,4 +1,4 @@
-import type { LessonAnchoredLab } from '@code-tutor/shared';
+import type { LessonAnchoredLab } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import {
   AlertTriangle,
@@ -112,7 +112,7 @@ export function LearningStage({ demo }: LearningStageProps) {
       ? activeLab.html
       : currentDemo.html;
   const labTitle = isDiagnostics
-    ? 'CodeTutor 安全交互课件沙箱'
+    ? 'WarmTutor 安全交互课件沙箱'
     : activeLab
       ? activeLab.title
       : currentDemo.title;

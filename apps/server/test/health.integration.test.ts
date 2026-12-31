@@ -1,4 +1,4 @@
-import { HealthResponseSchema } from '@code-tutor/shared';
+import { HealthResponseSchema } from '@warm-tutor/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createIntegrationTestContext } from './harness.js';
 

@@ -1,4 +1,4 @@
-import { TUTOR_BRIDGE_PROTOCOL, TUTOR_BRIDGE_VERSION, type ThemeMode } from '@code-tutor/shared';
+import { TUTOR_BRIDGE_PROTOCOL, TUTOR_BRIDGE_VERSION, type ThemeMode } from '@warm-tutor/shared';
 import { SANDBOX_DESIGN_KIT_CSS, SANDBOX_TRAILING_GUARDRAIL } from './design-kit';
 import { formatCssVarBlock } from './theme-tokens';
 

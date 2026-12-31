@@ -5,7 +5,7 @@ import {
   type ConceptNode,
   type MemoryGraphResponse,
   type UpdateConceptNodeInput,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from 'react';
 import { PREBUILT_DEMO_MEMORY_GRAPH } from './demo-seed';
 

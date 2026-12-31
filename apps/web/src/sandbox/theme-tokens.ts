@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@code-tutor/shared';
+import type { ThemeMode } from '@warm-tutor/shared';
 
 /** 宿主与安全交互沙箱同步共享的明暗主题 CSS 变量表 */
 export const SANDBOX_THEME_VARS: Record<ThemeMode, Record<string, string>> = {

@@ -1,4 +1,4 @@
-import { DemoIdSchema } from '@code-tutor/shared';
+import { DemoIdSchema } from '@warm-tutor/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';

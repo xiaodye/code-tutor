@@ -11,13 +11,13 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'CodeTutor — AI 编程与 CS 深度学习工作台' },
+      { title: 'WarmTutor — 面向硬核概念的跨学科学习工作台' },
     ],
     links: [
-      {
-        rel: 'icon',
-        href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%2317181b%22/%3E%3Crect x=%221%22 y=%221%22 width=%2230%22 height=%2230%22 rx=%226%22 fill=%22none%22 stroke=%22%23ededef%22 stroke-opacity=%220.16%22/%3E%3Cpath d=%22M13 10L8 16l5 6M19 10l5 6-5 6%22 fill=%22none%22 stroke=%22%23ededef%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%222%22 fill=%22%233b66df%22/%3E%3C/svg%3E',
-      },
+      { rel: 'icon', href: '/favicon.ico', sizes: 'any' },
+      { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'manifest', href: '/site.webmanifest' },
       { rel: 'stylesheet', href: appCss },
     ],
   }),
@@ -33,7 +33,7 @@ function RootNotFound() {
     >
       <p className="font-mono text-xs font-medium tabular-nums text-(--ct-accent-ink)">404</p>
       <h1 className="mt-2 text-base font-medium text-(--ct-text)">未找到目标页面</h1>
-      <p className="mt-2 text-xs text-(--ct-text-2)">该路由不存在，请返回 CodeTutor 学习工作台</p>
+      <p className="mt-2 text-xs text-(--ct-text-2)">该路由不存在，请返回 WarmTutor 学习工作台</p>
       <Link
         to="/app"
         className="mt-4 inline-flex h-8 items-center rounded-lg bg-(--ct-accent) px-4 text-xs font-medium text-white transition-colors hover:bg-(--ct-accent-hover)"

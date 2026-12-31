@@ -1,10 +1,14 @@
-# CodeTutor
+<p align="center">
+  <img src="docs/brand/warmtutor-banner.png" alt="WarmTutor — 面向硬核概念的跨学科学习工作台" width="100%" />
+</p>
+
+# WarmTutor
 
 > 面向硬核概念的跨学科学习工作台：用苏格拉底式私教、双向交互课件与可审查记忆图谱，把「追问 → 动手推演 → 记住」连成一个学习闭环。
 
-[在线体验](https://tutor.x-pages.cc.cd) · [设计说明](docs/design-rationale.md) · [部署文档](docs/deploy-mac-mini.md) · [MIT License](LICENSE)
+[在线体验](https://tutor.x-pages.cc.cd) · [设计说明](docs/design-rationale.md) · [品牌规范](docs/brand.md) · [部署文档](docs/deploy-mac-mini.md) · [MIT License](LICENSE)
 
-CodeTutor 围绕**计算机、数学、物理、金融**等需要推演与实验的硬核概念展开学习。它不是只给答案的聊天框，也不是覆盖所有学科课程的通用平台：私教会结合你正在操作的课件继续追问，交互课件会把你的操作状态回流给私教并在沙箱报错时尝试自修复，关键结论则沉淀为带前置依赖与证据链的记忆节点，按 FSRS 安排复习。
+WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验的硬核概念展开学习。它不是只给答案的聊天框，也不是覆盖所有学科课程的通用平台：私教会结合你正在操作的课件继续追问，交互课件会把你的操作状态回流给私教并在沙箱报错时尝试自修复，关键结论则沉淀为带前置依赖与证据链的记忆节点，按 FSRS 安排复习。
 
 **在线体验**：访问 [https://tutor.x-pages.cc.cd](https://tutor.x-pages.cc.cd)，`/` 是公开落地页（可在页面内直接试用内置交互课件），`/app` 是学习工作台。
 
@@ -69,8 +73,8 @@ _*学习工作台 · Dijkstra / A* 内置示例_*
 ### 本地启动
 
 ```bash
-git clone https://github.com/xiaodye/code-tutor.git
-cd code-tutor
+git clone https://github.com/xiaodye/warm-tutor.git
+cd warm-tutor
 
 # 1. 安装依赖
 pnpm install
@@ -152,7 +156,7 @@ apps/web           TanStack Start SSR 前端（落地页、工作台、记忆图
 apps/server        独立 Hono API 与 BullMQ Worker（Agent、SSE、记忆、鉴权）
 packages/shared    Zod 共享契约、领域类型与常量（前后端单一真相源）
 apps/server/drizzle  Drizzle 生成并版本化的 SQL 迁移与快照
-docs/              设计说明与部署文档
+docs/              设计说明、品牌规范与部署文档
 deploy/            生产网关（nginx）配置
 infra/             本地 SearXNG 配置
 scripts/           部署与运维脚本
@@ -182,15 +186,15 @@ scripts/           部署与运维脚本
 | `pnpm check`                                      | `lint` + `format:check` + `typecheck`                         |
 | `pnpm test`                                       | 运行 shared 测试与 server 集成测试（真实 PostgreSQL + Redis） |
 | `pnpm test:e2e`                                   | 运行 Playwright 浏览器 E2E（本地按需执行）                    |
-| `pnpm --filter @code-tutor/server db:generate`    | 修改 `schema.ts` 后生成并审查 Drizzle 迁移                    |
-| `pnpm --filter @code-tutor/server db:migrate`     | 运行编译产物中的迁移 CLI（生产 / CI 预执行）                  |
-| `pnpm --filter @code-tutor/server db:migrate:dev` | 以源码方式执行同一迁移 CLI                                    |
-| `pnpm --filter @code-tutor/server db:check`       | 检查迁移目录与 Schema 是否漂移                                |
+| `pnpm --filter @warm-tutor/server db:generate`    | 修改 `schema.ts` 后生成并审查 Drizzle 迁移                    |
+| `pnpm --filter @warm-tutor/server db:migrate`     | 运行编译产物中的迁移 CLI（生产 / CI 预执行）                  |
+| `pnpm --filter @warm-tutor/server db:migrate:dev` | 以源码方式执行同一迁移 CLI                                    |
+| `pnpm --filter @warm-tutor/server db:check`       | 检查迁移目录与 Schema 是否漂移                                |
 
 ## 测试说明
 
 - **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL、Redis 与 BullMQ；只在最外层 `pi-ai` 模型流边界注入确定性的 Fake Stream，不 mock 数据库或队列。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
-- **前端 E2E**：`pnpm test:e2e` 使用真实 DOM、React Flow 与 `iframe srcDoc`，只在 HTTP/SSE 网络边界拦截响应；E2E 自带 API 桩 [apps/web/e2e/stub-api.mjs](apps/web/e2e/stub-api.mjs)，不需要启动真实后端。本地需要 Chrome，或先执行 `pnpm --filter @code-tutor/web exec playwright install chromium`。
+- **前端 E2E**：`pnpm test:e2e` 使用真实 DOM、React Flow 与 `iframe srcDoc`，只在 HTTP/SSE 网络边界拦截响应；E2E 自带 API 桩 [apps/web/e2e/stub-api.mjs](apps/web/e2e/stub-api.mjs)，不需要启动真实后端。本地需要 Chrome，或先执行 `pnpm --filter @warm-tutor/web exec playwright install chromium`。
 - **CI 覆盖**：见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
   - `check-and-build`：Drizzle 迁移漂移检查、oxlint、oxfmt 格式校验、`pnpm build`（含路由树生成）与 `pnpm typecheck`。
   - `server-integration`：启动 PostgreSQL 17 与 Redis 7 服务容器后执行 `pnpm test`。
@@ -209,7 +213,7 @@ scripts/           部署与运维脚本
 
 1. 从 `main` 切出独立分支（例如 `feat/your-feature`），不要直接在 `main` 提交。
 2. 完成改动后运行 `pnpm check`；涉及共享逻辑或后端时运行 `pnpm test`；涉及前端交互或路由时按需运行定向 Playwright 用例。
-3. 若修改数据库结构，请只修改 `apps/server/src/db/schema.ts` 并执行 `pnpm --filter @code-tutor/server db:generate`，连同生成的 SQL、快照与 journal 一起提交。
+3. 若修改数据库结构，请只修改 `apps/server/src/db/schema.ts` 并执行 `pnpm --filter @warm-tutor/server db:generate`，连同生成的 SQL、快照与 journal 一起提交。
 4. 推送分支并通过 GitHub Pull Request 描述改动摘要与验证步骤，等待审查后合并。
 
 当前产品定位与架构取舍见 [docs/design-rationale.md](docs/design-rationale.md)。历史 MVP 规格保留为阶段快照，不代表当前口径。

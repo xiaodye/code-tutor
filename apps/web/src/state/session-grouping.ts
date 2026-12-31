@@ -1,4 +1,4 @@
-import type { LearningSession } from '@code-tutor/shared';
+import type { LearningSession } from '@warm-tutor/shared';
 
 /** 侧边栏个人会话时间分组枚举 */
 export type SessionTimeGroupKey = 'today' | 'last7days' | 'older';

@@ -4,7 +4,7 @@ import type {
   LessonDocument,
   LessonSection,
   LessonStatus,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
 import { lessonDocuments } from '../db/schema.js';

@@ -100,7 +100,7 @@ html, body {
   font-weight: 500;
 }
 
-/* CodeTutor Design Kit 内置语义组件类（供课件直接复用） */
+/* WarmTutor Design Kit 内置语义组件类（供课件直接复用） */
 .ct-app, .ct-container {
   max-width: 1120px;
   margin: 0 auto;

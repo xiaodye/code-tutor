@@ -3,7 +3,7 @@ import {
   type ModelProvider,
   type SaveModelConfigInput,
   type TokenLedgerResponse,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import {
   Activity,

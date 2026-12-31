@@ -167,7 +167,7 @@ test.describe('Workbench shell redesign', () => {
     // 2. Desktop starts with expanded 240px sidebar, brand, model summary, and healthy (no red dot)
     const sidebar = page.getByTestId('session-sidebar');
     await expect(sidebar).toBeVisible();
-    await expect(sidebar).toContainText('CodeTutor');
+    await expect(sidebar).toContainText('WarmTutor');
     await expect(page.getByTestId('sidebar-model-summary')).toHaveText('未配置模型');
     await expect(page.getByTestId('settings-health-dot')).toHaveCount(0);
     const expandedBox = await sidebar.boundingBox();

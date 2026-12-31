@@ -11,7 +11,7 @@ import {
   SessionDetailResponseSchema,
   type SaveModelConfigInput,
   type TutorSseEnvelope,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {

@@ -7,7 +7,7 @@ import type {
   ResearchStepRecord,
   SandboxEmitMilestoneMessage,
   TurnToolCallRecord,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { getDemoDefinition } from '../demos/registry';
 
 /** 左侧私教对话流中的单条消息记录 */

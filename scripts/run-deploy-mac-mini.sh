@@ -4,8 +4,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOG_FILE="${DEPLOY_LOG_FILE:-/tmp/code-tutor-deploy.log}"
-STATUS_FILE="${DEPLOY_STATUS_FILE:-/tmp/code-tutor-deploy.exit}"
+LOG_FILE="${DEPLOY_LOG_FILE:-/tmp/warm-tutor-deploy.log}"
+STATUS_FILE="${DEPLOY_STATUS_FILE:-/tmp/warm-tutor-deploy.exit}"
 
 bash "${SCRIPT_DIR}/deploy-mac-mini.sh" "$@" > "${LOG_FILE}" 2>&1
 status=$?

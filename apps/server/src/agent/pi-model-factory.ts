@@ -1,4 +1,4 @@
-import type { ModelConfig, ModelProvider } from '@code-tutor/shared';
+import type { ModelConfig, ModelProvider } from '@warm-tutor/shared';
 import { getModel, type Api, type KnownProvider, type Model } from '@mariozechner/pi-ai';
 
 interface ProviderDefaults {

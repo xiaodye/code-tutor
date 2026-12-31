@@ -1,4 +1,4 @@
-import type { LearningSession } from '@code-tutor/shared';
+import type { LearningSession } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import {
@@ -34,6 +34,7 @@ import {
   useWorkbenchUiState,
 } from '../state/workbench-provider';
 import { BrandMark } from './BrandMark';
+import { BrandWordmark } from './BrandWordmark';
 import { DeleteSessionModal } from './DeleteSessionModal';
 
 function SettingsTriggerButton({
@@ -301,7 +302,7 @@ export function SessionSidebar() {
         <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) px-3">
           <div className="flex min-w-0 items-center gap-2">
             <BrandMark />
-            <span className="truncate text-sm font-medium text-(--ct-text)">CodeTutor</span>
+            <BrandWordmark className="text-(--ct-text)" />
           </div>
 
           <Button

@@ -1,6 +1,6 @@
-# CodeTutor — Agent 协作指南
+# WarmTutor — Agent 协作指南
 
-CodeTutor 是一个面向计算机、数学、物理、金融等硬核概念的 TypeScript Monorepo（前端：TanStack Start + HeroUI v3 + Tailwind CSS v4；后端：独立 Hono + Pi Agent + Drizzle/PostgreSQL + Redis/BullMQ）。
+WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 TypeScript Monorepo（前端：TanStack Start + HeroUI v3 + Tailwind CSS v4；后端：独立 Hono + Pi Agent + Drizzle/PostgreSQL + Redis/BullMQ）。
 
 ## Git 与 PR 工作流
 
@@ -19,7 +19,7 @@ CodeTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 - **Tailwind v4 样式规则**：全局 CSS 中显式添加 `@source` 扫描 `@heroui`（避免生产构建丢样式），并将 `@xyflow/react/style.css` 放在 `@import "tailwindcss";` 之后按正确 `@layer` 顺序引入。
 - **Tailwind v4 主题变量简写**：任意值引用 `--ct-*` 主题变量时，一律使用 v4 的 CSS 变量简写，如 `text-(--ct-text)`、`bg-(--ct-surface)`、`border-(--ct-border)`、`ring-(--ct-accent)`、`outline-(--ct-accent)`、`ease-(--ct-ease)`；禁止旧式 `text-[var(--ct-text)]`、`border-[var(--ct-border)]` 等写法（会触发 `tailwindcss(suggestCanonicalClasses)`）。带透明度修饰时同样保持简写，如 `border-(--ct-border)/30`、`bg-(--ct-surface-2)/70`。
 - **独立课件子调用防上下文污染**：交互 HTML 课件由独立 `pi-ai` 子调用生成，仅把精简元数据回传给主 `pi-agent-core` 对话，严禁将完整 HTML 写入主对话历史。
-- **数据库结构单一真相与版本化迁移**：数据库结构只能在 `apps/server/src/db/schema.ts` 中修改；变更必须执行 `pnpm --filter @code-tutor/server db:generate` 生成迁移，并连同 `apps/server/drizzle/` 的 SQL、快照与 journal 一起提交。禁止手写启动 DDL，禁止用 `ensureSchema` 承载升级；server/worker 启动、集成测试与 `db:migrate` 共用 `runMigrations`（Drizzle migrator + PostgreSQL advisory lock），迁移失败即终止启动。数据回填/清理等无法由结构 diff 表达的变更使用 `drizzle-kit generate --custom` 单独审查；禁止用 `drizzle-kit push` 改库。新环境无需手工迁移，启动时会自动应用待执行迁移。
+- **数据库结构单一真相与版本化迁移**：数据库结构只能在 `apps/server/src/db/schema.ts` 中修改；变更必须执行 `pnpm --filter @warm-tutor/server db:generate` 生成迁移，并连同 `apps/server/drizzle/` 的 SQL、快照与 journal 一起提交。禁止手写启动 DDL，禁止用 `ensureSchema` 承载升级；server/worker 启动、集成测试与 `db:migrate` 共用 `runMigrations`（Drizzle migrator + PostgreSQL advisory lock），迁移失败即终止启动。数据回填/清理等无法由结构 diff 表达的变更使用 `drizzle-kit generate --custom` 单独审查；禁止用 `drizzle-kit push` 改库。新环境无需手工迁移，启动时会自动应用待执行迁移。
 - **数据库迁移命令职责边界**：
   - `db:generate`：修改 `schema.ts` 后生成并审查迁移文件（`drizzle-kit generate`），与 Schema 一起提交，由 CI 漂移检查兜底。
   - `db:migrate`：运行编译后的 `dist/db/migrate-cli.js`，供 CI/运维在启动前显式预执行迁移（生产产物中无 `tsx`）；`db:migrate:dev` 以源码方式执行同一 CLI 入口。
@@ -42,6 +42,7 @@ CodeTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 - **MVP 需求、数据模型、验收标准或测试接缝细节** → `.scratch/code-tutor-mvp/spec.md`
 - **架构取舍边界、非目标项或与 DeepTutor 的差异化** → `docs/design-rationale.md`
+- **品牌命名、标志、颜色与资产使用规范** → `docs/brand.md`
 - **已确认的主界面布局与交互密度（方案 A · 40/60 双栏沉浸）** → Git 分支 `prototype/ui-layout-variants`（`prototype-ui.html`）
 
 ## Agent skills

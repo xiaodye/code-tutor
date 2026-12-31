@@ -1,4 +1,4 @@
-import type { MasteryStatus } from '@code-tutor/shared';
+import type { MasteryStatus } from '@warm-tutor/shared';
 import { createEmptyCard, fsrs, Rating, type Card, type Grade, type State } from 'ts-fsrs';
 
 const scheduler = fsrs({ enable_fuzz: false });

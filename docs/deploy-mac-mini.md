@@ -15,7 +15,7 @@ GitHub Actions (ubuntu-latest)
                       ├─ gateway (nginx) 127.0.0.1:7303
                       │    ├─ /api/*  → server:3001 (Hono)
                       │    └─ /*      → web:3000   (Nitro SSR)
-                      ├─ server / worker 共用 code-tutor-app 镜像
+                      ├─ server / worker 共用 warm-tutor-app 镜像
                       ├─ postgres / redis / searxng（仅内部网络 + 127.0.0.1 回环映射）
                       └─ cloudflared → https://tutor.x-pages.cc.cd → 127.0.0.1:7303
 ```
@@ -29,7 +29,7 @@ GitHub Actions (ubuntu-latest)
 - `main` push 或手动触发 `workflow_dispatch`：上述两个 job 通过后自动部署。
 - 部署期间同一时刻只允许一个 `deploy-mac-mini` 任务，避免连续合并并发构建。
 - CD 会在 Mac Mini 上用 `nohup` 后台执行部署并轮询退出状态，避免长时间构建期间 SSH 连接被断开；
-  构建日志与退出码分别写入 `/tmp/code-tutor-deploy.log` 和 `/tmp/code-tutor-deploy.exit`。
+  构建日志与退出码分别写入 `/tmp/warm-tutor-deploy.log` 和 `/tmp/warm-tutor-deploy.exit`。
 - 生产数据保存在 Docker 卷 `codetutor_pgdata`、`codetutor_redisdata`，重建镜像不会丢失。
 
 ## 一次性环境准备（已完成，供迁移/重建参考）
@@ -42,9 +42,10 @@ GitHub Actions (ubuntu-latest)
 
 ```bash
 mkdir -p ~/apps
-cd ~/apps
-git clone git@github.com:xiaodye/code-tutor.git
+git clone git@github.com:xiaodye/warm-tutor.git ~/apps/code-tutor
 ```
+
+> 部署目录沿用历史路径 `~/apps/code-tutor`（CI 中 `MAC_MINI_DEPLOY_DIR` 的默认值仍是 `apps/code-tutor`），不随仓库名改变；如需迁移到 `warm-tutor`，请同步修改该 secret 再移动目录。数据库、卷、容器名与公网域名也同样保留旧标识，详见 [品牌规范](brand.md)。
 
 - 已把 GitHub Actions 部署公钥加入 Mac Mini 的 `~/.ssh/authorized_keys`。
   部署使用密钥 `~/.ssh/deploy_macmini`，与参考项目相同。

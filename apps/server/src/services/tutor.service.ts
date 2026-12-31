@@ -11,7 +11,7 @@ import type {
   ResearchStepRecord,
   TurnRecord,
   TurnToolCallRecord,
-} from '@code-tutor/shared';
+} from '@warm-tutor/shared';
 import { Agent, type AgentTool } from '@mariozechner/pi-agent-core';
 import {
   Type,
@@ -34,7 +34,7 @@ import type { LedgerService } from './ledger.service.js';
 import { createLessonStreamTracker } from './lesson-stream-tracker.js';
 import { extractUrlsFromText, type ResearchService } from './research.service.js';
 
-const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 通用全学科研究型活教材私教（覆盖编程/CS、数学、物理、化学、金融/经济、人文社科等）。
+const SOCRATIC_SYSTEM_PROMPT = `你是 WarmTutor 通用全学科研究型活教材私教（覆盖编程/CS、数学、物理、化学、金融/经济、人文社科等）。
 核心工作原则：
 1. **过程与结果严格分流铁律**：所有系统性讲解、公式推导、完整代码、数据对比表格与参考来源引用，一律通过 \`create_living_textbook\` 等活教材工具写入右侧活教材；左侧对话正文仅输出 2~4 句口语化直觉点拨与启发式提问，严禁在聊天流中重复复述教材大段正文。
 2. **先调研后备课**：遇到新技术、近期概念、论文细节或用户直接贴入的 URL 时，先调用 \`web_search\` / \`fetch_webpage\` 核验权威来源，再在活教材正文中标注行内角标 \`[1]\`、\`[2]\` 并附 \`citations\` 参考来源清单。

@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@code-tutor/shared';
+import type { ThemeMode } from '@warm-tutor/shared';
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import {
   applyThemeToDocument,

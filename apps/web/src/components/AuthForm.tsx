@@ -1,4 +1,4 @@
-import type { AuthUser } from '@code-tutor/shared';
+import type { AuthUser } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { useState, type FormEvent } from 'react';
 import { useAuth, type AuthModalMode } from '../auth/auth-context';

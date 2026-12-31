@@ -69,7 +69,7 @@ function resolveCorsOrigin(
 }
 
 /**
- * 组装完整的 CodeTutor 后端 Hono 应用（健康检查、认证、FSRS 图谱、Pi 流式私教与交互课件自修复路由）。
+ * 组装完整的 WarmTutor 后端 Hono 应用（健康检查、认证、FSRS 图谱、Pi 流式私教与交互课件自修复路由）。
  * @param deps 基础设施客户端与测试接缝配置
  * @returns
  */

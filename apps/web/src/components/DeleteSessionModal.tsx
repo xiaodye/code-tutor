@@ -1,4 +1,4 @@
-import type { LearningSession } from '@code-tutor/shared';
+import type { LearningSession } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useState } from 'react';

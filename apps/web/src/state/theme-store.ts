@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@code-tutor/shared';
+import type { ThemeMode } from '@warm-tutor/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
