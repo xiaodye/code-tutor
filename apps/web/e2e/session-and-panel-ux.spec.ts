@@ -92,6 +92,33 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId('settings-modal')).toBeHidden();
   });
 
+  test('keeps the chat panel quiet and readable on compact viewports', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+
+    const chatPanel = page.getByTestId('chat-panel');
+    await expect(chatPanel).toBeVisible();
+    await expect(page.getByTestId('compact-open-sidebar-btn')).toBeVisible();
+    await expect(page.getByTestId('bridge-status-strip')).toHaveCount(0);
+    await expect(page.getByTestId('chat-readonly-badge')).toHaveCount(0);
+
+    const chatText = await chatPanel.innerText();
+    expect(chatText).not.toContain('syncState');
+    expect(chatText).not.toContain('milestones');
+
+    // 窄屏保留双栏时，对话区占 60% 高度，避免长期夹在 50% 的矮消息区里
+    const panelBox = await chatPanel.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.height / 844).toBeGreaterThan(0.55);
+    expect(panelBox!.height / 844).toBeLessThan(0.65);
+
+    // 只读说明完整换行展示，不再被 truncate 截断
+    const readonlyMetrics = await page
+      .getByTestId('readonly-demo-message')
+      .evaluate((el) => ({ clientWidth: el.clientWidth, scrollWidth: el.scrollWidth }));
+    expect(readonlyMetrics.scrollWidth).toBeLessThanOrEqual(readonlyMetrics.clientWidth + 1);
+  });
+
   test('supports time-grouped sessions, first-turn auto-title sync, inline rename, read-only demo switching without losing model config, and modal-confirmed deletion edge cases', async ({
     page,
   }) => {

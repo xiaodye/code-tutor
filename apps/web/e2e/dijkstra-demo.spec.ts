@@ -84,16 +84,18 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await expect(frame.locator('#m-visited')).toHaveText('2');
     await expect(frame.locator('#pq-list .pq-item')).not.toHaveCount(0);
 
-    // 4. Switch to A* and verify syncState quietly updates status strip without spamming chat
+    // 4. Switch to A* and verify bridge telemetry stays in Settings without spamming chat
     const messagesBefore = await page.locator('[data-testid^="chat-message-"]').count();
     await frame.locator('#algo-astar').click();
     await expect(frame.locator('#algo-astar')).toHaveClass(/active/);
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-status').click();
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('switch_algo_astar');
+    await page.getByTestId('close-settings-btn').click();
     expect(await page.locator('[data-testid^="chat-message-"]').count()).toBe(messagesBefore);
 
     // 5. Clicking "这里卡住了" triggers emitMilestone -> structured Socratic reply in left chat
     await frame.locator('#btn-stuck').click();
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
     await expect(page.getByTestId('chat-message-milestone').first()).toContainText('边松弛日志');
 
     // 6. Move start near goal, max out speed, and auto-play to reach goal (lab_complete milestone)
@@ -103,11 +105,12 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await frame.locator('#speed-slider').fill('10');
     await frame.locator('#btn-play').click();
     await expect(frame.locator('#m-status')).toContainText('长度 2');
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('2 milestones');
     await expect(page.getByTestId('chat-message-milestone').last()).toContainText('实验通关');
 
     // 7. Theme option syncs cleanly into Dijkstra iframe without overflow or console errors
     await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-status').click();
+    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('2 次');
     await page.getByTestId('settings-tab-appearance').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
