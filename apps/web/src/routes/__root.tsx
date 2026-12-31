@@ -6,7 +6,7 @@ import { AuthProvider } from '../auth/auth-context';
 import { AuthModal } from '../components/AuthModal';
 import { WorkbenchLayout } from '../components/WorkbenchLayout';
 import { createQueryClient } from '../query/query-client';
-import { THEME_INIT_SCRIPT } from '../state/theme-storage';
+import { THEME_INIT_SCRIPT } from '../state/theme-store';
 import { WorkbenchProvider } from '../state/workbench-context';
 import appCss from '../styles.css?url';
 

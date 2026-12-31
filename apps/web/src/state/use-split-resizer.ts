@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { clampChatWidthRatio } from './layout-storage';
+import { clampChatWidthRatio } from './layout-store';
 
 /** useSplitResizer Hook 的配置选项 */
 export interface UseSplitResizerOptions {

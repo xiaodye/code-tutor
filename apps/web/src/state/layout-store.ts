@@ -1,3 +1,7 @@
+import { useSyncExternalStore } from 'react';
+import { create } from 'zustand';
+import { persist, type PersistStorage } from 'zustand/middleware';
+
 /** 工作台面板显隐与分屏比例持久化状态 */
 export interface PanelLayoutState {
   /** 桌面端最左侧固定菜单栏是否展开（false 时原地折叠为极窄图标条） */
@@ -121,79 +125,134 @@ export function subscribeCompactViewport(listener: () => void): () => void {
   };
 }
 
-const layoutListeners = new Set<() => void>();
-let cachedLayoutRaw: string | null | undefined;
-let cachedLayoutSnapshot: PanelLayoutState = DEFAULT_PANEL_LAYOUT;
-
 /**
- * 读取用于 useSyncExternalStore 的引用稳定布局快照（无持久化记录时返回默认布局）。
- * @returns
+ * 读取当前浏览器是否处于窄屏视口，并在跨越断点时响应式更新（SSR 阶段固定为 false）。
+ * @returns 是否处于窄屏视口
  */
-export function getPanelLayoutSnapshot(): PanelLayoutState {
-  if (typeof window === 'undefined') return DEFAULT_PANEL_LAYOUT;
-  try {
-    const raw = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
-    if (raw === cachedLayoutRaw) {
-      return cachedLayoutSnapshot;
-    }
-    cachedLayoutRaw = raw;
-    if (!raw) {
-      cachedLayoutSnapshot = DEFAULT_PANEL_LAYOUT;
-      return cachedLayoutSnapshot;
-    }
-    const parsed = JSON.parse(raw) as Partial<PanelLayoutState>;
-    cachedLayoutSnapshot =
-      parsed && typeof parsed === 'object'
-        ? sanitizePanelLayout(parsed, false)
-        : DEFAULT_PANEL_LAYOUT;
-    return cachedLayoutSnapshot;
-  } catch {
-    return cachedLayoutSnapshot;
-  }
+export function useIsCompact(): boolean {
+  return useSyncExternalStore<boolean>(
+    subscribeCompactViewport,
+    isCompactViewport,
+    () => false,
+  );
+}
+
+/** 布局偏好 store 暴露的状态与同步动作 */
+export interface LayoutStoreState extends PanelLayoutState {
+  /** 切换侧栏展开态 */
+  toggleSidebar: () => void;
+  /** 直接设置侧栏展开态 */
+  setSidebarOpen: (open: boolean) => void;
+  /** 直接设置对话面板展开态（不得让对话与舞台同时收起） */
+  setChatOpen: (open: boolean) => void;
+  /** 直接设置学习舞台展开态（不得让对话与舞台同时收起） */
+  setStageOpen: (open: boolean) => void;
+  /** 切换对话面板展开态（对话与舞台不得同时收起） */
+  toggleChatPanel: () => void;
+  /** 切换学习舞台展开态（对话与舞台不得同时收起） */
+  toggleStagePanel: () => void;
+  /** 展开学习舞台（不改变对话面板状态） */
+  openStagePanel: () => void;
+  /** 更新对话区宽度比例（按持久化安全区间夹紧） */
+  setChatWidthRatio: (ratio: number) => void;
+  /** 恢复默认 40/60 分屏比例 */
+  resetChatWidthRatio: () => void;
 }
 
 /**
- * 订阅工作台布局持久化状态变更（同时支持当前标签页更新与跨标签页 storage 同步）。
- * @param listener
- * @returns 取消订阅清理函数
+ * 以现有原始 JSON 格式读写布局偏好，既保留存储键与数据结构，也接入 zustand persist 的版本迁移入口。
+ * 读取时执行旧数据兼容与不变量修复；写入时同样先校验再落盘。
  */
-export function subscribePanelLayout(listener: () => void): () => void {
-  layoutListeners.add(listener);
-  if (typeof window === 'undefined') {
-    return () => {
-      layoutListeners.delete(listener);
-    };
-  }
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === LAYOUT_STORAGE_KEY) {
-      cachedLayoutRaw = undefined;
-      listener();
-    }
-  };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    layoutListeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
-  };
-}
-
-/**
- * 将工作台面板布局状态持久化写入 localStorage 并广播给所有订阅者。
- * @param state 待持久化的合法面板布局状态
- */
-export function writeStoredPanelLayout(state: PanelLayoutState): void {
-  const sanitized = sanitizePanelLayout(state, false);
-  const serialized = JSON.stringify(sanitized);
-  cachedLayoutRaw = serialized;
-  cachedLayoutSnapshot = sanitized;
-  if (typeof window !== 'undefined') {
+const layoutStorage: PersistStorage<PanelLayoutState> = {
+  getItem: (name) => {
+    if (typeof window === 'undefined') return null;
     try {
-      window.localStorage.setItem(LAYOUT_STORAGE_KEY, serialized);
+      const raw = window.localStorage.getItem(name);
+      if (!raw) return null;
+      const parsed: unknown = JSON.parse(raw);
+      return {
+        state: sanitizePanelLayout(parsed as Partial<PanelLayoutState>, false),
+        version: 0,
+      };
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(name, JSON.stringify(sanitizePanelLayout(value.state, false)));
     } catch {
       // 忽略隐私模式或受限环境的存储写入异常
     }
-  }
-  for (const listener of layoutListeners) {
-    listener();
-  }
-}
+  },
+  removeItem: (name) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.removeItem(name);
+    } catch {
+      // 忽略受限环境的存储删除异常
+    }
+  },
+};
+
+export const useLayoutStore = create<LayoutStoreState>()(
+  persist(
+    (set) => ({
+      ...DEFAULT_PANEL_LAYOUT,
+      toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+      setSidebarOpen: (open) =>
+        set((state) => (state.sidebarOpen === open ? state : { sidebarOpen: open })),
+      setChatOpen: (open) =>
+        set((state) => {
+          if (state.chatOpen === open) return state;
+          if (!open && !state.stageOpen) return state;
+          return { chatOpen: open };
+        }),
+      setStageOpen: (open) =>
+        set((state) => {
+          if (state.stageOpen === open) return state;
+          if (!open && !state.chatOpen) return state;
+          return { stageOpen: open };
+        }),
+      toggleChatPanel: () =>
+        set((state) => {
+          if (state.chatOpen && !state.stageOpen) return state;
+          return { chatOpen: !state.chatOpen };
+        }),
+      toggleStagePanel: () =>
+        set((state) => {
+          if (state.stageOpen && !state.chatOpen) return state;
+          return { stageOpen: !state.stageOpen };
+        }),
+      openStagePanel: () => set((state) => (state.stageOpen ? state : { stageOpen: true })),
+      setChatWidthRatio: (ratio) =>
+        set((state) => {
+          const nextRatio = sanitizePanelLayout({ ...state, chatWidthRatio: ratio }, false)
+            .chatWidthRatio;
+          return nextRatio === state.chatWidthRatio ? state : { chatWidthRatio: nextRatio };
+        }),
+      resetChatWidthRatio: () =>
+        set((state) =>
+          state.chatWidthRatio === DEFAULT_CHAT_WIDTH_RATIO
+            ? state
+            : { chatWidthRatio: DEFAULT_CHAT_WIDTH_RATIO },
+        ),
+    }),
+    {
+      name: LAYOUT_STORAGE_KEY,
+      version: 1,
+      storage: layoutStorage,
+      partialize: (state) => ({
+        sidebarOpen: state.sidebarOpen,
+        chatOpen: state.chatOpen,
+        stageOpen: state.stageOpen,
+        chatWidthRatio: state.chatWidthRatio,
+      }),
+      migrate: (persistedState) =>
+        sanitizePanelLayout(persistedState as Partial<PanelLayoutState>, false),
+      // 服务端不水合，客户端由 Provider 在挂载后显式水合，保证首个渲染与服务端一致
+      skipHydration: true,
+    },
+  ),
+);

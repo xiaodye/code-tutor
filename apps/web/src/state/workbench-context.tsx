@@ -30,9 +30,9 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAuth } from '../auth/auth-context';
 import {
   consumeSseResponse,
@@ -54,26 +54,18 @@ import {
 } from '../query/api';
 import { queryKeys } from '../query/query-keys';
 import {
-  DEFAULT_CHAT_WIDTH_RATIO,
   DEFAULT_PANEL_LAYOUT,
-  getPanelLayoutSnapshot,
-  isCompactViewport,
+  useIsCompact,
+  useLayoutStore,
   type PanelLayoutState,
-  sanitizePanelLayout,
-  subscribeCompactViewport,
-  subscribePanelLayout,
-  writeStoredPanelLayout,
-} from './layout-storage';
+} from './layout-store';
+import { usePreferencesHydration } from './preferences-hydration';
 import {
   applyThemeToDocument,
-  readStoredThemePreference,
-  readSystemTheme,
-  resolveThemeMode,
-  subscribeSystemTheme,
-  subscribeThemePreference,
+  useResolvedTheme,
+  useThemeStore,
   type ThemePreference,
-  writeStoredThemePreference,
-} from './theme-storage';
+} from './theme-store';
 import { useIsClient } from './use-is-client';
 
 /** 统一设置弹窗内部的一级分区标签 */
@@ -346,28 +338,11 @@ const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 const EMPTY_SESSIONS: LearningSession[] = [];
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
-  const themePreference = useSyncExternalStore<ThemePreference>(
-    subscribeThemePreference,
-    readStoredThemePreference,
-    () => 'system',
-  );
-  // 仅在偏好为「跟随系统」时订阅 prefers-color-scheme 变化，切换手动主题时立即清理监听
-  const subscribeActiveSystemTheme = useCallback(
-    (listener: () => void) =>
-      themePreference === 'system' ? subscribeSystemTheme(listener) : () => {},
-    [themePreference],
-  );
-  const systemTheme = useSyncExternalStore<ThemeMode>(
-    subscribeActiveSystemTheme,
-    readSystemTheme,
-    () => 'dark',
-  );
-  const theme = resolveThemeMode(themePreference, systemTheme);
-  const isCompact = useSyncExternalStore<boolean>(
-    subscribeCompactViewport,
-    isCompactViewport,
-    () => false,
-  );
+  const themePreference = useThemeStore((state) => state.themePreference);
+  const setThemePreference = useThemeStore((state) => state.setThemePreference);
+  const theme = useResolvedTheme();
+  const preferencesHydrated = usePreferencesHydration();
+  const isCompact = useIsCompact();
   const { user, authReady } = useAuth();
   const queryClient = useQueryClient();
   const isClient = useIsClient();
@@ -469,10 +444,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [sessionLoadError, setSessionLoadError] = useState<'not_found' | 'error' | null>(null);
   const suppressAutoRedirectRef = useRef<boolean>(false);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const layout = useSyncExternalStore<PanelLayoutState>(
-    subscribePanelLayout,
-    getPanelLayoutSnapshot,
-    () => DEFAULT_PANEL_LAYOUT,
+  const layout = useLayoutStore(
+    useShallow((state) => ({
+      sidebarOpen: state.sidebarOpen,
+      chatOpen: state.chatOpen,
+      stageOpen: state.stageOpen,
+      chatWidthRatio: state.chatWidthRatio,
+    })),
   );
   const [hasUnreadChat, setHasUnreadChat] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => buildInitialMessages('dijkstra'));
@@ -531,62 +509,24 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!preferencesHydrated) return;
     applyThemeToDocument(theme);
-  }, [theme]);
-
-  const updateLayout = useCallback((updater: (prev: PanelLayoutState) => PanelLayoutState) => {
-    const current = getPanelLayoutSnapshot();
-    const next = sanitizePanelLayout(updater(current), false);
-    writeStoredPanelLayout(next);
-  }, []);
-
-  const toggleSidebar = useCallback(() => {
-    updateLayout((prev) => ({ ...prev, sidebarOpen: !prev.sidebarOpen }));
-  }, [updateLayout]);
-
-  const setSidebarOpen = useCallback(
-    (open: boolean) => {
-      updateLayout((prev) => (prev.sidebarOpen === open ? prev : { ...prev, sidebarOpen: open }));
-    },
-    [updateLayout],
-  );
+  }, [preferencesHydrated, theme]);
 
   const toggleChatPanel = useCallback(() => {
-    updateLayout((prev) => {
-      if (prev.chatOpen && !prev.stageOpen) return prev;
-      const nextChatOpen = !prev.chatOpen;
-      if (nextChatOpen) {
-        setHasUnreadChat(false);
-      }
-      return { ...prev, chatOpen: nextChatOpen };
-    });
-  }, [updateLayout]);
-
-  const toggleStagePanel = useCallback(() => {
-    updateLayout((prev) => {
-      if (prev.stageOpen && !prev.chatOpen) return prev;
-      return { ...prev, stageOpen: !prev.stageOpen };
-    });
-  }, [updateLayout]);
-
-  const openStagePanel = useCallback(() => {
-    updateLayout((prev) => (prev.stageOpen ? prev : { ...prev, stageOpen: true }));
-  }, [updateLayout]);
-
-  const setChatWidthRatio = useCallback(
-    (ratio: number) => {
-      updateLayout((prev) => ({ ...prev, chatWidthRatio: ratio }));
-    },
-    [updateLayout],
-  );
-
-  const resetChatWidthRatio = useCallback(() => {
-    updateLayout((prev) => ({ ...prev, chatWidthRatio: DEFAULT_CHAT_WIDTH_RATIO }));
-  }, [updateLayout]);
-
-  const setThemePreference = useCallback((next: ThemePreference) => {
-    writeStoredThemePreference(next);
+    const wasOpen = useLayoutStore.getState().chatOpen;
+    useLayoutStore.getState().toggleChatPanel();
+    if (!wasOpen && useLayoutStore.getState().chatOpen) {
+      setHasUnreadChat(false);
+    }
   }, []);
+
+  const toggleSidebar = useLayoutStore((state) => state.toggleSidebar);
+  const setSidebarOpen = useLayoutStore((state) => state.setSidebarOpen);
+  const toggleStagePanel = useLayoutStore((state) => state.toggleStagePanel);
+  const openStagePanel = useLayoutStore((state) => state.openStagePanel);
+  const setChatWidthRatio = useLayoutStore((state) => state.setChatWidthRatio);
+  const resetChatWidthRatio = useLayoutStore((state) => state.resetChatWidthRatio);
 
   const refreshHealth = useCallback(async () => {
     await queryClient.refetchQueries({ queryKey: queryKeys.health });
@@ -1459,11 +1399,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     (quote: LessonSelectionQuote | null) => {
       setPendingSelectionQuoteState(quote);
       if (quote && !chatOpenRef.current) {
-        updateLayout((prev) => ({ ...prev, chatOpen: true }));
+        useLayoutStore.getState().setChatOpen(true);
         setHasUnreadChat(false);
       }
     },
-    [updateLayout],
+    [],
   );
 
   const clearRecentLessonChange = useCallback(() => {
@@ -1530,7 +1470,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setHealing(INITIAL_HEALING);
       setBridge(INITIAL_BRIDGE);
       setMessages(buildLiveWelcomeMessages(modelConfig, created.id));
-      updateLayout((prev) => ({ ...prev, chatOpen: true, stageOpen: true }));
+      useLayoutStore.getState().setChatOpen(true);
+      useLayoutStore.getState().setStageOpen(true);
       setHasUnreadChat(false);
 
       const promptLines = [
@@ -1547,7 +1488,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       });
       return true;
     },
-    [createSessionMutate, modelConfig, runLiveTurn, updateLayout],
+    [createSessionMutate, modelConfig, runLiveTurn],
   );
 
   const stopStreaming = useCallback(async () => {

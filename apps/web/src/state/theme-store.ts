@@ -1,4 +1,7 @@
 import type { ThemeMode } from '@code-tutor/shared';
+import { useCallback, useSyncExternalStore } from 'react';
+import { create } from 'zustand';
+import { persist, type PersistStorage } from 'zustand/middleware';
 
 /** 用户外观主题偏好（支持跟随操作系统、浅色或深色） */
 export type ThemePreference = 'system' | ThemeMode;
@@ -15,8 +18,6 @@ export const DARK_COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)';
  */
 export const THEME_INIT_SCRIPT = `(function(){try{var p=window.localStorage.getItem('${THEME_STORAGE_KEY}');var m=(p==='light'||p==='dark')?p:(window.matchMedia&&window.matchMedia('${DARK_COLOR_SCHEME_QUERY}').matches?'dark':'light');var r=document.documentElement;r.classList.remove('dark','light');r.classList.add(m);r.dataset.theme=m;r.style.colorScheme=m;}catch(e){var r2=document.documentElement;r2.classList.add('dark');r2.dataset.theme='dark';r2.style.colorScheme='dark';}})();`;
 
-const themePreferenceListeners = new Set<() => void>();
-
 /**
  * 校验并解析本地存储中的主题偏好值；缺失或非法时默认回退为跟随系统（system）。
  * @param raw 原始存储字符串
@@ -27,60 +28,6 @@ export function parseThemePreference(raw: string | null | undefined): ThemePrefe
     return raw;
   }
   return 'system';
-}
-
-/**
- * 从 localStorage 读取当前用户的三态主题偏好。
- * @returns
- */
-export function readStoredThemePreference(): ThemePreference {
-  if (typeof window === 'undefined') return 'system';
-  try {
-    return parseThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
-  } catch {
-    return 'system';
-  }
-}
-
-/**
- * 将用户的三态主题偏好持久化写入 localStorage 并通知所有订阅者。
- * @param next
- */
-export function writeStoredThemePreference(next: ThemePreference): void {
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, next);
-    } catch {
-      // 忽略受限环境的存储写入异常
-    }
-  }
-  for (const listener of themePreferenceListeners) {
-    listener();
-  }
-}
-
-/**
- * 订阅本地主题偏好变化（同时监听当前标签页更新与跨标签页 storage 事件）。
- * @param listener
- * @returns 取消订阅清理函数
- */
-export function subscribeThemePreference(listener: () => void): () => void {
-  themePreferenceListeners.add(listener);
-  if (typeof window === 'undefined') {
-    return () => {
-      themePreferenceListeners.delete(listener);
-    };
-  }
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === THEME_STORAGE_KEY) {
-      listener();
-    }
-  };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    themePreferenceListeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
-  };
 }
 
 /**
@@ -141,4 +88,96 @@ export function applyThemeToDocument(mode: ThemeMode): void {
   root.classList.add(mode);
   root.dataset.theme = mode;
   root.style.colorScheme = mode;
+}
+
+/** 主题偏好持久化字段 */
+interface PersistedThemeState {
+  /** 用户选择的三态主题偏好 */
+  themePreference: ThemePreference;
+}
+
+/** 主题偏好 store 暴露的状态与同步动作 */
+export interface ThemeStoreState {
+  /** 用户选择的三态主题偏好（默认跟随系统） */
+  themePreference: ThemePreference;
+  /** 更新并持久化三态主题偏好 */
+  setThemePreference: (next: ThemePreference) => void;
+}
+
+/**
+ * 以现有原始字符串格式（light / dark / system）读写主题偏好，兼容历史数据并接入版本迁移入口。
+ */
+const themeStorage: PersistStorage<PersistedThemeState> = {
+  getItem: (name) => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem(name);
+      if (raw === null) return null;
+      return { state: { themePreference: parseThemePreference(raw) }, version: 0 };
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(name, value.state.themePreference);
+    } catch {
+      // 忽略受限环境的存储写入异常
+    }
+  },
+  removeItem: (name) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.removeItem(name);
+    } catch {
+      // 忽略受限环境的存储删除异常
+    }
+  },
+};
+
+export const useThemeStore = create<ThemeStoreState>()(
+  persist(
+    (set) => ({
+      themePreference: 'system',
+      setThemePreference: (next) =>
+        set((state) =>
+          state.themePreference === next
+            ? state
+            : { themePreference: parseThemePreference(next) },
+        ),
+    }),
+    {
+      name: THEME_STORAGE_KEY,
+      version: 1,
+      storage: themeStorage,
+      partialize: (state) => ({ themePreference: state.themePreference }),
+      migrate: (persistedState) => ({
+        themePreference: parseThemePreference(
+          (persistedState as Partial<PersistedThemeState> | null)?.themePreference,
+        ),
+      }),
+      // 服务端不水合，客户端由 Provider 在挂载后显式水合，保证首个渲染与服务端一致
+      skipHydration: true,
+    },
+  ),
+);
+
+/**
+ * 读取当前生效的二态主题：偏好为跟随系统时订阅操作系统明暗变化，否则直接使用用户偏好。
+ * @returns 最终应用到文档与沙盒的二态主题
+ */
+export function useResolvedTheme(): ThemeMode {
+  const themePreference = useThemeStore((state) => state.themePreference);
+  const subscribeActiveSystemTheme = useCallback(
+    (listener: () => void) =>
+      themePreference === 'system' ? subscribeSystemTheme(listener) : () => {},
+    [themePreference],
+  );
+  const systemTheme = useSyncExternalStore<ThemeMode>(
+    subscribeActiveSystemTheme,
+    readSystemTheme,
+    () => 'dark',
+  );
+  return resolveThemeMode(themePreference, systemTheme);
 }

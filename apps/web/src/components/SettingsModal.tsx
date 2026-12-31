@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/auth-context';
-import type { ThemePreference } from '../state/theme-storage';
+import type { ThemePreference } from '../state/theme-store';
 import { type SettingsTab, useWorkbench } from '../state/workbench-context';
 
 interface SettingsModalProps {
