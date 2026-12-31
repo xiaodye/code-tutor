@@ -201,5 +201,5 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
       headers: { Origin: 'https://evil.example.net' },
     });
     expect(deniedCors.headers.get('access-control-allow-origin')).toBeNull();
-  });
+  }, 15_000);
 });

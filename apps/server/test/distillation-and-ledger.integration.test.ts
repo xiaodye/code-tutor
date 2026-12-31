@@ -9,14 +9,23 @@ import { createLedgerService } from '../src/services/ledger.service.js';
 import { createIntegrationTestContext } from './harness.js';
 
 describe('BullMQ async memory distillation section links & fine-grained token ledger', () => {
-  const ctx = createIntegrationTestContext();
+  const ctx = createIntegrationTestContext([], { defaultAuth: true });
   const testQueueName = `codetutor-distill-test-${Date.now()}`;
   const slug = `distilled-fisher-${Date.now()}`;
   const sessionId = 'aaaaaaaa-0000-4000-8000-000000000001';
   const turnId = 'bbbbbbbb-0000-4000-8000-000000000002';
+  let testUserId = '';
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
+    const auth = await ctx.authenticate('legacy-harness@example.com', 'password123');
+    testUserId = auth.userId;
+    await ctx.database.pool.query(
+      `INSERT INTO learning_sessions (id, user_id, title)
+       VALUES ($1, $2, 'Distillation Test Session')
+       ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id`,
+      [sessionId, testUserId],
+    );
   });
 
   afterAll(async () => {
@@ -24,6 +33,7 @@ describe('BullMQ async memory distillation section links & fine-grained token le
     await ctx.database.pool.query('DELETE FROM token_usage_ledger WHERE session_id = $1', [
       sessionId,
     ]);
+    await ctx.database.pool.query('DELETE FROM learning_sessions WHERE id = $1', [sessionId]);
     await ctx.cleanup();
   });
 
@@ -42,6 +52,7 @@ describe('BullMQ async memory distillation section links & fine-grained token le
 
       // Seed distinct scene records for ledger verification
       await ledger.record({
+        userId: testUserId,
         sessionId,
         turnId,
         scene: 'tutor',
@@ -51,6 +62,7 @@ describe('BullMQ async memory distillation section links & fine-grained token le
         durationMs: 320,
       });
       await ledger.record({
+        userId: testUserId,
         sessionId,
         turnId,
         scene: 'lesson_create',
@@ -60,6 +72,7 @@ describe('BullMQ async memory distillation section links & fine-grained token le
         durationMs: 1200,
       });
       await ledger.record({
+        userId: testUserId,
         sessionId,
         turnId,
         scene: 'lesson_patch',
@@ -69,6 +82,7 @@ describe('BullMQ async memory distillation section links & fine-grained token le
         durationMs: 500,
       });
       await ledger.record({
+        userId: testUserId,
         sessionId,
         turnId,
         scene: 'lab_iterate',

@@ -13,7 +13,7 @@ describe('Retired source stage removal & agent tool contraction', () => {
         { type: 'done' },
       ],
     },
-  ]);
+  ], { defaultAuth: true });
   const cleanupSessionIds: string[] = [];
 
   beforeAll(async () => {

@@ -178,6 +178,67 @@ DROP TABLE IF EXISTS interactive_lab_versions;
 DROP TABLE IF EXISTS lesson_revisions;
 ALTER TABLE interactive_labs DROP COLUMN IF EXISTS version;
 ALTER TABLE lesson_documents DROP COLUMN IF EXISTS version;
+
+-- 幂等升级：为 learning_sessions 与 token_usage_ledger 施加 user_id NOT NULL 外键与复合索引。
+-- 仅在列可空时一次性清理 user_id IS NULL 的遗留无主测试数据，后续重启完全幂等不误删真实用户数据。
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'learning_sessions' AND column_name = 'user_id'
+  ) THEN
+    ALTER TABLE learning_sessions ADD COLUMN user_id UUID;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'learning_sessions'
+      AND column_name = 'user_id' AND is_nullable = 'YES'
+  ) THEN
+    DELETE FROM learning_sessions WHERE user_id IS NULL;
+    ALTER TABLE learning_sessions ALTER COLUMN user_id SET NOT NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'learning_sessions_user_id_users_id_fk'
+  ) THEN
+    ALTER TABLE learning_sessions
+      ADD CONSTRAINT learning_sessions_user_id_users_id_fk
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'token_usage_ledger' AND column_name = 'user_id'
+  ) THEN
+    ALTER TABLE token_usage_ledger ADD COLUMN user_id UUID;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'token_usage_ledger'
+      AND column_name = 'user_id' AND is_nullable = 'YES'
+  ) THEN
+    DELETE FROM token_usage_ledger WHERE user_id IS NULL;
+    ALTER TABLE token_usage_ledger ALTER COLUMN user_id SET NOT NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'token_usage_ledger_user_id_users_id_fk'
+  ) THEN
+    ALTER TABLE token_usage_ledger
+      ADD CONSTRAINT token_usage_ledger_user_id_users_id_fk
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS learning_sessions_user_updated_idx
+  ON learning_sessions (user_id, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS token_usage_ledger_user_scene_created_idx
+  ON token_usage_ledger (user_id, scene, created_at DESC);
 `;
 
 /**

@@ -1321,13 +1321,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         const currentActiveLab = sessionLabsRef.current.find((l) => l.id === activeLabId);
         const response = await fetch(`/api/sessions/${sessionId}/turns`, {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'text/event-stream',
           },
           body: JSON.stringify({
             ...(options.message ? { message: options.message } : {}),
-            modelConfig,
             ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
             ...(activeLabId ? { labId: activeLabId } : {}),
             ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
@@ -1356,7 +1356,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         }
 
         if (!response.ok) {
-          const errJson = (await response.json().catch(() => ({}))) as { message?: string };
+          const errJson = (await response.json().catch(() => ({}))) as {
+            code?: string;
+            message?: string;
+          };
+          if (response.status === 400 && errJson.code === 'MODEL_CONFIG_REQUIRED') {
+            setSettingsTab('model');
+            setIsSettingsOpen(true);
+          }
           throw new Error(errJson.message || `请求失败（HTTP ${response.status}）`);
         }
 
@@ -1613,6 +1620,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch(`/api/labs/${labId}/heal`, {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
             Accept: 'text/event-stream',
@@ -1622,10 +1630,21 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             line: runtimeErr.line,
             col: runtimeErr.col,
             stack: runtimeErr.stack,
-            modelConfig,
             manualRetry,
           }),
         });
+        if (res.status === 400) {
+          const errBody = (await res
+            .clone()
+            .json()
+            .catch(() => null)) as { code?: string } | null;
+          if (errBody?.code === 'MODEL_CONFIG_REQUIRED') {
+            setSettingsTab('model');
+            setIsSettingsOpen(true);
+            setHealing(INITIAL_HEALING);
+            return;
+          }
+        }
 
         const contentType = res.headers.get('content-type') ?? '';
         if (contentType.includes('text/event-stream')) {
@@ -1728,12 +1747,24 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch(`/api/labs/${labId}/regenerate`, {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ modelConfig }),
+          body: JSON.stringify({}),
         });
         const body = (await res.json().catch(() => null)) as
-          | { lab?: unknown; message?: string }
+          | { lab?: unknown; message?: string; code?: string }
           | unknown;
+        if (
+          res.status === 400 &&
+          body &&
+          typeof body === 'object' &&
+          'code' in body &&
+          body.code === 'MODEL_CONFIG_REQUIRED'
+        ) {
+          setSettingsTab('model');
+          setIsSettingsOpen(true);
+          return;
+        }
         if (res.ok) {
           const regenerated = InteractiveLabSchema.parse(body);
           setSessionLabs((prev) =>

@@ -14,7 +14,7 @@ import type {
   TurnStatus,
   TurnToolCallRecord,
 } from '@code-tutor/shared';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
 import { interactiveLabs, learningSessions, learningTurns, lessonDocuments } from '../db/schema.js';
 import { mapLessonRow } from './lesson.repository.js';
@@ -185,26 +185,30 @@ export function createSessionRepository(database: DatabaseClient) {
 
   return {
     /**
-     * 按最近更新时间倒序列出全部学习会话。
+     * 按最近更新时间倒序列出指定用户的学习会话。
+     * @param userId 当前登录用户 UUID
      * @returns
      */
-    async listSessions(): Promise<LearningSession[]> {
+    async listSessions(userId: string): Promise<LearningSession[]> {
       const rows = await db
         .select()
         .from(learningSessions)
+        .where(eq(learningSessions.userId, userId))
         .orderBy(desc(learningSessions.updatedAt));
       return rows.map(mapSessionRow);
     },
 
     /**
-     * 创建一个新的学习会话。
+     * 在指定用户名下创建一个新的学习会话。
+     * @param userId 当前登录用户 UUID
      * @param input 会话初始标题与模型绑定信息
      * @returns
      */
-    async createSession(input: CreateSessionInput): Promise<LearningSession> {
+    async createSession(userId: string, input: CreateSessionInput): Promise<LearningSession> {
       const [inserted] = await db
         .insert(learningSessions)
         .values({
+          userId,
           title: input.title,
           modelProvider: input.modelProvider ?? null,
           modelName: input.modelName ?? null,
@@ -215,16 +219,16 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 按 UUID 读取单个会话基础信息；不存在时返回 null。
+     * 按 UUID 读取单个会话基础信息；传入 `userId` 时强校验归属，不存在或越权返回 null。
      * @param id 会话 UUID
+     * @param userId 可选当前登录用户 UUID
      * @returns
      */
-    async getSessionById(id: string): Promise<LearningSession | null> {
-      const rows = await db
-        .select()
-        .from(learningSessions)
-        .where(eq(learningSessions.id, id))
-        .limit(1);
+    async getSessionById(id: string, userId?: string): Promise<LearningSession | null> {
+      const whereClause = userId
+        ? and(eq(learningSessions.id, id), eq(learningSessions.userId, userId))
+        : eq(learningSessions.id, id);
+      const rows = await db.select().from(learningSessions).where(whereClause).limit(1);
       const row = rows[0];
       return row ? mapSessionRow(row) : null;
     },
@@ -232,10 +236,11 @@ export function createSessionRepository(database: DatabaseClient) {
     /**
      * 读取会话详情（含按时间正序排列的全部历史回合与所有历史交互课件）。
      * @param id 会话 UUID
+     * @param userId 可选当前登录用户 UUID
      * @returns
      */
-    async getSessionDetail(id: string): Promise<SessionDetailResponse> {
-      const session = await this.getSessionById(id);
+    async getSessionDetail(id: string, userId?: string): Promise<SessionDetailResponse> {
+      const session = await this.getSessionById(id, userId);
       if (!session) throw new SessionNotFoundError(id);
 
       const [turnRows, labRows, lessonRows] = await Promise.all([
@@ -265,6 +270,7 @@ export function createSessionRepository(database: DatabaseClient) {
      * 更新会话的活跃课件、模型记录或标题。
      * @param id 会话 UUID
      * @param patch 需要更新的字段子集
+     * @param userId 可选当前登录用户 UUID
      * @returns
      */
     async updateSession(
@@ -275,14 +281,18 @@ export function createSessionRepository(database: DatabaseClient) {
         modelProvider?: ModelProvider | null;
         modelName?: string | null;
       },
+      userId?: string,
     ): Promise<LearningSession> {
+      const whereClause = userId
+        ? and(eq(learningSessions.id, id), eq(learningSessions.userId, userId))
+        : eq(learningSessions.id, id);
       const [updated] = await db
         .update(learningSessions)
         .set({
           ...patch,
           updatedAt: new Date(),
         })
-        .where(eq(learningSessions.id, id))
+        .where(whereClause)
         .returning();
       if (!updated) throw new SessionNotFoundError(id);
       return mapSessionRow(updated);
@@ -291,12 +301,16 @@ export function createSessionRepository(database: DatabaseClient) {
     /**
      * 按 UUID 删除学习会话（由数据库外键级联清理关联回合与交互课件）。
      * @param id 会话 UUID
+     * @param userId 可选当前登录用户 UUID
      * @returns 是否命中并成功删除
      */
-    async deleteSession(id: string): Promise<boolean> {
+    async deleteSession(id: string, userId?: string): Promise<boolean> {
+      const whereClause = userId
+        ? and(eq(learningSessions.id, id), eq(learningSessions.userId, userId))
+        : eq(learningSessions.id, id);
       const deleted = await db
         .delete(learningSessions)
-        .where(eq(learningSessions.id, id))
+        .where(whereClause)
         .returning({ id: learningSessions.id });
       return deleted.length > 0;
     },
@@ -365,18 +379,30 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 按 UUID 读取单条回合记录。
+     * 按 UUID 读取单条回合记录；传入 `userId` 时强校验所属会话归属。
      * @param turnId 回合 UUID
+     * @param userId 可选当前登录用户 UUID
      * @returns
      */
-    async getTurnById(turnId: string): Promise<TurnRecord | null> {
+    async getTurnById(turnId: string, userId?: string): Promise<TurnRecord | null> {
+      if (!userId) {
+        const rows = await db
+          .select()
+          .from(learningTurns)
+          .where(eq(learningTurns.id, turnId))
+          .limit(1);
+        const row = rows[0];
+        return row ? mapTurnRow(row) : null;
+      }
+
       const rows = await db
-        .select()
+        .select({ turn: learningTurns })
         .from(learningTurns)
-        .where(eq(learningTurns.id, turnId))
+        .innerJoin(learningSessions, eq(learningTurns.sessionId, learningSessions.id))
+        .where(and(eq(learningTurns.id, turnId), eq(learningSessions.userId, userId)))
         .limit(1);
       const row = rows[0];
-      return row ? mapTurnRow(row) : null;
+      return row ? mapTurnRow(row.turn) : null;
     },
 
     /**
@@ -463,18 +489,30 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 按 UUID 读取单个交互课件。
+     * 按 UUID 读取单个交互课件；传入 `userId` 时强校验所属会话归属。
      * @param labId 课件 UUID
+     * @param userId 可选当前登录用户 UUID
      * @returns
      */
-    async getLabById(labId: string): Promise<InteractiveLab | null> {
+    async getLabById(labId: string, userId?: string): Promise<InteractiveLab | null> {
+      if (!userId) {
+        const rows = await db
+          .select()
+          .from(interactiveLabs)
+          .where(eq(interactiveLabs.id, labId))
+          .limit(1);
+        const row = rows[0];
+        return row ? mapLabRow(row) : null;
+      }
+
       const rows = await db
-        .select()
+        .select({ lab: interactiveLabs })
         .from(interactiveLabs)
-        .where(eq(interactiveLabs.id, labId))
+        .innerJoin(learningSessions, eq(interactiveLabs.sessionId, learningSessions.id))
+        .where(and(eq(interactiveLabs.id, labId), eq(learningSessions.userId, userId)))
         .limit(1);
       const row = rows[0];
-      return row ? mapLabRow(row) : null;
+      return row ? mapLabRow(row.lab) : null;
     },
 
     /**

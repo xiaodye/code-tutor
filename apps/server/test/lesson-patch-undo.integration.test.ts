@@ -80,7 +80,7 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
     {
       chunks: [{ type: 'text_delta', text: '已在第二节补充变质量反例。' }, { type: 'done' }],
     },
-  ]);
+  ], { defaultAuth: true });
 
   let sessionId = '';
 

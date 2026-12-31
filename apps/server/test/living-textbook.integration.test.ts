@@ -130,6 +130,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
         },
       ],
       {
+        defaultAuth: true,
         searxngBaseUrl: stubBaseUrl,
         researchOptions: { allowLoopbackForTests: true, requestTimeoutMs: 2_000 },
       },
@@ -255,7 +256,11 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
           ],
         },
       ],
-      { searxngBaseUrl: stubBaseUrl, researchOptions: { allowLoopbackForTests: true } },
+      {
+        defaultAuth: true,
+        searxngBaseUrl: stubBaseUrl,
+        researchOptions: { allowLoopbackForTests: true },
+      },
     );
 
     try {
@@ -358,6 +363,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
         },
       ],
       {
+        defaultAuth: true,
         searxngBaseUrl: stubBaseUrl,
         researchOptions: { allowLoopbackForTests: true },
       },

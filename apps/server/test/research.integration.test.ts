@@ -283,6 +283,7 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
         },
       ],
       {
+        defaultAuth: true,
         searxngBaseUrl: stubBaseUrl,
         researchOptions: { allowLoopbackForTests: true, requestTimeoutMs: 2_000 },
       },

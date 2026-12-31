@@ -167,6 +167,10 @@ export const learningEvidences = pgTable('learning_evidences', {
 export const learningSessions = pgTable('learning_sessions', {
   /** 会话主键（UUID） */
   id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属用户外键（UUID，级联删除，强隔离） */
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
   /** 会话展示标题 */
   title: text('title').notNull().default('新学习会话'),
   /** 当前激活展示的交互课件主键（UUID，可为空） */
@@ -284,6 +288,10 @@ export const lessonDocuments = pgTable('lesson_documents', {
 export const tokenUsageLedger = pgTable('token_usage_ledger', {
   /** 账本条目主键（UUID） */
   id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属用户外键（UUID，级联删除，强隔离） */
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
   /** 关联学习会话主键（可为空） */
   sessionId: uuid('session_id'),
   /** 关联回合主键（可为空） */

@@ -58,14 +58,14 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
   }
 
   beforeAll(async () => {
-    const initCtx = createIntegrationTestContext([]);
+    const initCtx = createIntegrationTestContext([], { defaultAuth: true });
     await ensureSchema(initCtx.database.pool);
     await initCtx.cleanup();
   });
 
   afterAll(async () => {
     if (createdSessionIds.length > 0) {
-      const cleanCtx = createIntegrationTestContext([]);
+      const cleanCtx = createIntegrationTestContext([], { defaultAuth: true });
       await cleanCtx.database.pool.query(
         'DELETE FROM learning_sessions WHERE id = ANY($1::uuid[])',
         [createdSessionIds],
@@ -126,7 +126,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
         matchPurpose: 'tutor',
         chunks: [{ type: 'text_delta', text: '已生成活教材和快排课件。' }, { type: 'done' }],
       },
-    ]);
+    ], { defaultAuth: true });
 
     try {
       const session = await createSession(ctx, '中文废话重试测试');
@@ -223,7 +223,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
         chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }],
       },
       { chunks: [{ type: 'text_delta', text: '离线课件已就绪。' }, { type: 'done' }] },
-    ]);
+    ], { defaultAuth: true });
 
     try {
       const session = await createSession(ctx, '截断与外链拦截测试');
@@ -292,7 +292,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       },
       // Regenerate call: succeeds cleanly on first try
       { chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }] },
-    ]);
+    ], { defaultAuth: true });
 
     try {
       const session = await createSession(ctx, '语法错误与重生成测试');
@@ -384,7 +384,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       {
         chunks: [{ type: 'text_delta', text: UPDATED_VALID_HTML }, { type: 'done' }],
       },
-    ]);
+    ], { defaultAuth: true });
 
     try {
       const session = await createSession(ctx, '迭代与自修复强校验测试');
@@ -489,7 +489,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       { chunks: [{ type: 'text_delta', text: '已更新课件。' }, { type: 'done' }] },
       // 3. Heal
       { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
-    ]);
+    ], { defaultAuth: true });
 
     try {
       const session = await createSession(ctx, '视觉规范与不拦截测试');

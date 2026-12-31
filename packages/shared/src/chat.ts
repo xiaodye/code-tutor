@@ -213,12 +213,10 @@ export const TurnMilestoneInputSchema = z.object({
 /** 里程碑唤醒入参 */
 export type TurnMilestoneInput = z.infer<typeof TurnMilestoneInputSchema>;
 
-/** 发起一轮实时私教对话（或里程碑点拨）请求入参 Schema */
+/** 发起一轮实时私教对话（或里程碑点拨）请求入参 Schema（模型配置由后端按当前登录用户解密读取） */
 export const CreateTurnInputSchema = z.object({
   /** 学习者本轮提问文本（里程碑触发时可省略，由系统自动组装） */
   message: z.string().max(8000).optional(),
-  /** 本轮推理使用的模型配置 */
-  modelConfig: ModelConfigSchema,
   /** 前端最近一次静默同步的交互课件画布状态快照 */
   snapshot: BridgeSnapshotSchema.optional(),
   /** 当前关联的交互课件 UUID */
@@ -243,7 +241,7 @@ export const SyncLabSnapshotInputSchema = z.object({
 /** 同步课件快照入参 */
 export type SyncLabSnapshotInput = z.infer<typeof SyncLabSnapshotInputSchema>;
 
-/** 上报沙箱运行时错误并触发 Self-Healing 修复请求入参 Schema */
+/** 上报沙箱运行时错误并触发 Self-Healing 修复请求入参 Schema（模型配置由后端按当前用户解密读取） */
 export const HealLabInputSchema = z.object({
   /** 捕获到的运行时错误消息文本 */
   errorMessage: z.string().min(1).max(2000),
@@ -253,8 +251,6 @@ export const HealLabInputSchema = z.object({
   col: z.number().int().optional(),
   /** 异常调用堆栈文本（可选） */
   stack: z.string().max(8000).optional(),
-  /** 用于独立修复子调用的模型配置 */
-  modelConfig: ModelConfigSchema,
   /** 是否由学习者在熔断降级后主动点击“手动重试修复”发起 */
   manualRetry: z.boolean().default(false),
 });
@@ -279,11 +275,8 @@ export const HealLabResultSchema = z.object({
 /** 沙箱自修复结果 */
 export type HealLabResult = z.infer<typeof HealLabResultSchema>;
 
-/** 交互式课件失败后重新生成请求入参 Schema */
-export const RegenerateLabInputSchema = z.object({
-  /** 用于独立生成子调用的模型配置 */
-  modelConfig: ModelConfigSchema,
-});
+/** 交互式课件失败后重新生成请求入参 Schema（模型配置由后端按当前用户解密读取） */
+export const RegenerateLabInputSchema = z.object({});
 /** 交互式课件重新生成请求入参 */
 export type RegenerateLabInput = z.infer<typeof RegenerateLabInputSchema>;
 

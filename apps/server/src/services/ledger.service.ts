@@ -1,7 +1,7 @@
 import type { LlmUsageScene, TokenLedgerResponse } from '@code-tutor/shared';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
-import { tokenUsageLedger } from '../db/schema.js';
+import { learningSessions, tokenUsageLedger } from '../db/schema.js';
 
 const ALL_SCENES: LlmUsageScene[] = [
   'tutor',
@@ -15,6 +15,8 @@ const ALL_SCENES: LlmUsageScene[] = [
 
 /** 写入一条细粒度 Token 账本记录的入参 */
 export interface RecordLedgerEntryInput {
+  /** 所属用户 UUID（缺失时尝试通过 sessionId 反查会话所属用户） */
+  userId?: string | null;
   /** 关联会话 UUID（可选） */
   sessionId?: string | null;
   /** 关联回合 UUID（可选） */
@@ -45,7 +47,21 @@ export function createLedgerService(database: DatabaseClient) {
      * @param input 场景标签、Token 与耗时统计
      */
     async record(input: RecordLedgerEntryInput): Promise<void> {
+      let resolvedUserId = input.userId ?? null;
+      if (!resolvedUserId && input.sessionId) {
+        const [session] = await db
+          .select({ userId: learningSessions.userId })
+          .from(learningSessions)
+          .where(eq(learningSessions.id, input.sessionId))
+          .limit(1);
+        resolvedUserId = session?.userId ?? null;
+      }
+      if (!resolvedUserId) {
+        return;
+      }
+
       await db.insert(tokenUsageLedger).values({
+        userId: resolvedUserId,
         sessionId: input.sessionId ?? null,
         turnId: input.turnId ?? null,
         scene: input.scene,
@@ -57,10 +73,11 @@ export function createLedgerService(database: DatabaseClient) {
     },
 
     /**
-     * 按全部观测场景汇总 Token 用量与总耗时明细。
+     * 按全部观测场景汇总指定用户的 Token 用量与总耗时明细。
+     * @param userId 当前登录用户 UUID
      * @returns
      */
-    async getSummary(): Promise<TokenLedgerResponse> {
+    async getSummary(userId: string): Promise<TokenLedgerResponse> {
       const result = await db.execute(sql`
         SELECT
           scene,
@@ -69,6 +86,7 @@ export function createLedgerService(database: DatabaseClient) {
           COALESCE(SUM(output_tokens), 0)::int AS output_tokens,
           COALESCE(SUM(duration_ms), 0)::int AS total_duration_ms
         FROM token_usage_ledger
+        WHERE user_id = ${userId}
         GROUP BY scene
       `);
 

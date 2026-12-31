@@ -40,7 +40,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
         { type: 'done' },
       ],
     },
-  ]);
+  ], { defaultAuth: true });
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
@@ -155,7 +155,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
           { type: 'done' },
         ],
       },
-    ]);
+    ], { defaultAuth: true });
 
     let abortSessionId: string | null = null;
     try {
