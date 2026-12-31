@@ -19,7 +19,8 @@ const LAB_GENERATOR_SYSTEM_PROMPT = `你是 CodeTutor 交互式 CS 教学实验�
 1. 严禁引用任何外部 CDN 资源；离线全局对象 window.katex、window.mermaid、window.Chart 与宿主主题 CSS 变量（--ct-bg, --ct-surface, --ct-text, --ct-accent, --ct-teal, --ct-border）已由沙箱自动注入。
 2. 所有参数调节、步进或滑块变化请调用 window.TutorBridge?.syncState(snapshot, reason) 静默同步状态。
 3. 在通关、连续答错或用户点击“这里卡住了”按钮时调用 window.TutorBridge?.emitMilestone(kind, summary, snapshot)。
-4. 保持代码健壮，避免未定义变量或 DOM 空指针。仅输出 HTML 代码，不要附带多余解释文字。`;
+4. 讲解算法步骤、状态机流转或运行时调度机制时，按需在可视化画布旁内置精简的伪代码或核心代码面板，并随单步推演同步高亮当前执行行，帮助学习者将动画直觉与代码逻辑一一对应。
+5. 保持代码健壮，避免未定义变量或 DOM 空指针。仅输出 HTML 代码，不要附带多余解释文字。`;
 
 const LAB_HEALER_SYSTEM_PROMPT = `你是 CodeTutor 交互课件 Self-Healing 修复专家。
 你会收到一份课件原始教学需求、当前存在运行时错误的完整 HTML 源码，以及浏览器沙箱捕获的异常消息与堆栈。

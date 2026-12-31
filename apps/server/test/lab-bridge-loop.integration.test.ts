@@ -133,6 +133,8 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
 
     // Main Pi Agent follow-up MUST NOT contain raw HTML sentinel
     expect(ctx.fakeLlm.requests[1]?.purpose).toBe('lab_generate');
+    expect(ctx.fakeLlm.requests[1]?.systemPrompt).toContain('伪代码');
+    expect(ctx.fakeLlm.requests[1]?.systemPrompt).toContain('同步高亮');
     expect(ctx.fakeLlm.requests[2]?.purpose).toBe('tutor');
     const serializedMainAfterTool = JSON.stringify(ctx.fakeLlm.requests[2]?.messages ?? []);
     expect(serializedMainAfterTool).toContain(generatedLab.id);
