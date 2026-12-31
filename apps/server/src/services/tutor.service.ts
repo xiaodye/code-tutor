@@ -42,9 +42,9 @@ const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 通用全学科研究型活教�
 4. **苏格拉底式陪伴**：零碎名词确认、临时追问与反问留在左侧对话中简短回应；若上下文附带交互课件快照或里程碑事件，结合当前参数精准点拨。`;
 
 const TOOL_LABELS: Record<string, string> = {
-  generate_interactive_lab: '正在生成交互式实验课件...',
-  create_interactive_lab: '正在构建新章节交互实验...',
-  update_interactive_lab: '正在原地增量迭代交互实验...',
+  generate_interactive_lab: '正在生成交互式课件...',
+  create_interactive_lab: '正在构建新章节交互式课件...',
+  update_interactive_lab: '正在原地增量迭代交互式课件...',
   create_living_textbook: '正在编写活教材...',
   patch_living_textbook: '正在局部修订活教材...',
   web_search: '正在自主联网检索资料...',
@@ -431,7 +431,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
               attempt: 0,
               maxAttempts: 2,
               circuitBroken: false,
-              message: `交互实验后台构建失败：${reason}`,
+              message: `交互式课件后台构建失败：${reason}`,
             });
           });
         backgroundLabTasks.push(task);
@@ -462,7 +462,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       const generateLabTool: AgentTool<typeof generateLabParams> = {
         name: 'generate_interactive_lab',
-        label: '生成交互式实验课件',
+        label: '生成交互式课件',
         description:
           '通过独立模型子调用生成单文件自包含交互式 HTML/Canvas/SVG 实验课件，仅返回精简元数据。',
         parameters: generateLabParams,
@@ -508,9 +508,9 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       const createInteractiveLabTool: AgentTool<typeof createInteractiveLabParams> = {
         name: 'create_interactive_lab',
-        label: '在章节中新增交互实验',
+        label: '在章节中新增交互式课件',
         description:
-          '在活教材指定章节下新增一个轻量实验入口卡，并在后台通过独立模型子调用异步生成交互课件（严禁将 HTML 写入主对话）。',
+          '在活教材指定章节下新增一个交互式课件入口卡，并在后台通过独立模型子调用异步生成交互式课件（严禁将 HTML 写入主对话）。',
         parameters: createInteractiveLabParams,
         async execute(toolCallId, params, signal) {
           const placeholder = await scheduleBackgroundLab({
@@ -520,7 +520,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
             title: params.title,
             objective: params.objective,
             prompt: params.prompt,
-            readySummary: (readyLab) => `已在 §${readyLab.sectionId} 新增实验「${readyLab.title}」`,
+            readySummary: (readyLab) =>
+              `已在 §${readyLab.sectionId} 新增交互式课件「${readyLab.title}」`,
             signal,
           });
 
@@ -554,7 +555,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       const updateInteractiveLabTool: AgentTool<typeof updateInteractiveLabParams> = {
         name: 'update_interactive_lab',
-        label: '原地增量迭代交互实验',
+        label: '原地增量迭代交互式课件',
         description:
           '通过独立模型子调用基于当前实验 HTML 与改动指令生成 v(N+1) 并热替换沙箱，保留历史快照供回退，严禁将 HTML 写入主对话。',
         parameters: updateInteractiveLabParams,
@@ -735,7 +736,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
                 title: params.lab.title,
                 objective: params.lab.objective,
                 prompt: params.lab.prompt,
-                readySummary: (readyLab) => `交互实验「${readyLab.title}」已构建就绪`,
+                readySummary: (readyLab) => `交互式课件「${readyLab.title}」已构建就绪`,
                 signal,
               });
               placeholderLabId = placeholder.id;

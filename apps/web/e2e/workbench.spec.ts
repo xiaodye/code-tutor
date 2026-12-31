@@ -55,10 +55,12 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
       (window as unknown as Record<string, boolean>).ctSpaMarker = true;
     });
 
-    // Single-session stage only exposes living textbook modes (no memory or source tab)
+    // Single-session stage only exposes dual living textbook modes (reading <-> lab, no split/memory/source)
     await expect(page.getByTestId('stage-mode-reading')).toBeVisible();
-    await expect(page.getByTestId('stage-mode-split')).toBeVisible();
+    await expect(page.getByTestId('stage-mode-reading')).toContainText('活教材');
     await expect(page.getByTestId('stage-mode-lab')).toBeVisible();
+    await expect(page.getByTestId('stage-mode-lab')).toContainText('交互式课件');
+    await expect(page.getByTestId('stage-mode-split')).toHaveCount(0);
     await expect(page.getByTestId('stage-tab-memory')).toHaveCount(0);
     await expect(page.getByTestId('stage-tab-source')).toHaveCount(0);
 

@@ -344,7 +344,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
             <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--ct-text-2)]">
               <Lock className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-3)]" strokeWidth={1.5} />
               <span className="truncate">
-                只读内置示例 · 在右侧操作实验，如需自由提问请新建会话
+                只读内置示例 · 在右侧体验交互式课件，如需自由提问请新建会话
               </span>
             </div>
             <Button
@@ -415,7 +415,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 placeholder={
                   pendingSelectionQuote
                     ? '输入关于该段内容的追问...'
-                    : '向私教提问，或要求生成交互实验'
+                    : '向私教提问，或要求生成交互式课件'
                 }
                 aria-label="输入问题"
                 data-testid="chat-input"

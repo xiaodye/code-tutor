@@ -36,7 +36,6 @@ function LivingTextbookStage() {
     activeSessionKind,
     activeDemo,
     theme,
-    isCompact,
     stageMode,
     setStageMode,
     lessonTocOpen,
@@ -80,12 +79,8 @@ function LivingTextbookStage() {
       ? `lab-${activeLab.id}-v${activeLab.version ?? 1}`
       : activeDemo;
 
-  // 窄屏自动退化为单视图；诊断模式始终直出沙箱
-  const effectiveMode = isDiagnostics
-    ? 'lab'
-    : isCompact && stageMode === 'split'
-      ? 'reading'
-      : stageMode;
+  // 诊断模式始终直出沙箱，其余严格按双态（reading / lab）呈现
+  const effectiveMode = isDiagnostics ? 'lab' : stageMode;
 
   const anchoredLabs: LessonAnchoredLab[] =
     activeSessionKind === 'demo'
@@ -104,7 +99,7 @@ function LivingTextbookStage() {
           id: lab.id,
           sectionId: lab.sectionId || 'lab',
           title: lab.title,
-          objective: lab.objective || '交互式实验课件',
+          objective: lab.objective || '交互式课件',
           status: lab.status,
           version: lab.version ?? 1,
           html: lab.html,
@@ -118,13 +113,6 @@ function LivingTextbookStage() {
       selectLab(labId);
     }
     setStageMode('lab');
-  };
-
-  const handleSplitLab = (labId: string) => {
-    if (activeSessionKind === 'live') {
-      selectLab(labId);
-    }
-    setStageMode(isCompact ? 'lab' : 'split');
   };
 
   const hasLabTopStrip =
@@ -306,10 +294,10 @@ function LivingTextbookStage() {
               strokeWidth={1.75}
             />
             <h3 className="mt-4 text-sm font-medium text-[var(--ct-text)]">
-              交互实验构建中…（{activeLab.title}）
+              交互式课件构建中…（{activeLab.title}）
             </h3>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
-              后台独立模型子调用正在生成交互实验沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
+              后台独立模型子调用正在生成交互式课件沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
             </p>
           </div>
         ) : (
@@ -339,7 +327,7 @@ function LivingTextbookStage() {
       </div>
       <h2 className="mt-4 text-base font-medium text-[var(--ct-text)]">活教材舞台已就绪</h2>
       <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
-        在左侧提出任何想深入理解的主题，私教将在这里沉淀结构化活教材与可交互实验。你也可以先体验左侧「内置示例」。
+        在左侧提出任何想深入理解的主题，私教将在这里沉淀结构化活教材与交互式课件。你也可以先体验左侧「内置示例」。
       </p>
     </div>
   );
@@ -359,13 +347,11 @@ function LivingTextbookStage() {
             labs={anchoredLabs}
             activeLabId={activeAnchoredLabId}
             theme={theme}
-            isCompact={isCompact}
             tocOpen={lessonTocOpen}
             onCloseToc={() => setLessonTocOpen(false)}
             scrollToSectionId={pendingScrollSectionId}
             onSectionScrolled={clearScrollToSection}
             onOpenLab={handleOpenLab}
-            onSplitLab={handleSplitLab}
             recentChange={activeSessionKind === 'live' ? recentLessonChange : null}
             onDismissRecentChange={clearRecentLessonChange}
             onQuoteSelection={activeSessionKind === 'live' ? setPendingSelectionQuote : undefined}
@@ -373,39 +359,6 @@ function LivingTextbookStage() {
         ) : (
           renderLiveEmptyLesson()
         )
-      ) : null}
-
-      {effectiveMode === 'split' ? (
-        <div
-          data-testid="lesson-split-container"
-          className="flex h-full min-h-0 flex-1 flex-col lg:flex-row"
-        >
-          <div className="flex min-h-0 min-w-0 flex-1 border-b border-[var(--ct-border)] lg:border-r lg:border-b-0">
-            {activeLessonDoc ? (
-              <LivingTextbookReader
-                lesson={activeLessonDoc}
-                labs={anchoredLabs}
-                activeLabId={activeAnchoredLabId}
-                theme={theme}
-                isCompact={isCompact}
-                tocOpen={lessonTocOpen}
-                onCloseToc={() => setLessonTocOpen(false)}
-                scrollToSectionId={pendingScrollSectionId}
-                onSectionScrolled={clearScrollToSection}
-                onOpenLab={handleOpenLab}
-                onSplitLab={handleSplitLab}
-                recentChange={activeSessionKind === 'live' ? recentLessonChange : null}
-                onDismissRecentChange={clearRecentLessonChange}
-                onQuoteSelection={
-                  activeSessionKind === 'live' ? setPendingSelectionQuote : undefined
-                }
-              />
-            ) : (
-              renderLiveEmptyLesson()
-            )}
-          </div>
-          <div className="flex min-h-0 min-w-0 flex-1">{renderSandboxPane()}</div>
-        </div>
       ) : null}
 
       {effectiveMode === 'lab' ? renderSandboxPane() : null}

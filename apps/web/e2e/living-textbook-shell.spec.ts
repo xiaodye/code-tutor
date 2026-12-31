@@ -75,7 +75,7 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('renders pure reading mode with zero iframes, rich Markdown/KaTeX/Mermaid/citations, and single-iframe split/lab transitions', async ({
+  test('renders dual reading/lab stage with zero split-view controls, rich Markdown/KaTeX/Mermaid/citations, and single-iframe lab transitions', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -108,9 +108,17 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     // Wait for client hydration (Mermaid renders SVG only on client)
     await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
-    // 1. Pure reading mode: NO iframe mounted in DOM
+    // 1. Reading mode: dual-mode switcher only (活教材 <-> 交互式课件), NO split view & NO iframe mounted
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(page.getByTestId('stage-mode-reading')).toContainText('活教材');
+    await expect(page.getByTestId('stage-mode-lab')).toContainText('交互式课件');
+    await expect(page.getByTestId('stage-mode-split')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-split-container')).toHaveCount(0);
+    await expect(page.getByTestId('lab-card-split-demo-lab-dijkstra')).toHaveCount(0);
+    await expect(page.getByTestId('lab-card-open-demo-lab-dijkstra')).toContainText(
+      '进入交互式课件',
+    );
     await expect(page.getByTestId('lesson-title')).toContainText('Dijkstra');
 
     // KaTeX, Mermaid, code highlighting & citations render cleanly
@@ -132,19 +140,14 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
       'true',
     );
 
-    // 2. Split mode: exactly ONE iframe mounted alongside living textbook
-    await page.getByTestId('lab-card-split-demo-lab-dijkstra').click();
-    await expect(page.getByTestId('lesson-split-container')).toBeVisible();
-    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
-
-    // 3. Immersive lab mode: still exactly ONE iframe, with back-to-section breadcrumb
-    await page.getByTestId('stage-mode-lab').click();
+    // 2. Clicking in-lesson anchor card primary CTA enters interactive lab view directly (no split container)
+    await page.getByTestId('lab-card-open-demo-lab-dijkstra').click();
+    await expect(page.getByTestId('lesson-split-container')).toHaveCount(0);
     await expect(page.getByTestId('living-textbook-reader')).toHaveCount(0);
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
     await expect(page.getByTestId('back-to-section-btn')).toBeVisible();
 
-    // Returning via breadcrumb restores pure reading mode with zero iframes and highlights section
+    // Returning via breadcrumb restores reading mode with zero iframes and highlights section
     await page.getByTestId('back-to-section-btn').click();
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
@@ -152,6 +155,13 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
       'data-highlighted',
       'true',
     );
+
+    // 3. Top switcher transitions cleanly between 活教材 <-> 交互式课件
+    await page.getByTestId('stage-mode-lab').click();
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await page.getByTestId('stage-mode-reading').click();
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

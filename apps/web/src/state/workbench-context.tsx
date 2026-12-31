@@ -261,7 +261,7 @@ function buildLiveWelcomeMessages(config: ModelConfig, idSuffix: string): ChatMe
       id: `live-welcome-${idSuffix}`,
       role: 'tutor',
       tag: `Pi 实时私教 · ${config.provider}/${config.model}`,
-      text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互实验课件。',
+      text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互式课件。',
       timestamp: '刚刚',
     },
   ];
@@ -616,7 +616,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               id: `live-welcome-${detail.session.id}`,
               role: 'tutor',
               tag: 'Pi 实时私教已就绪',
-              text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互实验课件。',
+              text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互式课件。',
               timestamp: '刚刚',
             },
           ],
@@ -1186,10 +1186,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const setStageMode = useCallback(
     (mode: LessonStageMode) => {
       setStageModeState(mode);
-      if (mode !== 'reading' && mode !== 'split') {
-        setLessonTocOpen(false);
-      }
       if (mode !== 'reading') {
+        setLessonTocOpen(false);
         openStagePanel();
       }
     },
@@ -1471,10 +1469,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setHasUnreadChat(false);
 
       const promptLines = [
-        `请为我开启关于「${input.title}」${input.category ? `（${input.category}）` : ''}的针对性复习活教材与交互实验。`,
+        `请为我开启关于「${input.title}」${input.category ? `（${input.category}）` : ''}的针对性复习活教材与交互式课件。`,
         input.notes ? `我之前的学习备注：${input.notes}` : '',
         input.evidenceSummary ? `近期错因/掌握证据：${input.evidenceSummary}` : '',
-        '请针对薄弱环节生成结构清晰的复习活教材，并在右侧附带可验证直觉的核心交互实验。',
+        '请针对薄弱环节生成结构清晰的复习活教材，并在右侧附带可验证直觉的核心交互式课件。',
       ].filter(Boolean);
 
       void runLiveTurn({

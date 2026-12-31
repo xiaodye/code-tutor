@@ -240,8 +240,8 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
     await expect(page.getByTestId('lab-version-badge')).toHaveText('v1');
     await expect(frame.locator('#ver-heading')).toHaveText('费雪实验 v1');
 
-    // Switch to second lab in split mode -> STILL strictly at most one iframe!
-    await page.getByTestId('stage-mode-split').click();
+    // Switch to second lab in interactive lab view -> STILL strictly at most one iframe and no split mode!
+    await expect(page.getByTestId('stage-mode-split')).toHaveCount(0);
     await page.getByTestId(`history-lab-btn-${LAB_2_ID}`).click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
     await expect(frame.locator('#ver-heading')).toHaveText('随堂测验实验');

@@ -1,13 +1,11 @@
 import type { LessonAnchoredLab } from '@code-tutor/shared';
 import { Button } from '@heroui/react';
-import { Columns2, FlaskConical, Loader2, Maximize2, TriangleAlert } from 'lucide-react';
+import { FlaskConical, Loader2, Maximize2, TriangleAlert } from 'lucide-react';
 
 interface LabAnchorCardProps {
   lab: LessonAnchoredLab;
   isActive: boolean;
-  isCompact: boolean;
   onOpenLab: (labId: string) => void;
-  onSplitLab: (labId: string) => void;
 }
 
 const STATUS_META: Record<
@@ -20,7 +18,7 @@ const STATUS_META: Record<
     dotClass: 'bg-[var(--ct-green)]',
   },
   generating: {
-    label: '交互实验构建中…',
+    label: '交互式课件构建中…',
     badgeClass:
       'border-[var(--ct-accent)]/30 bg-[var(--ct-accent-soft)] text-[var(--ct-accent-ink)]',
     dotClass: 'bg-[var(--ct-accent-ink)]',
@@ -37,13 +35,7 @@ const STATUS_META: Record<
   },
 };
 
-export function LabAnchorCard({
-  lab,
-  isActive,
-  isCompact,
-  onOpenLab,
-  onSplitLab,
-}: LabAnchorCardProps) {
+export function LabAnchorCard({ lab, isActive, onOpenLab }: LabAnchorCardProps) {
   const statusMeta = STATUS_META[lab.status];
   const isGenerating = lab.status === 'generating';
 
@@ -97,21 +89,8 @@ export function LabAnchorCard({
             className="h-8 gap-1.5 rounded-lg px-3 text-xs font-medium"
           >
             <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>打开实验</span>
+            <span>进入交互式课件</span>
           </Button>
-
-          {!isCompact ? (
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid={`lab-card-split-${lab.id}`}
-              onPress={() => onSplitLab(lab.id)}
-              className="h-8 gap-1.5 rounded-lg px-3 text-xs font-medium"
-            >
-              <Columns2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>分屏对照</span>
-            </Button>
-          ) : null}
         </div>
       </div>
     </div>
