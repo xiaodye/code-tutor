@@ -227,7 +227,7 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
   it('reports searxng.ok === true and researchDegraded === false when SearXNG is reachable', async () => {
     const ctx = createIntegrationTestContext([], {
       searxngBaseUrl: stubBaseUrl,
-      researchOptions: { allowLoopbackForTests: true, requestTimeoutMs: 2_000 },
+      researchOptions: { requestTimeoutMs: 2_000 },
     });
     try {
       const res = await ctx.app.request('/api/health');
