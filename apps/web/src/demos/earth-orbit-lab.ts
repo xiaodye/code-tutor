@@ -113,6 +113,7 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
   .earth-label-tropic { color: var(--ct-amber); }
   .earth-label-polar { color: var(--ct-teal); }
   .earth-label-equator { color: var(--ct-accent-ink); }
+  .earth-label-terminator { color: var(--ct-accent-ink); }
   .earth-label-sun { color: var(--ct-amber); }
   .earth-label-season { color: var(--ct-text-2); font-weight: 500; }
   #earth-fallback {
@@ -216,7 +217,7 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
   button.primary {
     background: var(--ct-accent);
     border-color: var(--ct-accent);
-    color: #ffffff;
+    color: var(--ct-accent-contrast);
   }
   button.primary:hover:not(:disabled) {
     background: var(--ct-accent-hover);
@@ -321,6 +322,7 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
           <button id="view-north" type="button">北极俯视</button>
           <button id="btn-reset-view" type="button">重置视角</button>
         </div>
+        <div class="hint">全局视角看公转轨道；近地晨昏线 / 北极俯视可查看地轴、赤道、回归线与极圈的全部标注。</div>
       </section>
 
       <section class="panel-section">
@@ -469,13 +471,12 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
           }
         }
         if (closest && closestDiff <= 4) {
-          return { key: closest.key, name: closest.name, label: closest.name, exact: true };
+          return { key: closest.key, label: closest.name, exact: true };
         }
         var segment = SEASON_KEYS[Math.floor(t / 90) % 4];
         var next = SEASON_KEYS[(Math.floor(t / 90) + 1) % 4];
         return {
           key: 'between',
-          name: segment.name + '→' + next.name,
           label: segment.name + '→' + next.name,
           exact: false
         };
@@ -599,7 +600,8 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
       function updateLabelVisibility() {
         if (!labelObjects) return;
         var showDetailedLabels = state.viewMode !== 'global';
-        labelObjects.axis.visible = showDetailedLabels;
+        labelObjects.axis.visible = true;
+        labelObjects.terminator.visible = true;
         labelObjects.equator.visible = showDetailedLabels;
         labelObjects.tropicN.visible = showDetailedLabels;
         labelObjects.tropicS.visible = showDetailedLabels;
@@ -916,6 +918,12 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
         var tropicSLabel = createLabel('earth-tropic-s-label', '南回归线 23.44°S', 'earth-label-tropic', earthTiltGroup);
         var polarNLabel = createLabel('earth-polar-n-label', '北极圈 66.56°N', 'earth-label-polar', earthTiltGroup);
         var polarSLabel = createLabel('earth-polar-s-label', '南极圈 66.56°S', 'earth-label-polar', earthTiltGroup);
+        var terminatorLabel = createLabel(
+          'earth-terminator-label',
+          '晨昏线',
+          'earth-label-terminator',
+          earthTiltGroup
+        );
 
         labelElements = {
           axis: axisLabel.element,
@@ -923,7 +931,8 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
           tropicN: tropicNLabel.element,
           tropicS: tropicSLabel.element,
           polarN: polarNLabel.element,
-          polarS: polarSLabel.element
+          polarS: polarSLabel.element,
+          terminator: terminatorLabel.element
         };
         labelObjects = {
           axis: axisLabel.object,
@@ -931,7 +940,8 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
           tropicN: tropicNLabel.object,
           tropicS: tropicSLabel.object,
           polarN: polarNLabel.object,
-          polarS: polarSLabel.object
+          polarS: polarSLabel.object,
+          terminator: terminatorLabel.object
         };
 
         function positionLatitudeLabels() {
@@ -943,6 +953,33 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
           polarSLabel.object.position.copy(pointOnSphere(-(90 - state.tiltDeg), -104, labelRadius));
         }
 
+        function positionTerminatorLabel() {
+          var worldSunDirection = new THREE.Vector3(0, 0, 0)
+            .sub(earthTiltGroup.position)
+            .normalize();
+          var tiltRadians = state.tiltDeg * DEG;
+          var cosTilt = Math.cos(tiltRadians);
+          var sinTilt = Math.sin(tiltRadians);
+          var localX = worldSunDirection.x;
+          var localZ = -worldSunDirection.y * sinTilt + worldSunDirection.z * cosTilt;
+          var tangentX = -localZ;
+          var tangentZ = localX;
+          var tangentLength = Math.sqrt(tangentX * tangentX + tangentZ * tangentZ);
+          if (tangentLength < 0.0001) {
+            tangentX = 1;
+            tangentZ = 0;
+            tangentLength = 1;
+          }
+          tangentX /= tangentLength;
+          tangentZ /= tangentLength;
+          var labelRadius = EARTH_RADIUS * 1.18;
+          terminatorLabel.object.position.set(
+            tangentX * labelRadius,
+            0.06,
+            tangentZ * labelRadius
+          );
+        }
+
         function updateRingsAndLabels() {
           setRingLatitude(equatorRing, 0);
           setRingLatitude(tropicNRing, state.tiltDeg);
@@ -950,6 +987,7 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
           setRingLatitude(polarNRing, 90 - state.tiltDeg);
           setRingLatitude(polarSRing, -(90 - state.tiltDeg));
           positionLatitudeLabels();
+          positionTerminatorLabel();
         }
 
         var sunMesh = new THREE.Mesh(
@@ -984,6 +1022,7 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
 
         var seasonMarkerColors = [0x7dd3fc, 0xffc266, 0xf59e0b, 0x93c5fd];
         var seasonLabelText = ['春分', '夏至', '秋分', '冬至'];
+        var seasonLabelObjects = [];
         for (var markerIndex = 0; markerIndex < SEASON_KEYS.length; markerIndex += 1) {
           var markerPosition = orbitPosition(SEASON_KEYS[markerIndex].angle);
           var marker = new THREE.Mesh(
@@ -999,6 +1038,16 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
             scene
           );
           seasonLabel.object.position.set(markerPosition.x, 0.34, markerPosition.z);
+          seasonLabelObjects.push(seasonLabel.object);
+        }
+
+        function updateSeasonLabelVisibility() {
+          for (var i = 0; i < seasonLabelObjects.length; i += 1) {
+            var difference = Math.abs(
+              ((norm360(state.orbitAngleDeg) - SEASON_KEYS[i].angle + 540) % 360) - 180
+            );
+            seasonLabelObjects[i].visible = difference > 10;
+          }
         }
 
         var starGeometry = new THREE.BufferGeometry();
@@ -1057,7 +1106,7 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
             camera.position.copy(earthTiltGroup.position).addScaledVector(northAxis, 4.2);
           } else {
             camera.up.set(0, 1, 0);
-            var fitRadius = ORBIT_RADIUS + 1.35;
+            var fitRadius = ORBIT_RADIUS + 1.75;
             var halfHeightTan = Math.tan((camera.fov * DEG) / 2);
             var halfWidthTan = halfHeightTan * camera.aspect;
             var fitDistance = fitRadius / Math.min(halfHeightTan, halfWidthTan);
@@ -1148,6 +1197,8 @@ export const EARTH_ORBIT_LAB_HTML = `<!DOCTYPE html>
           }
           earthTiltGroup.position.copy(nextPosition);
           previousEarthPosition.copy(nextPosition);
+          positionTerminatorLabel();
+          updateSeasonLabelVisibility();
 
           controls.update();
           renderer.render(scene, camera);

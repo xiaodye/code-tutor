@@ -14,8 +14,23 @@ export interface BuildSandboxSrcDocInput {
   assetBaseUrl: string;
 }
 
-/** 课件源码是否引用离线 Three.js 全局命名空间标识符 */
-const THREE_REFERENCE_RE = /\bTHREE\b/;
+/**
+ * 判断课件是否在内联脚本或内联事件处理器中执行 THREE 全局标识符引用。
+ * 仅出现在正文文案或 HTML 注释中的 `THREE` 不会触发 3D 运行库加载。
+ * @param html 单文件交互式课件 HTML 源码
+ * @returns
+ */
+function referencesThreeRuntime(html: string): boolean {
+  const scriptBlockRe = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
+  for (const match of html.matchAll(scriptBlockRe)) {
+    if (/\bTHREE\b/.test(match[1] ?? '')) return true;
+  }
+  const inlineHandlerRe = /\bon[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+  for (const match of html.matchAll(inlineHandlerRe)) {
+    if (/\bTHREE\b/.test(match[1] ?? match[2] ?? '')) return true;
+  }
+  return false;
+}
 
 /**
  * 安全序列化内联脚本 JSON 字面量，避免 `<` 提前闭合 `<script>` 标签。
@@ -37,7 +52,7 @@ function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
   const versionJson = escapeInlineScriptJson(TUTOR_BRIDGE_VERSION);
   const tokenJson = escapeInlineScriptJson(input.channelToken);
   const initialThemeJson = escapeInlineScriptJson(input.theme);
-  const threeScript = THREE_REFERENCE_RE.test(input.html)
+  const threeScript = referencesThreeRuntime(input.html)
     ? `<script src="${base}/vendor/three/three.min.js"></script>`
     : '';
 

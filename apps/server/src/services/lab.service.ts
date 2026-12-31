@@ -41,7 +41,7 @@ const LAB_VISUAL_DESIGN_SPEC = `【视觉同源与明暗主题规范（务必严
    - 画布与表面：--ct-canvas-bg（根画布底色）、--ct-bg、--ct-surface（卡片/面板表面）、--ct-surface-2（次级表面/控件底色）、--ct-surface-3（悬停态）、--ct-code-bg（代码块底色）
    - 边框与网格：--ct-border、--ct-border-strong、--ct-canvas-grid、--ct-canvas-wall
    - 三阶文字：--ct-text（主文本）、--ct-text-2（次级说明）、--ct-text-3（辅助标签/坐标轴）
-   - 主强调色与语义色：--ct-accent、--ct-accent-hover、--ct-accent-ink、--ct-accent-soft、--ct-teal、--ct-teal-soft、--ct-green、--ct-green-soft、--ct-amber、--ct-amber-soft、--ct-red、--ct-red-soft
+   - 主强调色与语义色：--ct-accent、--ct-accent-hover、--ct-accent-contrast（强调色上的文字）、--ct-accent-ink、--ct-accent-soft、--ct-teal、--ct-teal-soft、--ct-green、--ct-green-soft、--ct-amber、--ct-amber-soft、--ct-red、--ct-red-soft
 2. 开箱即用的内置 Design Kit 基础样式类（已由沙箱注入，优先直接复用）：
    - 布局与卡片：.ct-app / .ct-container、.ct-header、.ct-toolbar、.ct-card、.ct-card-subtle、.ct-grid-2、.ct-stat、.ct-code
    - 控件与徽标：.ct-btn、.ct-btn-primary、.ct-btn-ghost、.ct-btn-danger、.ct-field、.ct-label、.ct-input、.ct-badge（及 .ct-badge-accent / .ct-badge-teal / .ct-badge-green / .ct-badge-amber / .ct-badge-red）

@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { installE2eApiFixture } from './support/api-fixtures';
 import { collectBrowserErrors } from './support/browser-errors';
+import { installOfflineNetworkGuard, stubHealthEndpoint } from './support/offline-network';
 
 async function setRangeValue(locator: Locator, value: string): Promise<void> {
   await locator.evaluate((element, nextValue) => {
@@ -11,44 +12,15 @@ async function setRangeValue(locator: Locator, value: string): Promise<void> {
   }, value);
 }
 
-async function stubHealth(page: Parameters<typeof installE2eApiFixture>[0]): Promise<void> {
-  await page.route('**/api/health', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        status: 'ok',
-        timestamp: '2026-12-31T00:00:00.000Z',
-        services: { postgres: { ok: true, latencyMs: 2 }, redis: { ok: true, latencyMs: 1 } },
-      }),
-    });
-  });
-}
-
 test.describe('Built-in 3D demo: earth orbit, rotation & seasons', () => {
   test('landing live preview renders the offline 3D Earth lab and reacts to tilt, solstice and view controls', async ({
     page,
     baseURL,
   }) => {
     const { consoleErrors, pageErrors } = collectBrowserErrors(page);
-    const blockedExternalRequests: string[] = [];
-    await page.route('**/*', async (route) => {
-      const url = route.request().url();
-      if (
-        url.includes('/api/') ||
-        (baseURL !== undefined && url.startsWith(baseURL)) ||
-        url.startsWith('data:') ||
-        url.startsWith('blob:') ||
-        url.startsWith('about:')
-      ) {
-        await route.continue();
-        return;
-      }
-      blockedExternalRequests.push(url);
-      await route.abort();
-    });
+    const blockedExternalRequests = await installOfflineNetworkGuard(page, baseURL);
     await installE2eApiFixture(page, { user: null });
-    await stubHealth(page);
+    await stubHealthEndpoint(page);
 
     await page.goto('/');
     await expect(page.getByTestId('landing-live-iframe')).toBeVisible({ timeout: 15_000 });
@@ -69,6 +41,9 @@ test.describe('Built-in 3D demo: earth orbit, rotation & seasons', () => {
       timeout: 15_000,
     });
     await expect(frame.locator('#earth-canvas')).toBeVisible();
+    await expect(frame.locator('#earth-axis-label')).toBeVisible();
+    await expect(frame.locator('#earth-axis-label')).toContainText('23.44°');
+    await expect(frame.locator('#earth-terminator-label')).toContainText('晨昏线');
     await expect(frame.locator('#earth-sun-label')).toContainText('太阳');
 
     // 暂停公转后参数稳定，便于对比极端倾角与二分二至
@@ -110,24 +85,9 @@ test.describe('Built-in 3D demo: earth orbit, rotation & seasons', () => {
     baseURL,
   }) => {
     const { consoleErrors, pageErrors } = collectBrowserErrors(page);
-    const blockedExternalRequests: string[] = [];
-    await page.route('**/*', async (route) => {
-      const url = route.request().url();
-      if (
-        url.includes('/api/') ||
-        (baseURL !== undefined && url.startsWith(baseURL)) ||
-        url.startsWith('data:') ||
-        url.startsWith('blob:') ||
-        url.startsWith('about:')
-      ) {
-        await route.continue();
-        return;
-      }
-      blockedExternalRequests.push(url);
-      await route.abort();
-    });
+    const blockedExternalRequests = await installOfflineNetworkGuard(page, baseURL);
     await installE2eApiFixture(page);
-    await stubHealth(page);
+    await stubHealthEndpoint(page);
 
     await page.goto('/app?demo=earth-orbit');
     await expect(page.getByTestId('session-demo-earth-orbit')).toHaveAttribute(
@@ -221,22 +181,9 @@ test.describe('Built-in 3D demo: earth orbit, rotation & seasons', () => {
         return Reflect.apply(originalGetContext, this, [type, ...args]);
       } as typeof HTMLCanvasElement.prototype.getContext;
     });
-    await page.route('**/*', async (route) => {
-      const url = route.request().url();
-      if (
-        url.includes('/api/') ||
-        (baseURL !== undefined && url.startsWith(baseURL)) ||
-        url.startsWith('data:') ||
-        url.startsWith('blob:') ||
-        url.startsWith('about:')
-      ) {
-        await route.continue();
-        return;
-      }
-      await route.abort();
-    });
+    await installOfflineNetworkGuard(page, baseURL);
     await installE2eApiFixture(page);
-    await stubHealth(page);
+    await stubHealthEndpoint(page);
 
     await page.goto('/app?demo=earth-orbit');
     await expect(page.getByTestId('lesson-title')).toContainText('地球自转、公转与四季成因');

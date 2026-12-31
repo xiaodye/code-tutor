@@ -28,12 +28,64 @@ const CLASSIC_JS_TYPES = new Set([
   'application/javascript',
   'text/ecmascript',
 ]);
-/** 内联脚本中指向外部模块的 ESM 静态导入、再导出与动态导入写法 */
+/** 内联脚本中指向外部模块的 ESM 静态导入、再导出与动态导入写法（兼容紧凑无空格语法） */
 const EXTERNAL_ESM_IMPORT_PATTERNS: RegExp[] = [
-  /\bimport\s+(?:[^"'`;]*?\s+from\s+)?["']([^"']+)["']/g,
-  /\bexport\s+(?:\*|\{[^}]*\})\s+from\s+["']([^"']+)["']/g,
+  /\bimport\s*["']([^"']+)["']/g,
+  /\bimport\s*[\w*{}\s,$]+?\bfrom\s*["']([^"']+)["']/g,
+  /\bexport\s*[\w*{}\s,$]+?\bfrom\s*["']([^"']+)["']/g,
   /\bimport\s*\(\s*["'`]([^"'`]+)["'`]\s*\)/g,
 ];
+
+/**
+ * 收集内联脚本中注释与字符串字面量占据的字符区间，避免把字符串/注释里的示例代码误判为 import。
+ * @param code 内联脚本源码
+ * @returns
+ */
+function collectJsIgnoredRanges(code: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let index = 0;
+  while (index < code.length) {
+    const char = code[index];
+    const next = code[index + 1];
+    if (char === '/' && next === '/') {
+      const start = index;
+      index += 2;
+      while (index < code.length && code[index] !== '\n' && code[index] !== '\r') index += 1;
+      ranges.push([start, index]);
+      continue;
+    }
+    if (char === '/' && next === '*') {
+      const start = index;
+      index += 2;
+      while (index < code.length && !(code[index] === '*' && code[index + 1] === '/')) {
+        index += 1;
+      }
+      index = Math.min(code.length, index + 2);
+      ranges.push([start, index]);
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      const quote = char;
+      const start = index;
+      index += 1;
+      while (index < code.length) {
+        if (code[index] === '\\') {
+          index += 2;
+          continue;
+        }
+        if (code[index] === quote) {
+          index += 1;
+          break;
+        }
+        index += 1;
+      }
+      ranges.push([start, index]);
+      continue;
+    }
+    index += 1;
+  }
+  return ranges;
+}
 
 /**
  * 去除字符串开头与结尾的空白、BOM 与合法 HTML 注释，便于判断是否混杂自然语言废话。
@@ -199,8 +251,14 @@ export function validateAndExtractLabHtml(
       if (/\bsrc\s*=/i.test(attrs)) continue;
 
       // 内联脚本不得通过 ESM 静态 import / 动态 import() 拉取外部模块
+      const ignoredRanges = collectJsIgnoredRanges(code);
       for (const importPattern of EXTERNAL_ESM_IMPORT_PATTERNS) {
         for (const importMatch of code.matchAll(importPattern)) {
+          const matchIndex = importMatch.index ?? -1;
+          const insideStringOrComment =
+            matchIndex >= 0 &&
+            ignoredRanges.some(([start, end]) => matchIndex >= start && matchIndex < end);
+          if (insideStringOrComment) continue;
           const url = (importMatch[1] ?? '').trim();
           if (url && EXTERNAL_RESOURCE_URL_RE.test(url)) {
             externalImportUrls.add(url);
