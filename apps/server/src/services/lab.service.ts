@@ -3,11 +3,11 @@ import type {
   HealLabInput,
   HealLabResult,
   InteractiveLab,
-  LlmStreamPort,
   ModelConfig,
   TutorSsePayload,
 } from '@code-tutor/shared';
-import { runIndependentPiSubcall } from '../agent/pi-stream-adapter.js';
+import { runIndependentPiSubcall } from '../agent/independent-subcall.js';
+import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
 import { validateAndExtractLabHtml } from './lab-html-validator.js';
 import type { LedgerService } from './ledger.service.js';
@@ -133,8 +133,8 @@ export interface LabServiceDependencies {
   sessionRepo: SessionRepository;
   /** 可选细粒度 Token 账本服务 */
   ledgerService?: LedgerService;
-  /** 可选最外层 LLM 测试接缝 */
-  llm?: LlmStreamPort;
+  /** 按业务场景返回 pi-ai 原生 StreamFn 的工厂 */
+  streamFnFactory: PiStreamFnFactory;
   /** 课件生成与原地修改单次超时上限（毫秒，默认 90000） */
   labGenTimeoutMs?: number;
   /** 单次自修复超时上限（毫秒，默认 25000） */
@@ -174,9 +174,8 @@ export function createLabService(deps: LabServiceDependencies) {
     const invokeOnce = async (promptText: string) => {
       const start = performance.now();
       const subcall = await runIndependentPiSubcall({
-        llm: deps.llm,
+        streamFn: deps.streamFnFactory(params.purpose),
         modelConfig: params.modelConfig,
-        purpose: params.purpose,
         systemPrompt: params.systemPrompt,
         prompt: promptText,
         signal: params.signal,

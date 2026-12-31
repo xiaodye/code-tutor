@@ -247,39 +247,31 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
     const ctx = createIntegrationTestContext(
       [
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-search-1',
               name: 'web_search',
               arguments: { query: 'Raft consensus quorum' },
             },
-            { type: 'done' },
           ],
         },
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-fetch-1',
               name: 'fetch_webpage',
               arguments: { url: `${stubBaseUrl}/article` },
             },
             {
-              type: 'tool_call',
               id: 'tc-fetch-skip',
               name: 'fetch_webpage',
               arguments: { url: `${stubBaseUrl}/fail-500` },
             },
-            { type: 'done' },
           ],
         },
         {
-          chunks: [
-            { type: 'text_delta', text: '我已调研并核验了 Raft 多数派资料。' },
-            { type: 'usage', inputTokens: 80, outputTokens: 20 },
-            { type: 'done' },
-          ],
+          text: '我已调研并核验了 Raft 多数派资料。',
+          usage: { input: 80, output: 20 },
         },
       ],
       {
@@ -333,8 +325,7 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
       expect(statuses).toContain('tc-fetch-skip:skipped');
 
       // Verify pasted URL hint was injected into the LLM request
-      const firstCallContent =
-        ctx.fakeLlm.requests[0]?.messages.map((m) => m.content).join('\n') ?? '';
+      const firstCallContent = JSON.stringify(ctx.fakeLlm.requests[0]?.context.messages ?? []);
       expect(firstCallContent).toContain(`${stubBaseUrl}/article`);
 
       // Verify researchSteps persisted on the assistant turn in PostgreSQL

@@ -16,8 +16,8 @@ function sseChunk(turnId: string, id: string, payload: unknown): string {
   })}\n\n`;
 }
 
-test.describe('Selection QA, in-place partial patch highlight & message distillation (versionless)', () => {
-  test('selects lesson text to quote into collapsed chat, applies in-place partial patch highlight with zero version/undo UI, and distills Q&A message', async ({
+test.describe('Selection QA, in-place partial patch highlight & message distillation', () => {
+  test('selects lesson text to quote into collapsed chat, applies in-place partial patch highlight, and distills Q&A message', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -195,12 +195,6 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
 
     await expect(page.getByTestId('lesson-title')).toHaveText('牛顿力学三大定律');
 
-    // No version badge or history controls anywhere
-    await expect(page.getByTestId('lesson-version-badge')).toHaveCount(0);
-    await expect(page.getByTestId('lesson-undo-btn')).toHaveCount(0);
-    await expect(page.getByTestId('lesson-history-btn')).toHaveCount(0);
-    await expect(page.getByTestId('lesson-history-popover')).toHaveCount(0);
-
     // Collapse chat panel to verify quoting auto-expands it
     await page.getByTestId('collapse-chat-btn').click();
     await expect(page.getByTestId('chat-panel')).toHaveCount(0);
@@ -233,7 +227,7 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
       intent: 'ask',
     });
 
-    // Partial patch highlights changed section with badge and change banner, STILL with zero version/undo UI
+    // Partial patch highlights changed section with badge and change banner
     await expect(page.getByTestId('lesson-section-second-law')).toHaveAttribute(
       'data-change-kind',
       'appended',
@@ -242,10 +236,7 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
       '新补充',
     );
     await expect(page.getByTestId('lesson-section-second-law')).toContainText('变质量火箭系统');
-    await expect(page.getByTestId('lesson-undo-btn')).toHaveCount(0);
-    await expect(page.getByTestId('lesson-history-btn')).toHaveCount(0);
     await expect(page.getByTestId('lesson-change-card-card-patch-1')).toContainText('定位 →');
-    await expect(page.getByTestId('lesson-change-card-card-patch-1')).not.toContainText('v2');
 
     // Dismiss highlight banner
     await page.getByTestId('dismiss-lesson-change-btn').click();

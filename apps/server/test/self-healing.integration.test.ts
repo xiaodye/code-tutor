@@ -34,14 +34,14 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
     [
       // Attempt #1: succeeds with valid fixed HTML
       {
-        chunks: [{ type: 'text_delta', text: HEALED_LAB_HTML }, { type: 'done' }],
+        text: HEALED_LAB_HTML,
       },
       // Attempt #2 (initial + 1 targeted retry): both return invalid short payload -> fails and hits 2x circuit breaker
       {
-        chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
+        text: 'err',
       },
       {
-        chunks: [{ type: 'text_delta', text: 'err' }, { type: 'done' }],
+        text: 'err',
       },
     ],
     { defaultAuth: true },
@@ -104,7 +104,7 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
     expect(heal1Res.status).toBe(200);
     const heal1Events = parseSseFrames(await heal1Res.text());
     expect(heal1Events.some((e) => e.payload.type === 'lab_healed')).toBe(true);
-    expect(ctx.fakeLlm.requests[0]?.purpose).toBe('lab_heal');
+    expect(ctx.fakeLlm.requests[0]?.scene).toBe('lab_heal');
 
     const afterHeal1 = InteractiveLabSchema.parse(
       await (await ctx.app.request(`/api/labs/${labId}`)).json(),
@@ -149,7 +149,7 @@ describe('Issue 07: Sandbox Self-Healing, SSE hot-replace, 2x circuit breaker & 
       [
         {
           delayMs: 300,
-          chunks: [{ type: 'text_delta', text: HEALED_LAB_HTML }, { type: 'done' }],
+          text: HEALED_LAB_HTML,
         },
       ],
       { defaultAuth: true, healTimeoutMs: 50 },

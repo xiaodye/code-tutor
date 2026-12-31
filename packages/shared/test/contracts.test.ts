@@ -4,7 +4,6 @@ import {
   LessonChangeKindSchema,
   LessonDocumentSchema,
   LessonStageModeSchema,
-  LlmStreamChunkSchema,
   ThemeModeSchema,
 } from '../src/index.js';
 
@@ -62,19 +61,5 @@ describe('shared contracts', () => {
     expect(parsed.sections[0]?.sectionId).toBe('relaxation');
     expect(parsed.citations[0]?.index).toBe(1);
     expect(LessonChangeKindSchema.safeParse('undone').success).toBe(false);
-  });
-
-  it('validates LLM stream chunks at the outermost seam', () => {
-    expect(LlmStreamChunkSchema.parse({ type: 'text_delta', text: 'hello' })).toEqual({
-      type: 'text_delta',
-      text: 'hello',
-    });
-    expect(
-      LlmStreamChunkSchema.parse({ type: 'usage', inputTokens: 12, outputTokens: 34 }),
-    ).toEqual({
-      type: 'usage',
-      inputTokens: 12,
-      outputTokens: 34,
-    });
   });
 });

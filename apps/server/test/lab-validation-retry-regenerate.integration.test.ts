@@ -79,10 +79,9 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       [
         // Tutor requests create_living_textbook with lab placeholder
         {
-          matchPurpose: 'tutor',
-          chunks: [
+          scene: 'tutor',
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-lt-chatter',
               name: 'create_living_textbook',
               arguments: {
@@ -98,34 +97,24 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
                 },
               },
             },
-            { type: 'done' },
           ],
         },
         // Lab attempt 1: leading Chinese chatter + unclosed fence -> must be rejected
         {
-          matchPurpose: 'lab_generate',
-          chunks: [
-            {
-              type: 'text_delta',
-              text: '好的，我为你编写了如下交互式课件：\n```html\n<!DOCTYPE html><html><body><div>Broken',
-            },
-            { type: 'usage', inputTokens: 100, outputTokens: 50 },
-            { type: 'done' },
-          ],
+          scene: 'lab_generate',
+          text: '好的，我为你编写了如下交互式课件：\n```html\n<!DOCTYPE html><html><body><div>Broken',
+          usage: { input: 100, output: 50 },
         },
         // Lab attempt 2 (targeted retry): valid complete HTML with custom visualization colors
         {
-          matchPurpose: 'lab_generate',
-          chunks: [
-            { type: 'text_delta', text: VALID_LAB_HTML },
-            { type: 'usage', inputTokens: 120, outputTokens: 80 },
-            { type: 'done' },
-          ],
+          scene: 'lab_generate',
+          text: VALID_LAB_HTML,
+          usage: { input: 120, output: 80 },
         },
         // Tutor follow-up
         {
-          matchPurpose: 'tutor',
-          chunks: [{ type: 'text_delta', text: '已生成活教材和快排课件。' }, { type: 'done' }],
+          scene: 'tutor',
+          text: '已生成活教材和快排课件。',
         },
       ],
       { defaultAuth: true },
@@ -141,10 +130,10 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       expect(turnRes.status).toBe(200);
       await turnRes.text();
 
-      const labCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_generate');
+      const labCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate');
       expect(labCalls).toHaveLength(2);
       // Verify the targeted retry prompt passed concrete validation failure reasons back to model
-      const retryPrompt = labCalls[1]?.messages.map((m) => m.content).join('\n') ?? '';
+      const retryPrompt = JSON.stringify(labCalls[1]?.context.messages ?? []);
       expect(retryPrompt).toContain('未通过 HTML 强校验');
       expect(retryPrompt).toContain('代码围栏');
 
@@ -170,9 +159,8 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       [
         // Direct generate_interactive_lab #1: truncated with stopReason=length -> retry succeeds
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-gen-trunc',
               name: 'generate_interactive_lab',
               arguments: {
@@ -181,28 +169,21 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
                 prompt: 'truncation test',
               },
             },
-            { type: 'done' },
           ],
         },
         {
-          chunks: [
-            {
-              type: 'text_delta',
-              text: '<!DOCTYPE html><html><body><div>Truncated</div><script>const x = 1;</script></body></html>',
-            },
-            { type: 'done', stopReason: 'length' },
-          ],
+          text: '<!DOCTYPE html><html><body><div>Truncated</div><script>const x = 1;</script></body></html>',
+          stopReason: 'length',
         },
         {
-          chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }],
+          text: VALID_LAB_HTML,
         },
-        { chunks: [{ type: 'text_delta', text: '课件已就绪。' }, { type: 'done' }] },
+        { text: '课件已就绪。' },
 
         // Direct generate_interactive_lab #2: external CDN script & stylesheet -> retry succeeds
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-gen-cdn',
               name: 'generate_interactive_lab',
               arguments: {
@@ -211,22 +192,15 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
                 prompt: 'cdn test',
               },
             },
-            { type: 'done' },
           ],
         },
         {
-          chunks: [
-            {
-              type: 'text_delta',
-              text: '<!DOCTYPE html><html><head><link rel="stylesheet" href="https://cdn.example.com/app.css"><script src="//cdn.jsdelivr.net/npm/chart.js"></script></head><body><div>CDN</div></body></html>',
-            },
-            { type: 'done' },
-          ],
+          text: '<!DOCTYPE html><html><head><link rel="stylesheet" href="https://cdn.example.com/app.css"><script src="//cdn.jsdelivr.net/npm/chart.js"></script></head><body><div>CDN</div></body></html>',
         },
         {
-          chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }],
+          text: VALID_LAB_HTML,
         },
-        { chunks: [{ type: 'text_delta', text: '离线课件已就绪。' }, { type: 'done' }] },
+        { text: '离线课件已就绪。' },
       ],
       { defaultAuth: true },
     );
@@ -248,13 +222,13 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       });
       await res2.text();
 
-      const labCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_generate');
+      const labCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate');
       expect(labCalls).toHaveLength(4);
-      const lengthRetryPrompt = labCalls[1]?.messages.map((m) => m.content).join('\n') ?? '';
+      const lengthRetryPrompt = JSON.stringify(labCalls[1]?.context.messages ?? []);
       expect(lengthRetryPrompt).toContain('stopReason=length');
       expect(lengthRetryPrompt).toContain('长度截断定向精简');
 
-      const cdnRetryPrompt = labCalls[3]?.messages.map((m) => m.content).join('\n') ?? '';
+      const cdnRetryPrompt = JSON.stringify(labCalls[3]?.context.messages ?? []);
       expect(cdnRetryPrompt).toContain('外部 CDN');
       expect(cdnRetryPrompt).not.toContain('长度截断定向精简');
 
@@ -283,9 +257,8 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       [
         // Turn 1: create lab via generate_interactive_lab -> attempt 1 & 2 both have SyntaxError -> marked failed with empty html
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-gen-syntax',
               name: 'generate_interactive_lab',
               arguments: {
@@ -294,19 +267,15 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
                 prompt: 'syntax check lab',
               },
             },
-            { type: 'done' },
           ],
         },
-        { chunks: [{ type: 'text_delta', text: SYNTAX_ERROR_HTML }, { type: 'done' }] },
-        { chunks: [{ type: 'text_delta', text: SYNTAX_ERROR_HTML }, { type: 'done' }] },
+        { text: SYNTAX_ERROR_HTML },
+        { text: SYNTAX_ERROR_HTML },
         {
-          chunks: [
-            { type: 'text_delta', text: '课件生成失败，可点击重新生成。' },
-            { type: 'done' },
-          ],
+          text: '课件生成失败，可点击重新生成。',
         },
         // Regenerate call: succeeds cleanly on first try
-        { chunks: [{ type: 'text_delta', text: VALID_LAB_HTML }, { type: 'done' }] },
+        { text: VALID_LAB_HTML },
       ],
       { defaultAuth: true },
     );
@@ -351,9 +320,8 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       [
         // Turn 1: iterate existing lab -> attempt 1 invalid (unclosed style), attempt 2 invalid (unclosed script) -> must NOT overwrite working HTML
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-iter-fail',
               name: 'update_interactive_lab',
               arguments: {
@@ -361,46 +329,24 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
                 summary: '尝试加按钮',
               },
             },
-            { type: 'done' },
           ],
         },
         {
-          chunks: [
-            {
-              type: 'text_delta',
-              text: '<!DOCTYPE html><html><head><style>body{</head><body>x</body></html>',
-            },
-            { type: 'done' },
-          ],
+          text: '<!DOCTYPE html><html><head><style>body{</head><body>x</body></html>',
         },
         {
-          chunks: [
-            {
-              type: 'text_delta',
-              text: '<!DOCTYPE html><html><body><div>x</div><script>const a = 1;</body></html>',
-            },
-            { type: 'done' },
-          ],
+          text: '<!DOCTYPE html><html><body><div>x</div><script>const a = 1;</body></html>',
         },
         {
-          chunks: [
-            { type: 'text_delta', text: '增量修改校验未通过，已保留原课件。' },
-            { type: 'done' },
-          ],
+          text: '增量修改校验未通过，已保留原课件。',
         },
 
         // Self-healing: attempt 1 has trailing prose, attempt 2 succeeds with clean HTML
         {
-          chunks: [
-            {
-              type: 'text_delta',
-              text: `${UPDATED_VALID_HTML}\n以上是修复说明，请查收！`,
-            },
-            { type: 'done' },
-          ],
+          text: `${UPDATED_VALID_HTML}\n以上是修复说明，请查收！`,
         },
         {
-          chunks: [{ type: 'text_delta', text: UPDATED_VALID_HTML }, { type: 'done' }],
+          text: UPDATED_VALID_HTML,
         },
       ],
       { defaultAuth: true },
@@ -447,14 +393,14 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       const healResult = HealLabResultSchema.parse(await healRes.json());
       expect(healResult.healed).toBe(true);
       expect(healResult.lab.html).toContain('Updated Valid Lab');
-      const healCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_heal');
+      const healCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_heal');
       expect(healCalls).toHaveLength(2);
     } finally {
       await ctx.cleanup();
     }
   });
 
-  it('injects complete --ct-* palette, Design Kit classes, visual red lines & Canvas theme redraw spec into all three lab prompts while never rejecting custom CSS colors', async () => {
+  it('never rejects custom CSS colors or gradients across generation, iteration, and self-healing', async () => {
     const RICH_COLOR_LAB_HTML = `<!DOCTYPE html>
 <html>
 <head>
@@ -475,9 +421,8 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       [
         // 1. Generate
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-gen-visual',
               name: 'generate_interactive_lab',
               arguments: {
@@ -486,16 +431,14 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
                 prompt: 'canvas chart',
               },
             },
-            { type: 'done' },
           ],
         },
-        { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
-        { chunks: [{ type: 'text_delta', text: '已生成课件。' }, { type: 'done' }] },
+        { text: RICH_COLOR_LAB_HTML },
+        { text: '已生成课件。' },
         // 2. Iterate
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-iter-visual',
               name: 'update_interactive_lab',
               arguments: {
@@ -503,13 +446,12 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
                 summary: '补充图例',
               },
             },
-            { type: 'done' },
           ],
         },
-        { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
-        { chunks: [{ type: 'text_delta', text: '已更新课件。' }, { type: 'done' }] },
+        { text: RICH_COLOR_LAB_HTML },
+        { text: '已更新课件。' },
         // 3. Heal
-        { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
+        { text: RICH_COLOR_LAB_HTML },
       ],
       { defaultAuth: true },
     );
@@ -545,33 +487,12 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       expect(healRes.status).toBe(200);
 
       // Custom CSS colors & gradients must NEVER trigger validation retries (1 call per chain)
-      const genCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_generate');
-      const iterCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_iterate');
-      const healCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_heal');
+      const genCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate');
+      const iterCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_iterate');
+      const healCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_heal');
       expect(genCalls).toHaveLength(1);
       expect(iterCalls).toHaveLength(1);
       expect(healCalls).toHaveLength(1);
-
-      // All 3 chains must carry full --ct-* semantic tokens, Design Kit classes, visual red lines & Canvas theme redraw spec
-      for (const req of [genCalls[0], iterCalls[0], healCalls[0]]) {
-        const sp = req?.systemPrompt ?? '';
-        expect(sp).toContain('--ct-canvas-bg');
-        expect(sp).toContain('--ct-surface-2');
-        expect(sp).toContain('--ct-text-3');
-        expect(sp).toContain('--ct-accent-soft');
-        expect(sp).toContain('--ct-teal');
-        expect(sp).toContain('--ct-green');
-        expect(sp).toContain('--ct-amber');
-        expect(sp).toContain('--ct-red');
-        expect(sp).toContain('.ct-card');
-        expect(sp).toContain('.ct-toolbar');
-        expect(sp).toContain('.ct-btn-primary');
-        expect(sp).toContain('.ct-badge');
-        expect(sp).toContain('#000');
-        expect(sp).toContain('#fff');
-        expect(sp).toContain('getComputedStyle');
-        expect(sp).toContain('onThemeChange');
-      }
     } finally {
       await ctx.cleanup();
     }

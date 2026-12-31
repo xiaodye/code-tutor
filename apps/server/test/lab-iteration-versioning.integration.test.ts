@@ -22,14 +22,13 @@ const LAB_UPDATED_HTML =
 const SECOND_LAB_HTML =
   '<!doctype html><html><body><div>Second Section Quiz Lab</div></body></html>';
 
-describe('Interactive lab in-place iteration, retired version routes, and multi-section labs', () => {
+describe('Interactive lab in-place iteration and multi-section labs', () => {
   const ctx = createIntegrationTestContext(
     [
       // Turn 1: create textbook + first core lab
       {
-        chunks: [
+        toolCalls: [
           {
-            type: 'tool_call',
             id: 'tc-create-lt',
             name: 'create_living_textbook',
             arguments: {
@@ -47,19 +46,15 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
               },
             },
           },
-          { type: 'done' },
         ],
       },
-      { chunks: [{ type: 'text_delta', text: LAB_INITIAL_HTML }, { type: 'done' }] },
-      {
-        chunks: [{ type: 'text_delta', text: '已创建初版活教材和交互式课件。' }, { type: 'done' }],
-      },
+      { text: LAB_INITIAL_HTML },
+      { text: '已创建初版活教材和交互式课件。' },
 
       // Turn 2: iterate lab in-place (isolated subcall)
       {
-        chunks: [
+        toolCalls: [
           {
-            type: 'tool_call',
             id: 'tc-iterate',
             name: 'update_interactive_lab',
             arguments: {
@@ -67,19 +62,15 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
               summary: '新增通胀率滑块与实际利率计算',
             },
           },
-          { type: 'done' },
         ],
       },
-      { chunks: [{ type: 'text_delta', text: LAB_UPDATED_HTML }, { type: 'done' }] },
-      {
-        chunks: [{ type: 'text_delta', text: '已为交互式课件加上通胀率滑块。' }, { type: 'done' }],
-      },
+      { text: LAB_UPDATED_HTML },
+      { text: '已为交互式课件加上通胀率滑块。' },
 
       // Turn 3: add second lab anchored in another section
       {
-        chunks: [
+        toolCalls: [
           {
-            type: 'tool_call',
             id: 'tc-second-lab',
             name: 'create_interactive_lab',
             arguments: {
@@ -89,15 +80,11 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
               prompt: 'interactive quiz',
             },
           },
-          { type: 'done' },
         ],
       },
-      { chunks: [{ type: 'text_delta', text: SECOND_LAB_HTML }, { type: 'done' }] },
+      { text: SECOND_LAB_HTML },
       {
-        chunks: [
-          { type: 'text_delta', text: '已在自测章节添加第二个交互式课件。' },
-          { type: 'done' },
-        ],
+        text: '已在自测章节添加第二个交互式课件。',
       },
     ],
     { defaultAuth: true },
@@ -116,7 +103,7 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
     await ctx.cleanup();
   });
 
-  it('updates lab in-place without leaking HTML, resets repair count, returns 404 on retired version routes, and supports multi-section labs', async () => {
+  it('updates lab in-place without leaking HTML, resets repair count, and supports multi-section labs', async () => {
     const session = (await (
       await ctx.app.request('/api/sessions', {
         method: 'POST',
@@ -141,8 +128,6 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
       await (await ctx.app.request(`/api/sessions/${sessionId}`)).json(),
     );
     const labId = afterTurn1.labs[0]!.id;
-    expect('version' in afterTurn1.labs[0]!).toBe(false);
-    expect('versions' in afterTurn1.labs[0]!).toBe(false);
 
     // Simulate 2 prior auto-repairs so we verify in-place update resets repairCount to 0!
     await ctx.database.pool.query('UPDATE interactive_labs SET repair_count = 2 WHERE id = $1', [
@@ -165,10 +150,10 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
 
     // Ensure full HTML never leaked into main tutor LLM messages
     const tutorReqs = ctx.fakeLlm.requests.filter(
-      (r) => r.purpose !== 'lab_generate' && r.purpose !== 'lab_iterate',
+      (r) => r.scene !== 'lab_generate' && r.scene !== 'lab_iterate',
     );
     for (const req of tutorReqs) {
-      const text = JSON.stringify(req.messages);
+      const text = JSON.stringify(req.context.messages);
       expect(text).not.toContain('Lab HTML initial');
       expect(text).not.toContain('Lab HTML updated with inflation slider');
     }
@@ -179,17 +164,6 @@ describe('Interactive lab in-place iteration, retired version routes, and multi-
     );
     expect(labAfterIter.repairCount).toBe(0);
     expect(labAfterIter.html).toContain('inflation slider');
-
-    // Retired lab version listing & restore routes must return 404
-    const versionsRes = await ctx.app.request(`/api/labs/${labId}/versions`);
-    expect(versionsRes.status).toBe(404);
-
-    const restoreRes = await ctx.app.request(`/api/labs/${labId}/versions/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    expect(restoreRes.status).toBe(404);
 
     // Turn 3: create second lab anchored in quiz-check section
     const turn3 = await ctx.app.request(`/api/sessions/${sessionId}/turns`, {

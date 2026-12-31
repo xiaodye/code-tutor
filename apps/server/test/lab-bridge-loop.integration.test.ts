@@ -35,9 +35,8 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
   const ctx = createIntegrationTestContext(
     [
       {
-        chunks: [
+        toolCalls: [
           {
-            type: 'tool_call',
             id: 'tc-lab-1',
             name: 'generate_interactive_lab',
             arguments: {
@@ -46,41 +45,19 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
               prompt: '构建可视化数组指针与单步推进按钮',
             },
           },
-          { type: 'done' },
         ],
       },
       {
-        chunks: [
-          { type: 'text_delta', text: `\`\`\`html\n${GENERATED_LAB_HTML}\n\`\`\`` },
-          { type: 'done' },
-        ],
+        text: `\`\`\`html\n${GENERATED_LAB_HTML}\n\`\`\``,
       },
       {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '我已在右侧生成「二分查找边界不变量实验」，试着调动 mid 指针观察。',
-          },
-          { type: 'done' },
-        ],
+        text: '我已在右侧生成「二分查找边界不变量实验」，试着调动 mid 指针观察。',
       },
       {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '看到你的画布已经推进到 low=4, high=5, mid=4，检查一下区间是否收敛？',
-          },
-          { type: 'done' },
-        ],
+        text: '看到你的画布已经推进到 low=4, high=5, mid=4，检查一下区间是否收敛？',
       },
       {
-        chunks: [
-          {
-            type: 'text_delta',
-            text: '你在第 4 步卡壳了：当 low===mid 时若不收缩左边界就会死循环。',
-          },
-          { type: 'done' },
-        ],
+        text: '你在第 4 步卡壳了：当 low===mid 时若不收缩左边界就会死循环。',
       },
     ],
     { defaultAuth: true },
@@ -135,11 +112,11 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
     expect(generatedLab.html).toContain(UNIQUE_HTML_SENTINEL);
 
     // Main Pi Agent follow-up MUST NOT contain raw HTML sentinel
-    expect(ctx.fakeLlm.requests[1]?.purpose).toBe('lab_generate');
-    expect(ctx.fakeLlm.requests[1]?.systemPrompt).toContain('伪代码');
-    expect(ctx.fakeLlm.requests[1]?.systemPrompt).toContain('同步高亮');
-    expect(ctx.fakeLlm.requests[2]?.purpose).toBe('tutor');
-    const serializedMainAfterTool = JSON.stringify(ctx.fakeLlm.requests[2]?.messages ?? []);
+    expect(ctx.fakeLlm.requests[1]?.scene).toBe('lab_generate');
+    expect(ctx.fakeLlm.requests[1]?.context.systemPrompt).toContain('伪代码');
+    expect(ctx.fakeLlm.requests[1]?.context.systemPrompt).toContain('同步高亮');
+    expect(ctx.fakeLlm.requests[2]?.scene).toBe('tutor');
+    const serializedMainAfterTool = JSON.stringify(ctx.fakeLlm.requests[2]?.context.messages ?? []);
     expect(serializedMainAfterTool).toContain(generatedLab.id);
     expect(serializedMainAfterTool).not.toContain(UNIQUE_HTML_SENTINEL);
 
@@ -167,7 +144,11 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
     });
     expect(qRes.status).toBe(200);
     await qRes.text();
-    const injectedPrompt = ctx.fakeLlm.requests[3]?.messages.at(-1)?.content ?? '';
+    const injectedMessage = ctx.fakeLlm.requests[3]?.context.messages.at(-1);
+    const injectedPrompt =
+      injectedMessage?.role === 'user' && typeof injectedMessage.content === 'string'
+        ? injectedMessage.content
+        : '';
     expect(injectedPrompt).toContain('"low":4');
     expect(injectedPrompt).toContain('"high":5');
 

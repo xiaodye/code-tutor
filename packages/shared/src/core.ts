@@ -54,79 +54,6 @@ export const HealthResponseSchema = z.object({
 /** 后端 `/api/health` 健康检查响应体 */
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
-/** 最外层 LLM 流式输出块（Fake Stream / 真实 pi-ai 接缝统一事件类型） */
-export const LlmStreamChunkSchema = z.discriminatedUnion('type', [
-  z.object({
-    /** 思考过程文本增量标识 */
-    type: z.literal('thinking_delta'),
-    /** 增量思考内容片段 */
-    text: z.string(),
-  }),
-  z.object({
-    /** 回复正文文本增量标识 */
-    type: z.literal('text_delta'),
-    /** 增量回复正文片段 */
-    text: z.string(),
-  }),
-  z.object({
-    /** 工具调用请求事件标识 */
-    type: z.literal('tool_call'),
-    /** 工具调用唯一标识（由模型或测试脚本分配） */
-    id: z.string().min(1),
-    /** 目标工具注册名称 */
-    name: z.string().min(1),
-    /** 传递给目标工具的结构化参数对象 */
-    arguments: z.record(z.string(), z.unknown()),
-  }),
-  z.object({
-    /** 工具调用参数流式增量事件标识（用于在参数生成过程中增量推送活教材章节） */
-    type: z.literal('tool_call_delta'),
-    /** 工具调用唯一标识 */
-    id: z.string().min(1),
-    /** 目标工具注册名称 */
-    name: z.string().min(1),
-    /** 本次新增的 JSON 参数字符串片段 */
-    argsDelta: z.string(),
-  }),
-  z.object({
-    /** 模型 Token 用量统计事件标识 */
-    type: z.literal('usage'),
-    /** 本次调用消耗的输入 Token 数 */
-    inputTokens: z.number().int().nonnegative(),
-    /** 本次调用生成的输出 Token 数 */
-    outputTokens: z.number().int().nonnegative(),
-  }),
-  z.object({
-    /** 流式输出正常终止事件标识 */
-    type: z.literal('done'),
-    /** 可选模型结束原因（stop / length / toolUse，用于识别输出截断） */
-    stopReason: z.enum(['stop', 'length', 'toolUse']).optional(),
-  }),
-]);
-/** LLM 流式响应块联合类型 */
-export type LlmStreamChunk = z.infer<typeof LlmStreamChunkSchema>;
-
-/** 发起一次 LLM 流式推理时的单条对话消息 */
-export interface LlmStreamMessage {
-  /** 消息角色（含工具结果回传角色） */
-  role: 'user' | 'assistant' | 'system' | 'toolResult';
-  /** 消息纯文本内容 */
-  content: string;
-  /** 当角色为 toolResult 时关联的调用标识 */
-  toolCallId?: string;
-  /** 当角色为 toolResult 时对应的工具名称 */
-  toolName?: string;
-  /** 当角色为 assistant 时附带的工具调用清单 */
-  toolCalls?: Array<{
-    /** 工具调用唯一标识 */
-    id: string;
-    /** 工具名称 */
-    name: string;
-    /** 工具入参对象 */
-    arguments: Record<string, unknown>;
-  }>;
-}
-
 /** LLM 调用细粒度观测场景标签枚举 */
 export const LlmUsageSceneSchema = z.enum([
   'tutor',
@@ -169,27 +96,3 @@ export const TokenLedgerResponseSchema = z.object({
 });
 /** 细粒度 Token 账本响应体 */
 export type TokenLedgerResponse = z.infer<typeof TokenLedgerResponseSchema>;
-
-/** 发起一次 LLM 流式推理的统一入参 */
-export interface LlmStreamRequest {
-  /** 模型提供商标识（如 openai、anthropic、gemini、deepseek、ollama） */
-  provider?: string;
-  /** 目标模型标识名称（如 gpt-4.1、claude-sonnet-4-5） */
-  model: string;
-  /** 调用场景用途标签（主对话 / 活教材撰写与修订 / 课件生成与迭代 / 自修复 / 记忆蒸馏） */
-  purpose?: LlmUsageScene;
-  /** 可选系统级提示词 */
-  systemPrompt?: string;
-  /** 按时间顺序排列的对话消息列表 */
-  messages: LlmStreamMessage[];
-  /** 可选暴露给模型的工具名称清单 */
-  toolNames?: string[];
-  /** 用于级联优雅中断模型流式调用的 AbortSignal */
-  signal?: AbortSignal;
-}
-
-/** 后端最外层 LLM 流式调用端口（测试时仅在此边界注入确定性 Fake Stream） */
-export interface LlmStreamPort {
-  /** 发起一次模型流式调用并按顺序产出结构化增量块 */
-  stream(request: LlmStreamRequest): AsyncIterable<LlmStreamChunk>;
-}

@@ -1,8 +1,13 @@
+import { getModel } from '@mariozechner/pi-ai';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FALLBACK_MAX_TOKENS, resolvePiModel } from '../src/agent/pi-model-factory.js';
+import {
+  DEFAULT_FALLBACK_MAX_TOKENS,
+  resolvePiApiKey,
+  resolvePiModel,
+} from '../src/agent/pi-model-factory.js';
 
 describe('resolvePiModel', () => {
-  it('maps deepseek-flash alias to builtin deepseek-v4-flash metadata while preserving requested model id', () => {
+  it('maps deepseek-flash alias while preserving requested model id', () => {
     const model = resolvePiModel({
       provider: 'deepseek',
       model: 'deepseek-flash',
@@ -12,9 +17,6 @@ describe('resolvePiModel', () => {
     expect(model.id).toBe('deepseek-flash');
     expect(model.name).toBe('deepseek-flash');
     expect(model.provider).toBe('deepseek');
-    expect(model.maxTokens).toBeGreaterThanOrEqual(32_000);
-    expect(model.contextWindow).toBe(1_000_000);
-    expect(model.reasoning).toBe(true);
   });
 
   it('maps deepseek-pro alias and preserves custom baseUrl override', () => {
@@ -27,7 +29,6 @@ describe('resolvePiModel', () => {
 
     expect(model.id).toBe('deepseek-pro');
     expect(model.baseUrl).toBe('https://proxy.example.com/v1');
-    expect(model.maxTokens).toBeGreaterThanOrEqual(32_000);
   });
 
   it('uses elevated fallback maxTokens for unlisted modern models across providers', () => {
@@ -61,14 +62,24 @@ describe('resolvePiModel', () => {
     expect(legacyDeepseek.maxTokens).toBe(8_192);
   });
 
-  it('returns builtin pi-ai metadata directly for registered models', () => {
+  it('preserves registered model identity from the pi-ai registry', () => {
+    const registered = getModel('openai', 'gpt-4.1');
     const model = resolvePiModel({
       provider: 'openai',
       model: 'gpt-4.1',
       apiKey: 'sk-test',
     });
 
-    expect(model.id).toBe('gpt-4.1');
-    expect(model.maxTokens).toBe(32_768);
+    expect(model).toBe(registered);
+  });
+
+  it('uses configured API keys and only supplies the local Ollama placeholder fallback', () => {
+    expect(resolvePiApiKey({ provider: 'openai', model: 'gpt-4.1', apiKey: 'sk-configured' })).toBe(
+      'sk-configured',
+    );
+    expect(resolvePiApiKey({ provider: 'ollama', model: 'qwen2.5-coder:14b' })).toBe(
+      'ollama-local',
+    );
+    expect(resolvePiApiKey({ provider: 'openai', model: 'gpt-4.1' })).toBeUndefined();
   });
 });

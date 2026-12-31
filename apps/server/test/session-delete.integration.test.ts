@@ -104,17 +104,13 @@ describe('DELETE /api/sessions/:id integration', () => {
   });
 
   it('gracefully aborts an actively streaming turn before deleting the session', async () => {
+    const firstSegment = '第一段输出。';
     const slowCtx = createIntegrationTestContext(
       [
         {
-          delayMs: 80,
-          chunks: [
-            { type: 'text_delta', text: '第一段输出。' },
-            { type: 'text_delta', text: '第二段输出。' },
-            { type: 'text_delta', text: '第三段不应完整输出。' },
-            { type: 'text_delta', text: '第四段绝不应输出。' },
-            { type: 'done' },
-          ],
+          text: `${firstSegment}第二段输出。第三段不应完整输出。第四段绝不应输出。`,
+          textChunkSize: firstSegment.length,
+          deltaDelayMs: 80,
         },
       ],
       { defaultAuth: true },

@@ -26,20 +26,13 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
   const ctx = createIntegrationTestContext(
     [
       {
-        chunks: [
-          { type: 'thinking_delta', text: '先评估学习者对非负权边贪心性质的理解。' },
-          { type: 'text_delta', text: '我们先从一个小问题切入：' },
-          { type: 'text_delta', text: '为什么 Dijkstra 出队时最短路不会再被缩短？' },
-          { type: 'usage', inputTokens: 120, outputTokens: 45 },
-          { type: 'done' },
-        ],
+        thinking: '先评估学习者对非负权边贪心性质的理解。',
+        text: '我们先从一个小问题切入：为什么 Dijkstra 出队时最短路不会再被缩短？',
+        usage: { input: 120, output: 45 },
       },
       {
-        chunks: [
-          { type: 'text_delta', text: '不错！正是因为边权非负，绕路不可能更短。' },
-          { type: 'usage', inputTokens: 180, outputTokens: 32 },
-          { type: 'done' },
-        ],
+        text: '不错！正是因为边权非负，绕路不可能更短。',
+        usage: { input: 180, output: 32 },
       },
     ],
     { defaultAuth: true },
@@ -134,7 +127,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
 
     // Verify second LLM call received turn 1 user + assistant history
     expect(ctx.fakeLlm.requests.length).toBe(2);
-    expect(ctx.fakeLlm.requests[1]?.messages.length).toBeGreaterThanOrEqual(3);
+    expect(ctx.fakeLlm.requests[1]?.context.messages.length).toBeGreaterThanOrEqual(3);
 
     // 6. Reload session detail from PG
     const detailRes = await ctx.app.request(`/api/sessions/${session.id}`);
@@ -147,17 +140,13 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
   });
 
   it('aborts an in-flight turn immediately via POST /api/turns/:turnId/abort and persists aborted state', async () => {
+    const firstSegment = '第一段已经流出的内容。';
     const slowCtx = createIntegrationTestContext(
       [
         {
-          delayMs: 80,
-          chunks: [
-            { type: 'text_delta', text: '第一段已经流出的内容。' },
-            { type: 'text_delta', text: '第二段不应该完整流出。' },
-            { type: 'text_delta', text: '第三段绝不应该流出。' },
-            { type: 'text_delta', text: '第四段绝不应该流出。' },
-            { type: 'done' },
-          ],
+          text: `${firstSegment}第二段不应该完整流出。第三段绝不应该流出。第四段绝不应该流出。`,
+          textChunkSize: firstSegment.length,
+          deltaDelayMs: 80,
         },
       ],
       { defaultAuth: true },
@@ -214,6 +203,58 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
         ]);
       }
       await slowCtx.cleanup();
+    }
+  });
+
+  it('maps a native model error event to a persisted error turn and SSE error payload', async () => {
+    const errorCtx = createIntegrationTestContext([{ error: '上游模型连接失败' }], {
+      defaultAuth: true,
+    });
+    let errorSessionId: string | null = null;
+    try {
+      await runMigrations(errorCtx.database);
+      const createRes = await errorCtx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '模型错误事件测试会话' }),
+      });
+      const session = LearningSessionSchema.parse(await createRes.json());
+      errorSessionId = session.id;
+
+      const streamRes = await errorCtx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '触发模型流式错误',
+          modelConfig: {
+            provider: 'openai',
+            model: 'gpt-4.1',
+            apiKey: 'sk-test-model-error',
+          },
+        }),
+      });
+      expect(streamRes.status).toBe(200);
+      const turnId = streamRes.headers.get('x-turn-id')!;
+      const events = parseSseFrames(await streamRes.text());
+      const errorEvent = events.find((event) => event.payload.type === 'error');
+      expect(errorEvent?.payload).toMatchObject({
+        type: 'error',
+        code: 'MODEL_STREAM_ERROR',
+        message: '上游模型连接失败',
+      });
+      expect(events.some((event) => event.payload.type === 'turn_completed')).toBe(false);
+
+      const detail = SessionDetailResponseSchema.parse(
+        await (await errorCtx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      expect(detail.turns.find((turn) => turn.id === turnId)?.status).toBe('error');
+    } finally {
+      if (errorSessionId) {
+        await errorCtx.database.pool.query('DELETE FROM learning_sessions WHERE id = $1::uuid', [
+          errorSessionId,
+        ]);
+      }
+      await errorCtx.cleanup();
     }
   });
 });
