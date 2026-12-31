@@ -1,7 +1,8 @@
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { eq, inArray } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ensureSchema } from '../src/db/bootstrap.js';
-import { userModelConfigs, userSessions, users } from '../src/db/schema.js';
+import { userModelConfigs, users } from '../src/db/schema.js';
 import { SESSION_COOKIE_NAME } from '../src/services/auth.service.js';
 import { createIntegrationTestContext } from './harness.js';
 
@@ -31,21 +32,24 @@ async function registerUser(
 
 describe('Slice 02: Encrypted User Model Config', () => {
   const ctx = createIntegrationTestContext();
+  const createdUserIds: string[] = [];
+
+  async function cleanupCreatedUsers(): Promise<void> {
+    if (createdUserIds.length === 0) return;
+    await ctx.database.db.delete(users).where(inArray(users.id, createdUserIds));
+    createdUserIds.length = 0;
+  }
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
   });
 
-  beforeEach(async () => {
-    await ctx.database.db.delete(userModelConfigs);
-    await ctx.database.db.delete(userSessions);
-    await ctx.database.db.delete(users);
+  afterEach(async () => {
+    await cleanupCreatedUsers();
   });
 
   afterAll(async () => {
-    await ctx.database.db.delete(userModelConfigs);
-    await ctx.database.db.delete(userSessions);
-    await ctx.database.db.delete(users);
+    await cleanupCreatedUsers();
     await ctx.cleanup();
   });
 
@@ -64,8 +68,11 @@ describe('Slice 02: Encrypted User Model Config', () => {
   });
 
   it('encrypts apiKey at rest, returns only masked fields, preserves key on same-provider edit, and isolates users', async () => {
-    const alice = await registerUser(ctx, 'alice@example.com');
-    const bob = await registerUser(ctx, 'bob@example.com');
+    const suffix = randomUUID();
+    const alice = await registerUser(ctx, `alice-${suffix}@example.com`);
+    createdUserIds.push(alice.userId);
+    const bob = await registerUser(ctx, `bob-${suffix}@example.com`);
+    createdUserIds.push(bob.userId);
 
     // 初始未配置
     const emptyRes = await ctx.app.request('/api/model-config', {

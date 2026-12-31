@@ -1,15 +1,8 @@
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { eq, inArray } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ensureSchema } from '../src/db/bootstrap.js';
-import {
-  interactiveLabs,
-  learningSessions,
-  learningTurns,
-  tokenUsageLedger,
-  userModelConfigs,
-  userSessions,
-  users,
-} from '../src/db/schema.js';
+import { interactiveLabs, learningSessions, users } from '../src/db/schema.js';
 import { createIntegrationTestContext } from './harness.js';
 
 describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', () => {
@@ -22,29 +15,24 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
       ],
     },
   ]);
+  const createdUserIds: string[] = [];
+
+  async function cleanupCreatedUsers(): Promise<void> {
+    if (createdUserIds.length === 0) return;
+    await ctx.database.db.delete(users).where(inArray(users.id, createdUserIds));
+    createdUserIds.length = 0;
+  }
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
   });
 
-  beforeEach(async () => {
-    await ctx.database.db.delete(tokenUsageLedger);
-    await ctx.database.db.delete(interactiveLabs);
-    await ctx.database.db.delete(learningTurns);
-    await ctx.database.db.delete(learningSessions);
-    await ctx.database.db.delete(userModelConfigs);
-    await ctx.database.db.delete(userSessions);
-    await ctx.database.db.delete(users);
+  afterEach(async () => {
+    await cleanupCreatedUsers();
   });
 
   afterAll(async () => {
-    await ctx.database.db.delete(tokenUsageLedger);
-    await ctx.database.db.delete(interactiveLabs);
-    await ctx.database.db.delete(learningTurns);
-    await ctx.database.db.delete(learningSessions);
-    await ctx.database.db.delete(userModelConfigs);
-    await ctx.database.db.delete(userSessions);
-    await ctx.database.db.delete(users);
+    await cleanupCreatedUsers();
     await ctx.cleanup();
   });
 
@@ -80,8 +68,11 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
   });
 
   it('isolates sessions, turns, labs, and ledger across users and returns 404 on cross-user access', async () => {
-    const alice = await ctx.authenticate('alice@example.com');
-    const bob = await ctx.authenticate('bob@example.com');
+    const suffix = randomUUID();
+    const alice = await ctx.authenticate(`alice-${suffix}@example.com`);
+    createdUserIds.push(alice.userId);
+    const bob = await ctx.authenticate(`bob-${suffix}@example.com`);
+    createdUserIds.push(bob.userId);
 
     // Alice 尚未配置模型时发起对话 -> 400 MODEL_CONFIG_REQUIRED
     const aliceSessionRes = await ctx.app.request('/api/sessions', {
@@ -252,7 +243,8 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
   });
 
   it('cleans up legacy null user_id rows once and stays idempotent on subsequent restarts', async () => {
-    const alice = await ctx.authenticate('migrate-alice@example.com');
+    const alice = await ctx.authenticate(`migrate-alice-${randomUUID()}@example.com`);
+    createdUserIds.push(alice.userId);
     const [ownedSession] = await ctx.database.db
       .insert(learningSessions)
       .values({ userId: alice.userId, title: 'Alice 保留会话' })
@@ -275,7 +267,10 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     // 首次升级迁移：清理无主行并收紧 NOT NULL
     await ensureSchema(ctx.database.pool);
 
-    const remainingSessions = await ctx.database.db.select().from(learningSessions);
+    const remainingSessions = await ctx.database.db
+      .select()
+      .from(learningSessions)
+      .where(eq(learningSessions.userId, alice.userId));
     expect(remainingSessions.map((s) => s.id)).toEqual([ownedSession!.id]);
 
     const nullCheck = await ctx.database.pool.query(`

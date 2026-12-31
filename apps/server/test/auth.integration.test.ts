@@ -1,5 +1,6 @@
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { eq, inArray } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 import { ensureSchema } from '../src/db/bootstrap.js';
 import { userSessions, users } from '../src/db/schema.js';
@@ -24,19 +25,24 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
   const ctx = createIntegrationTestContext([], {
     corsOrigins: ['https://tutor.example.com'],
   });
+  const createdUserIds: string[] = [];
+
+  async function cleanupCreatedUsers(): Promise<void> {
+    if (createdUserIds.length === 0) return;
+    await ctx.database.db.delete(users).where(inArray(users.id, createdUserIds));
+    createdUserIds.length = 0;
+  }
 
   beforeAll(async () => {
     await ensureSchema(ctx.database.pool);
   });
 
-  beforeEach(async () => {
-    await ctx.database.db.delete(userSessions);
-    await ctx.database.db.delete(users);
+  afterEach(async () => {
+    await cleanupCreatedUsers();
   });
 
   afterAll(async () => {
-    await ctx.database.db.delete(userSessions);
-    await ctx.database.db.delete(users);
+    await cleanupCreatedUsers();
     await ctx.cleanup();
   });
 
@@ -73,10 +79,14 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
   });
 
   it('supports register, email normalization, duplicate 409, weak password 400, login, me, and logout revocation', async () => {
+    const localPart = `alice-${randomUUID()}`;
+    const normalizedEmail = `${localPart}@example.com`;
+    const rawEmail = `  ${localPart.toUpperCase()}@Example.COM  `;
+
     const weakRes = await ctx.app.request('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'alice@example.com', password: 'short' }),
+      body: JSON.stringify({ email: rawEmail, password: 'short' }),
     });
     expect(weakRes.status).toBe(400);
 
@@ -89,7 +99,7 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
         'Content-Type': 'application/json',
         'x-forwarded-proto': 'https',
       },
-      body: JSON.stringify({ email: '  Alice@Example.COM  ', password: 'password123' }),
+      body: JSON.stringify({ email: rawEmail, password: 'password123' }),
     });
     expect(registerRes.status).toBe(201);
 
@@ -103,7 +113,8 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
     const registerBody = (await registerRes.json()) as {
       user: { id: string; email: string; passwordHash?: string };
     };
-    expect(registerBody.user.email).toBe('alice@example.com');
+    createdUserIds.push(registerBody.user.id);
+    expect(registerBody.user.email).toBe(normalizedEmail);
     expect(registerBody.user.passwordHash).toBeUndefined();
 
     const sessionToken = extractSessionCookie(registerRes);
@@ -130,7 +141,7 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
     const dupRes = await ctx.app.request('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'alice@example.com', password: 'anotherpassword' }),
+      body: JSON.stringify({ email: normalizedEmail, password: 'anotherpassword' }),
     });
     expect(dupRes.status).toBe(409);
 
@@ -140,13 +151,13 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
     });
     expect(meRes.status).toBe(200);
     const meBody = (await meRes.json()) as { user: { id: string; email: string } };
-    expect(meBody.user.email).toBe('alice@example.com');
+    expect(meBody.user.email).toBe(normalizedEmail);
 
     // 错误密码与不存在邮箱均统一返回 401
     const wrongPassRes = await ctx.app.request('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'alice@example.com', password: 'wrongpassword' }),
+      body: JSON.stringify({ email: normalizedEmail, password: 'wrongpassword' }),
     });
     const missingUserRes = await ctx.app.request('/api/auth/login', {
       method: 'POST',
@@ -179,7 +190,7 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
     const loginRes = await ctx.app.request('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: '  ALICE@example.com ', password: 'password123' }),
+      body: JSON.stringify({ email: rawEmail, password: 'password123' }),
     });
     expect(loginRes.status).toBe(200);
     expect(loginRes.headers.get('set-cookie') ?? '').not.toMatch(/;\s*Secure/i);
