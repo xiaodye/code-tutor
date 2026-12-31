@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # Mac Mini 为 Apple Silicon；国内网络可通过构建参数切换 npm 镜像源。
 ARG NODE_IMAGE=node:22-alpine
 
