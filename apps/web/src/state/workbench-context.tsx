@@ -259,16 +259,15 @@ function buildInitialMessages(demoId: DemoId): ChatMessage[] {
 
 /**
  * 生成个人实时会话空白就绪态的引导消息。
- * @param config 当前已配置的模型信息
  * @param idSuffix 消息唯一后缀
  * @returns
  */
-function buildLiveWelcomeMessages(config: PublicModelConfig, idSuffix: string): ChatMessage[] {
+function buildLiveWelcomeMessages(idSuffix: string): ChatMessage[] {
   return [
     {
       id: `live-welcome-${idSuffix}`,
       role: 'tutor',
-      tag: `Pi 实时私教 · ${config.provider}/${config.model}`,
+      tag: 'CodeTutor',
       text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互式课件。',
       timestamp: '刚刚',
     },
@@ -612,8 +611,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             ? `里程碑唤醒 · ${formatMilestoneLabel(turn.milestoneKind)}`
             : turn.role === 'assistant'
               ? turn.status === 'aborted'
-                ? 'Pi 私教 · 已中止'
-                : 'Pi 私教'
+                ? 'CodeTutor · 已中止'
+                : 'CodeTutor'
               : undefined,
         text: turn.content,
         thinking: turn.thinking || undefined,
@@ -636,7 +635,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               {
                 id: `live-welcome-${detail.session.id}`,
                 role: 'tutor',
-                tag: 'Pi 实时私教已就绪',
+                tag: 'CodeTutor',
                 text: '告诉我你想深入理解的算法、数据结构或系统原理，我会通过苏格拉底式提问引导你，并在需要时生成交互式课件。',
                 timestamp: '刚刚',
               },
@@ -752,6 +751,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
                           ...tc,
                           summary: payload.summary,
                           isError: payload.isError,
+                          ...(payload.errorMessage ? { errorMessage: payload.errorMessage } : {}),
+                          ...(payload.durationMs === undefined
+                            ? {}
+                            : { durationMs: payload.durationMs }),
                           running: false,
                         }
                       : tc,
@@ -931,7 +934,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             m.id === assistantMsgId
               ? {
                   ...m,
-                  tag: 'Pi 私教 · 已中止',
+                  tag: 'CodeTutor · 已中止',
                   text: payload.partialText || m.text || '（已手动中止本次回复）',
                   status: 'aborted',
                 }
@@ -948,7 +951,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             m.id === assistantMsgId
               ? {
                   ...m,
-                  tag: 'Pi 私教 · 异常',
+                  tag: 'CodeTutor · 异常',
                   text: m.text
                     ? `${m.text}\n\n[错误] ${payload.message}`
                     : `[错误] ${payload.message}`,
@@ -1035,7 +1038,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               {
                 id: assistantMsgId,
                 role: 'tutor',
-                tag: 'Pi 私教 · 断线重放中',
+                tag: 'CodeTutor · 重放中',
                 text: '',
                 status: 'streaming',
                 timestamp: '恢复中',
@@ -1094,7 +1097,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setStageModeState('reading');
     setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
-    setMessages(buildLiveWelcomeMessages(modelConfig, created.id));
+    setMessages(buildLiveWelcomeMessages(created.id));
     return created;
   }, [modelConfig]);
 
@@ -1129,12 +1132,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setBridge(INITIAL_BRIDGE);
     setMessages(
       modelConfig
-        ? buildLiveWelcomeMessages(modelConfig, `empty-${Date.now()}`)
+        ? buildLiveWelcomeMessages(`empty-${Date.now()}`)
         : [
             {
               id: `live-empty-${Date.now()}`,
               role: 'tutor',
-              tag: 'Pi 实时私教已就绪',
+              tag: 'CodeTutor',
               text: '新会话已就绪，输入你的第一个问题即可开始实时私教对话。',
               timestamp: '刚刚',
             },
@@ -1250,7 +1253,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setActiveLabId(null);
       setHealing(INITIAL_HEALING);
       setBridge(INITIAL_BRIDGE);
-      setMessages(buildLiveWelcomeMessages(saved, `${Date.now()}`));
+      setMessages(buildLiveWelcomeMessages(`${Date.now()}`));
       return saved;
     },
     [loadSessionDetail],
@@ -1360,7 +1363,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         {
           id: assistantMsgId,
           role: 'tutor',
-          tag: `Pi 私教 · ${modelConfig.model}`,
+          tag: 'CodeTutor',
           text: '',
           status: 'streaming',
           timestamp: '刚刚',
@@ -1437,7 +1440,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           setMessages((prev) =>
             prev.map((m) =>
               m.id === assistantMsgId
-                ? { ...m, tag: 'Pi 私教 · 异常', text: `[错误] ${msg}`, status: 'error' }
+                ? { ...m, tag: 'CodeTutor · 异常', text: `[错误] ${msg}`, status: 'error' }
                 : m,
             ),
           );
@@ -1536,7 +1539,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setStageModeState('reading');
       setHealing(INITIAL_HEALING);
       setBridge(INITIAL_BRIDGE);
-      setMessages(buildLiveWelcomeMessages(modelConfig, created.id));
+      setMessages(buildLiveWelcomeMessages(created.id));
       updateLayout((prev) => ({ ...prev, chatOpen: true, stageOpen: true }));
       setHasUnreadChat(false);
 
@@ -1568,7 +1571,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         m.status === 'streaming'
           ? {
               ...m,
-              tag: 'Pi 私教 · 已中止',
+              tag: 'CodeTutor · 已中止',
               text: m.text || '（已手动中止本次回复）',
               status: 'aborted',
             }

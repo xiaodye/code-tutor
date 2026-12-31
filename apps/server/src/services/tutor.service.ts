@@ -121,6 +121,8 @@ function summarizeToolExecution(input: {
   researchStep?: ResearchStepRecord;
 }): string {
   const { toolName, isError, lab, lesson, researchStep } = input;
+  if (isError) return `工具 ${toolName} 执行失败`;
+
   const formatters: Record<string, () => string | null> = {
     generate_interactive_lab: () => (lab ? `已生成交互式课件「${lab.title}」` : null),
     create_interactive_lab: () => (lab ? `已新增交互式课件「${lab.title}」` : null),
@@ -144,7 +146,28 @@ function summarizeToolExecution(input: {
 
   const formatted = formatters[toolName]?.();
   if (formatted) return formatted;
-  return isError ? `工具 ${toolName} 执行失败` : `已完成 ${toolName}`;
+  return `已完成 ${toolName}`;
+}
+
+/**
+ * 从 pi-agent 工具结果中提取可直接展示的错误文本。
+ * @param result 工具执行结束事件返回的 result 对象
+ * @returns
+ */
+function extractToolErrorMessage(result: unknown): string | undefined {
+  if (!result || typeof result !== 'object') return undefined;
+  const content = (result as { content?: unknown }).content;
+  if (!Array.isArray(content)) return undefined;
+
+  const messages = content
+    .map((item) => {
+      if (!item || typeof item !== 'object') return '';
+      const block = item as { type?: unknown; text?: unknown };
+      return block.type === 'text' && typeof block.text === 'string' ? block.text.trim() : '';
+    })
+    .filter((text) => text.length > 0);
+  const errorText = messages.join('\n').trim();
+  return errorText ? errorText.slice(0, 2000) : undefined;
 }
 
 /**
@@ -359,6 +382,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const researchSteps: ResearchStepRecord[] = [];
       const changeCards: LessonChangeCard[] = [];
       const backgroundLabTasks: Array<Promise<void>> = [];
+      const toolStartedAtMs = new Map<string, number>();
       const turnAbortController = new AbortController();
       const lessonStreamTracker = createLessonStreamTracker();
       let currentAssistantStepStartMs = performance.now();
@@ -1170,6 +1194,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
             }
           }
         } else if (event.type === 'tool_execution_start') {
+          toolStartedAtMs.set(event.toolCallId, performance.now());
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'tool_start',
             toolCallId: event.toolCallId,
@@ -1177,6 +1202,13 @@ export function createTutorService(deps: TutorServiceDependencies) {
             label: TOOL_LABELS[event.toolName] ?? `正在调用工具 ${event.toolName}...`,
           });
         } else if (event.type === 'tool_execution_end') {
+          const startedAt = toolStartedAtMs.get(event.toolCallId);
+          const durationMs =
+            startedAt === undefined
+              ? undefined
+              : Math.max(0, Math.round(performance.now() - startedAt));
+          toolStartedAtMs.delete(event.toolCallId);
+          const errorMessage = event.isError ? extractToolErrorMessage(event.result) : undefined;
           const matchingStep = researchSteps.find((s) => s.stepId === event.toolCallId);
           const summary = summarizeToolExecution({
             toolName: event.toolName,
@@ -1190,6 +1222,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
             toolName: event.toolName,
             summary,
             isError: event.isError,
+            ...(errorMessage ? { errorMessage } : {}),
+            ...(durationMs === undefined ? {} : { durationMs }),
           });
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'tool_end',
@@ -1197,6 +1231,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
             toolName: event.toolName,
             summary,
             isError: event.isError,
+            ...(errorMessage ? { errorMessage } : {}),
+            ...(durationMs === undefined ? {} : { durationMs }),
           });
         }
       });

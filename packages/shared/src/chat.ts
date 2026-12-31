@@ -47,6 +47,10 @@ export const TurnToolCallRecordSchema = z.object({
   summary: z.string(),
   /** 工具执行是否发生异常 */
   isError: z.boolean(),
+  /** 工具执行失败时返回的具体错误文本（最多 2000 字符） */
+  errorMessage: z.string().max(2000).optional(),
+  /** 工具执行耗时（毫秒） */
+  durationMs: z.number().int().nonnegative().optional(),
 });
 /** 单次工具调用记录 */
 export type TurnToolCallRecord = z.infer<typeof TurnToolCallRecordSchema>;
@@ -325,6 +329,10 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     summary: z.string(),
     /** 是否执行出错 */
     isError: z.boolean(),
+    /** 工具执行失败时返回的具体错误文本（最多 2000 字符） */
+    errorMessage: z.string().max(2000).optional(),
+    /** 工具执行耗时（毫秒） */
+    durationMs: z.number().int().nonnegative().optional(),
   }),
   z.object({
     /** 自主联网调研轨迹更新事件（按 stepId 原位合并状态） */

@@ -15,13 +15,12 @@ import {
   Plus,
   Send,
   Square,
-  Wrench,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getDemoDefinition } from '../demos/registry';
 import { useWorkbench } from '../state/workbench-context';
-import { ResearchTraceCard } from './ResearchTraceCard';
+import { TurnTrace } from './TurnTrace';
 
 interface ChatPanelProps {
   activeStageLabel: string;
@@ -184,17 +183,19 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 />
               ) : null}
 
-              <div className="mb-2 flex items-center justify-between gap-3 text-xs text-[var(--ct-text-3)]">
-                <span className="min-w-0 truncate font-medium text-[var(--ct-text-2)]">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <span className="min-w-0 truncate text-sm font-medium text-[var(--ct-text)]">
                   {msg.role === 'user' ? '学习者' : (msg.tag ?? 'CodeTutor')}
                 </span>
-                <span className="shrink-0 tabular-nums">{msg.timestamp}</span>
+                <span className="shrink-0 text-xs text-[var(--ct-text-3)] tabular-nums">
+                  {msg.timestamp}
+                </span>
               </div>
 
               {msg.thinking ? (
                 <details
                   data-testid="chat-thinking-block"
-                  className="group mb-3 rounded-lg bg-[var(--ct-surface-2)]/70 px-3 py-2 text-xs text-[var(--ct-text-2)]"
+                  className="group mb-3 rounded-lg bg-[var(--ct-surface-2)]/70 px-3 py-2 text-[13px] text-[var(--ct-text-2)]"
                 >
                   <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-[var(--ct-text-3)] [&::-webkit-details-marker]:hidden">
                     <Brain className="h-4 w-4 shrink-0" strokeWidth={1.5} />
@@ -210,30 +211,8 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 </details>
               ) : null}
 
-              {msg.researchSteps && msg.researchSteps.length > 0 ? (
-                <ResearchTraceCard steps={msg.researchSteps} />
-              ) : null}
-
-              {msg.toolCalls && msg.toolCalls.length > 0 ? (
-                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                  {msg.toolCalls.map((tc) => (
-                    <span
-                      key={tc.toolCallId}
-                      data-testid="chat-tool-badge"
-                      className={`inline-flex items-center gap-1.5 text-xs ${
-                        tc.isError ? 'text-[var(--ct-red)]' : 'text-[var(--ct-text-2)]'
-                      }`}
-                    >
-                      <Wrench
-                        className={`h-4 w-4 shrink-0 ${
-                          tc.isError ? '' : 'text-[var(--ct-text-3)]'
-                        }`}
-                        strokeWidth={1.5}
-                      />
-                      <span>{tc.summary}</span>
-                    </span>
-                  ))}
-                </div>
+              {(msg.researchSteps?.length ?? 0) > 0 || (msg.toolCalls?.length ?? 0) > 0 ? (
+                <TurnTrace researchSteps={msg.researchSteps} toolCalls={msg.toolCalls} />
               ) : null}
 
               {msg.selectionQuote ? (

@@ -402,7 +402,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
           data-testid="settings-saved-notice"
           className="mt-4 rounded-lg border border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] px-3 py-2 text-xs text-[var(--ct-green)]"
         >
-          已保存实时 Pi 私教配置（{activeProvider.label} ·{' '}
+          已保存 CodeTutor 实时会话配置（{activeProvider.label} ·{' '}
           {modelName || activeProvider.defaultModel}）
         </p>
       ) : null}
