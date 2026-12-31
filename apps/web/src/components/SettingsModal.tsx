@@ -240,16 +240,18 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
     };
 
     setIsSaving(true);
-    try {
-      await saveModelConfig(nextConfig);
-      setApiKey('');
-      setSavedNotice(true);
-      onClose();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '保存模型配置失败');
-    } finally {
-      setIsSaving(false);
-    }
+    return saveModelConfig(nextConfig)
+      .then(() => {
+        setApiKey('');
+        setSavedNotice(true);
+        onClose();
+      })
+      .catch((err) => {
+        setErrorMsg(err instanceof Error ? err.message : '保存模型配置失败');
+      })
+      .finally(() => {
+        setIsSaving(false);
+      });
   };
 
   return (

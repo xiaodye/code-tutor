@@ -7,6 +7,27 @@ interface MermaidBlockProps {
   theme: ThemeMode;
 }
 
+/**
+ * 懒加载 Mermaid 并按当前主题渲染 SVG。
+ * @param renderId Mermaid 渲染实例 ID
+ * @param code Mermaid 源码
+ * @param theme 当前主题
+ * @returns 渲染出的 SVG 字符串
+ */
+async function renderMermaidSvg(renderId: string, code: string, theme: ThemeMode): Promise<string> {
+  const mermaidMod = await import('mermaid');
+  const mermaid = mermaidMod.default;
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: theme === 'dark' ? 'dark' : 'default',
+    fontFamily:
+      'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif',
+  });
+  const result = await mermaid.render(renderId, code.trim());
+  return result.svg;
+}
+
 export const MermaidBlock = memo(function MermaidBlock({ code, theme }: MermaidBlockProps) {
   const isClient = useIsClient();
   const rawId = useId();
@@ -18,29 +39,17 @@ export const MermaidBlock = memo(function MermaidBlock({ code, theme }: MermaidB
     let cancelled = false;
     const renderId = `ct-mermaid-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}-${theme}`;
 
-    void (async () => {
-      try {
-        const mermaidMod = await import('mermaid');
-        const mermaid = mermaidMod.default;
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: theme === 'dark' ? 'dark' : 'default',
-          fontFamily:
-            'Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif',
-        });
-        const result = await mermaid.render(renderId, code.trim());
-        if (!cancelled) {
-          setSvg(result.svg);
-          setRenderError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setSvg('');
-          setRenderError(err instanceof Error ? err.message : 'Mermaid 图表渲染失败');
-        }
-      }
-    })();
+    void renderMermaidSvg(renderId, code, theme)
+      .then((nextSvg) => {
+        if (cancelled) return;
+        setSvg(nextSvg);
+        setRenderError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSvg('');
+        setRenderError(err instanceof Error ? err.message : 'Mermaid 图表渲染失败');
+      });
 
     return () => {
       cancelled = true;
