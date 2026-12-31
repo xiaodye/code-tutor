@@ -111,6 +111,20 @@ ALTER TABLE interactive_labs ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL D
 CREATE INDEX IF NOT EXISTS interactive_labs_session_created_idx
   ON interactive_labs (session_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS interactive_lab_versions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  lab_id UUID NOT NULL REFERENCES interactive_labs(id) ON DELETE CASCADE,
+  session_id UUID NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
+  turn_id UUID,
+  version INTEGER NOT NULL,
+  html TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS interactive_lab_versions_lab_version_idx
+  ON interactive_lab_versions (lab_id, version DESC);
+
 CREATE TABLE IF NOT EXISTS lesson_documents (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   session_id UUID NOT NULL UNIQUE REFERENCES learning_sessions(id) ON DELETE CASCADE,

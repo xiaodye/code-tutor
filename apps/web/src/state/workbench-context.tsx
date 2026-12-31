@@ -183,6 +183,7 @@ interface WorkbenchContextValue {
   totalTokens: number;
   sessionLabs: InteractiveLab[];
   activeLab: InteractiveLab | null;
+  restoreLabVersion: (labId: string, targetVersion?: number) => Promise<void>;
   sessionLesson: LessonDocument | null;
   lessonRevisions: LessonRevisionSummary[];
   recentLessonChange: {
@@ -409,6 +410,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const placeholderLabIdsRef = useRef<Set<string>>(new Set());
   const chatOpenRef = useRef<boolean>(DEFAULT_PANEL_LAYOUT.chatOpen);
   const sessionsRef = useRef<LearningSession[]>([]);
+  const sessionLabsRef = useRef<InteractiveLab[]>([]);
   const activeViewRef = useRef<{ kind: ActiveSessionKind; sessionId: string | null }>({
     kind: 'demo',
     sessionId: null,
@@ -421,6 +423,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     sessionsRef.current = sessions;
   }, [sessions]);
+
+  useEffect(() => {
+    sessionLabsRef.current = sessionLabs;
+  }, [sessionLabs]);
 
   useEffect(() => {
     activeViewRef.current = { kind: activeSessionKind, sessionId: activeSessionId };
@@ -846,6 +852,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: lab.id } : m)),
         );
+      } else if (payload.type === 'lab_updated') {
+        const updatedLab = payload.lab;
+        setSessionLabs((prev) => [updatedLab, ...prev.filter((item) => item.id !== updatedLab.id)]);
+        setActiveLabId(updatedLab.id);
+        setHealing(INITIAL_HEALING);
+        autoHealAttemptsForLabRef.current.delete(updatedLab.id);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: updatedLab.id } : m)),
+        );
       } else if (payload.type === 'usage') {
         setTotalTokens((prev) => prev + payload.inputTokens + payload.outputTokens);
       } else if (payload.type === 'turn_completed') {
@@ -1265,6 +1280,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setIsStreaming(true);
 
       try {
+        const currentActiveLab = sessionLabsRef.current.find((l) => l.id === activeLabId);
         const response = await fetch(`/api/sessions/${sessionId}/turns`, {
           method: 'POST',
           headers: {
@@ -1276,6 +1292,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             modelConfig,
             ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
             ...(activeLabId ? { labId: activeLabId } : {}),
+            ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
             ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
             ...(options.milestone
               ? {
@@ -1609,6 +1626,20 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     await executeLabHeal(activeLabId, healing.lastRuntimeError, true);
   }, [activeLabId, executeLabHeal, healing.lastRuntimeError]);
 
+  const restoreLabVersion = useCallback(async (labId: string, targetVersion?: number) => {
+    const res = await fetch(`/api/labs/${labId}/versions/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(targetVersion !== undefined ? { version: targetVersion } : {}),
+    });
+    if (!res.ok) return;
+    const restored = (await res.json()) as InteractiveLab;
+    setSessionLabs((prev) => prev.map((item) => (item.id === restored.id ? restored : item)));
+    setActiveLabId(restored.id);
+    setHealing(INITIAL_HEALING);
+    autoHealAttemptsForLabRef.current.delete(restored.id);
+  }, []);
+
   const selectLab = useCallback(
     (labId: string | null) => {
       setActiveLabId(labId);
@@ -1698,6 +1729,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         totalTokens,
         sessionLabs,
         activeLab,
+        restoreLabVersion,
         sessionLesson,
         lessonRevisions,
         recentLessonChange,

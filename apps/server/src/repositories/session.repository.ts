@@ -3,6 +3,7 @@ import type {
   CreateSessionInput,
   InteractiveLab,
   InteractiveLabStatus,
+  InteractiveLabVersionSummary,
   LearningSession,
   LessonChangeCard,
   LessonSelectionQuote,
@@ -18,6 +19,7 @@ import { asc, desc, eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
 import {
   interactiveLabs,
+  interactiveLabVersions,
   learningSessions,
   learningTurns,
   lessonDocuments,
@@ -120,7 +122,23 @@ function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
   };
 }
 
-function mapLabRow(row: typeof interactiveLabs.$inferSelect): InteractiveLab {
+function mapLabVersionSummary(
+  row: typeof interactiveLabVersions.$inferSelect,
+): InteractiveLabVersionSummary {
+  return {
+    id: row.id,
+    labId: row.labId,
+    version: row.version,
+    summary: row.summary,
+    turnId: row.turnId ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+function mapLabRow(
+  row: typeof interactiveLabs.$inferSelect,
+  versions?: InteractiveLabVersionSummary[],
+): InteractiveLab {
   return {
     id: row.id,
     sessionId: row.sessionId,
@@ -138,6 +156,7 @@ function mapLabRow(row: typeof interactiveLabs.$inferSelect): InteractiveLab {
     lastError: row.lastError ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    ...(versions ? { versions } : {}),
   };
 }
 
@@ -204,7 +223,7 @@ export function createSessionRepository(database: DatabaseClient) {
       const session = await this.getSessionById(id);
       if (!session) throw new SessionNotFoundError(id);
 
-      const [turnRows, labRows, lessonRows, revisionRows] = await Promise.all([
+      const [turnRows, labRows, labVersionRows, lessonRows, revisionRows] = await Promise.all([
         db
           .select()
           .from(learningTurns)
@@ -215,6 +234,11 @@ export function createSessionRepository(database: DatabaseClient) {
           .from(interactiveLabs)
           .where(eq(interactiveLabs.sessionId, id))
           .orderBy(desc(interactiveLabs.createdAt)),
+        db
+          .select()
+          .from(interactiveLabVersions)
+          .where(eq(interactiveLabVersions.sessionId, id))
+          .orderBy(desc(interactiveLabVersions.version)),
         db.select().from(lessonDocuments).where(eq(lessonDocuments.sessionId, id)).limit(1),
         db
           .select()
@@ -223,11 +247,18 @@ export function createSessionRepository(database: DatabaseClient) {
           .orderBy(desc(lessonRevisions.version)),
       ]);
 
+      const versionsByLab = new Map<string, InteractiveLabVersionSummary[]>();
+      for (const vr of labVersionRows) {
+        const list = versionsByLab.get(vr.labId) ?? [];
+        list.push(mapLabVersionSummary(vr));
+        versionsByLab.set(vr.labId, list);
+      }
+
       const lessonRow = lessonRows[0];
       return {
         session,
         turns: turnRows.map(mapTurnRow),
-        labs: labRows.map(mapLabRow),
+        labs: labRows.map((row) => mapLabRow(row, versionsByLab.get(row.id) ?? [])),
         lesson: lessonRow
           ? {
               id: lessonRow.id,
@@ -427,7 +458,152 @@ export function createSessionRepository(database: DatabaseClient) {
           .set({ activeLabId: inserted.id, updatedAt: new Date() })
           .where(eq(learningSessions.id, input.sessionId));
 
-        return mapLabRow(inserted);
+        let versions: InteractiveLabVersionSummary[] = [];
+        if (input.html && (input.status ?? 'ready') === 'ready') {
+          const [ver] = await tx
+            .insert(interactiveLabVersions)
+            .values({
+              labId: inserted.id,
+              sessionId: input.sessionId,
+              turnId: input.turnId ?? null,
+              version: input.version ?? 1,
+              html: input.html,
+              summary: '初版交互实验',
+            })
+            .returning();
+          if (ver) versions = [mapLabVersionSummary(ver)];
+        }
+
+        return mapLabRow(inserted, versions);
+      });
+    },
+
+    /**
+     * 为交互课件写入新版本快照（用于原地增量迭代或首次异步构建完成后落盘 v1）并重置自修复计数。
+     * @param input 课件 ID、新 HTML、变更说明与可选回合 ID
+     * @returns
+     */
+    async appendLabVersion(input: {
+      labId: string;
+      turnId?: string | null;
+      html: string;
+      summary: string;
+      incrementVersion: boolean;
+      promptAppend?: string;
+    }): Promise<InteractiveLab> {
+      return db.transaction(async (tx) => {
+        const currentRows = await tx
+          .select()
+          .from(interactiveLabs)
+          .where(eq(interactiveLabs.id, input.labId))
+          .limit(1);
+        const current = currentRows[0];
+        if (!current) throw new LabNotFoundError(input.labId);
+
+        const nextVersion = input.incrementVersion ? current.version + 1 : current.version || 1;
+        const nextPrompt = input.promptAppend
+          ? `${current.prompt}\n[增量迭代] ${input.promptAppend}`.trim()
+          : current.prompt;
+
+        const [updated] = await tx
+          .update(interactiveLabs)
+          .set({
+            html: input.html,
+            version: nextVersion,
+            prompt: nextPrompt,
+            status: 'ready',
+            repairCount: 0,
+            lastError: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(interactiveLabs.id, input.labId))
+          .returning();
+        if (!updated) throw new LabNotFoundError(input.labId);
+
+        await tx.insert(interactiveLabVersions).values({
+          labId: current.id,
+          sessionId: current.sessionId,
+          turnId: input.turnId ?? null,
+          version: nextVersion,
+          html: input.html,
+          summary: input.summary,
+        });
+
+        const versionRows = await tx
+          .select()
+          .from(interactiveLabVersions)
+          .where(eq(interactiveLabVersions.labId, current.id))
+          .orderBy(desc(interactiveLabVersions.version));
+
+        return mapLabRow(updated, versionRows.map(mapLabVersionSummary));
+      });
+    },
+
+    /**
+     * 按版本号倒序列出指定交互课件的全部历史版本摘要。
+     * @param labId 课件 UUID
+     * @returns
+     */
+    async listLabVersions(labId: string): Promise<InteractiveLabVersionSummary[]> {
+      const rows = await db
+        .select()
+        .from(interactiveLabVersions)
+        .where(eq(interactiveLabVersions.labId, labId))
+        .orderBy(desc(interactiveLabVersions.version));
+      return rows.map(mapLabVersionSummary);
+    },
+
+    /**
+     * 将交互课件回退或切换到指定的历史版本 HTML（未指定版本号时默认回退至上一版本）。
+     * @param labId 课件 UUID
+     * @param targetVersion 可选目标历史版本号
+     * @returns
+     */
+    async restoreLabVersion(labId: string, targetVersion?: number): Promise<InteractiveLab> {
+      return db.transaction(async (tx) => {
+        const currentRows = await tx
+          .select()
+          .from(interactiveLabs)
+          .where(eq(interactiveLabs.id, labId))
+          .limit(1);
+        const current = currentRows[0];
+        if (!current) throw new LabNotFoundError(labId);
+
+        const versionRows = await tx
+          .select()
+          .from(interactiveLabVersions)
+          .where(eq(interactiveLabVersions.labId, labId))
+          .orderBy(desc(interactiveLabVersions.version));
+
+        if (versionRows.length === 0) {
+          throw new LabNotFoundError(`课件 ${labId} 暂无历史版本快照`);
+        }
+
+        const resolvedTarget =
+          targetVersion ??
+          versionRows.find((v) => v.version < current.version)?.version ??
+          versionRows[0]!.version;
+
+        const targetRow = versionRows.find((v) => v.version === resolvedTarget);
+        if (!targetRow) {
+          throw new LabNotFoundError(`未找到课件版本 v${resolvedTarget}`);
+        }
+
+        const [updated] = await tx
+          .update(interactiveLabs)
+          .set({
+            html: targetRow.html,
+            version: targetRow.version,
+            status: 'ready',
+            repairCount: 0,
+            lastError: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(interactiveLabs.id, labId))
+          .returning();
+        if (!updated) throw new LabNotFoundError(labId);
+
+        return mapLabRow(updated, versionRows.map(mapLabVersionSummary));
       });
     },
 
