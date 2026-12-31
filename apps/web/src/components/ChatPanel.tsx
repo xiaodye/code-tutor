@@ -15,8 +15,9 @@ import {
   Send,
   Square,
   Wrench,
+  X,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { getDemoDefinition } from '../demos/registry';
 import { useWorkbench } from '../state/workbench-context';
 import { ResearchTraceCard } from './ResearchTraceCard';
@@ -42,16 +43,27 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
     canCollapseChat,
     messages,
     sendMessage,
+    distillMessageToLesson,
     isStreaming,
     stopStreaming,
     activeDemo,
+    sessionLesson,
+    pendingSelectionQuote,
+    setPendingSelectionQuote,
     selectLab,
     setStageMode,
     requestScrollToSection,
     bridge,
   } = useWorkbench();
   const [draft, setDraft] = useState('');
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (pendingSelectionQuote) {
+      chatInputRef.current?.focus();
+    }
+  }, [pendingSelectionQuote]);
 
   const currentDemo = getDemoDefinition(activeDemo);
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? null;
@@ -196,9 +208,42 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 </div>
               ) : null}
 
+              {msg.selectionQuote ? (
+                <div
+                  data-testid="message-selection-quote"
+                  className="mb-2 rounded-md border-l-2 border-[var(--ct-accent)] bg-[var(--ct-surface)] px-2.5 py-1.5 text-xs text-[var(--ct-text-2)]"
+                >
+                  <div className="font-medium text-[var(--ct-accent-ink)]">
+                    引用 · {msg.selectionQuote.sectionTitle}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2">{msg.selectionQuote.excerpt}</p>
+                </div>
+              ) : null}
+
               <p className="whitespace-pre-wrap">
                 {msg.text ? msg.text : msg.status === 'streaming' ? '思考与生成中' : ''}
               </p>
+
+              {!isReadOnlyDemo &&
+              sessionLesson &&
+              msg.role === 'tutor' &&
+              msg.text &&
+              msg.status !== 'streaming' &&
+              !(msg.changeCards && msg.changeCards.length > 0) &&
+              !msg.id.startsWith('live-welcome-') ? (
+                <div className="mt-2.5 flex justify-end">
+                  <button
+                    type="button"
+                    data-testid="distill-to-lesson-btn"
+                    disabled={isStreaming}
+                    onClick={() => void distillMessageToLesson(msg.text)}
+                    className="inline-flex h-6 items-center gap-1 rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface)] px-2 text-[11px] font-medium text-[var(--ct-text-2)] transition-colors hover:border-[var(--ct-accent)]/40 hover:text-[var(--ct-accent-ink)] disabled:opacity-50"
+                  >
+                    <BookOpen className="h-3 w-3" strokeWidth={1.5} />
+                    <span>沉淀到教材</span>
+                  </button>
+                </div>
+              ) : null}
 
               {msg.changeCards && msg.changeCards.length > 0 ? (
                 <div data-testid="lesson-change-cards" className="mt-3 space-y-1.5">
@@ -334,40 +379,73 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
           onSubmit={handleSubmit}
           className="border-t border-[var(--ct-border)] bg-[var(--ct-surface)] p-3"
         >
-          <div className={`flex items-center gap-2 ${contentWidthClass}`}>
-            <input
-              type="text"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="向私教提问，或要求生成交互实验"
-              aria-label="输入问题"
-              data-testid="chat-input"
-              className="h-9 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-sm text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
-            />
-            {isStreaming ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="danger"
-                data-testid="chat-stop-btn"
-                onPress={() => void stopStreaming()}
-                className="h-9 gap-2 rounded-lg px-4 text-xs font-medium"
+          <div className={`space-y-2 ${contentWidthClass}`}>
+            {pendingSelectionQuote ? (
+              <div
+                data-testid="selection-quote-chip"
+                className="flex items-start justify-between gap-2 rounded-lg border border-[var(--ct-accent)]/35 bg-[var(--ct-accent-soft)] px-2.5 py-2 text-xs"
               >
-                <Square className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>停止</span>
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                size="sm"
-                variant="primary"
-                data-testid="chat-send-btn"
-                className="h-9 gap-2 rounded-lg px-4 text-xs font-medium"
-              >
-                <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>发送</span>
-              </Button>
-            )}
+                <div className="min-w-0">
+                  <div className="font-medium text-[var(--ct-accent-ink)]">
+                    {pendingSelectionQuote.intent === 'example' ? '补充举例' : '引用追问'} ·{' '}
+                    {pendingSelectionQuote.sectionTitle}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[var(--ct-text-2)]">
+                    “{pendingSelectionQuote.excerpt}”
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="remove-selection-quote-btn"
+                  aria-label="移除引用"
+                  onClick={() => setPendingSelectionQuote(null)}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[var(--ct-text-3)] hover:bg-[var(--ct-surface)] hover:text-[var(--ct-text)]"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </button>
+              </div>
+            ) : null}
+
+            <div className="flex items-center gap-2">
+              <input
+                ref={chatInputRef}
+                type="text"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder={
+                  pendingSelectionQuote
+                    ? '输入关于该段内容的追问...'
+                    : '向私教提问，或要求生成交互实验'
+                }
+                aria-label="输入问题"
+                data-testid="chat-input"
+                className="h-9 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-sm text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+              />
+              {isStreaming ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  data-testid="chat-stop-btn"
+                  onPress={() => void stopStreaming()}
+                  className="h-9 gap-2 rounded-lg px-4 text-xs font-medium"
+                >
+                  <Square className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>停止</span>
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="primary"
+                  data-testid="chat-send-btn"
+                  className="h-9 gap-2 rounded-lg px-4 text-xs font-medium"
+                >
+                  <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>发送</span>
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       )}

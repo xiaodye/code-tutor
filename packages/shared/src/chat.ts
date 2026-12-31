@@ -5,6 +5,7 @@ import {
   LessonChangeKindSchema,
   LessonDocumentSchema,
   LessonRevisionSummarySchema,
+  LessonSelectionQuoteSchema,
   LessonStreamDeltaSchema,
 } from './lesson.js';
 
@@ -141,6 +142,8 @@ export const TurnRecordSchema = z.object({
   researchSteps: z.array(ResearchStepRecordSchema).default([]),
   /** 本回合触发的活教材/课件变更定位卡清单 */
   changeCards: z.array(LessonChangeCardSchema).default([]),
+  /** 发起本回合时附带的活教材划词引用上下文 */
+  selectionQuote: LessonSelectionQuoteSchema.nullable().default(null),
   /** 本回合关联或新生成的交互课件 ID */
   labId: z.string().uuid().nullable(),
   /** 若为里程碑唤醒回合，记录对应里程碑类型 */
@@ -227,6 +230,8 @@ export const CreateTurnInputSchema = z.object({
   labId: z.string().uuid().optional(),
   /** 若由沙箱里程碑主动唤醒，携带结构化里程碑载荷 */
   milestone: TurnMilestoneInputSchema.optional(),
+  /** 若由活教材划词/选段落发起追问，携带原文与章节坐标 */
+  selectionQuote: LessonSelectionQuoteSchema.optional(),
 });
 /** 发起对话回合入参 */
 export type CreateTurnInput = z.infer<typeof CreateTurnInputSchema>;

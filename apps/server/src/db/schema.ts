@@ -180,6 +180,13 @@ export const learningTurns = pgTable('learning_turns', {
     >()
     .notNull()
     .default([]),
+  /** 本回合发起时附带的活教材划词引用上下文（JSONB，可为空） */
+  selectionQuote: jsonb('selection_quote').$type<{
+    sectionId: string;
+    sectionTitle: string;
+    excerpt: string;
+    intent: 'ask' | 'example';
+  } | null>(),
   /** 本回合新生成或关联的交互课件主键（UUID，可为空） */
   labId: uuid('lab_id'),
   /** 里程碑主动唤醒类型（可为空） */
