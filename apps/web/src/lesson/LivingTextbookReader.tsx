@@ -30,13 +30,11 @@ interface LivingTextbookReaderProps {
   labs: LessonAnchoredLab[];
   activeLabId: string | null;
   theme: ThemeMode;
-  isCompact: boolean;
   tocOpen: boolean;
   onCloseToc: () => void;
   scrollToSectionId: string | null;
   onSectionScrolled?: () => void;
   onOpenLab: (labId: string) => void;
-  onSplitLab: (labId: string) => void;
   recentChange?: RecentChangeMeta | null;
   onDismissRecentChange?: () => void;
   onQuoteSelection?: (quote: LessonSelectionQuote) => void;
@@ -56,13 +54,11 @@ export function LivingTextbookReader({
   labs,
   activeLabId,
   theme,
-  isCompact,
   tocOpen,
   onCloseToc,
   scrollToSectionId,
   onSectionScrolled,
   onOpenLab,
-  onSplitLab,
   recentChange,
   onDismissRecentChange,
   onQuoteSelection,
@@ -324,9 +320,7 @@ export function LivingTextbookReader({
                       key={lab.id}
                       lab={lab}
                       isActive={activeLabId === lab.id}
-                      isCompact={isCompact}
                       onOpenLab={onOpenLab}
-                      onSplitLab={onSplitLab}
                     />
                   ))}
                 </section>

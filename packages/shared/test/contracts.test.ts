@@ -25,8 +25,8 @@ describe('shared contracts', () => {
 
   it('rejects invalid lesson stage mode or theme values', () => {
     expect(LessonStageModeSchema.safeParse('reading').success).toBe(true);
-    expect(LessonStageModeSchema.safeParse('split').success).toBe(true);
     expect(LessonStageModeSchema.safeParse('lab').success).toBe(true);
+    expect(LessonStageModeSchema.safeParse('split').success).toBe(false);
     expect(LessonStageModeSchema.safeParse('memory').success).toBe(false);
     expect(LessonStageModeSchema.safeParse('source').success).toBe(false);
     expect(ThemeModeSchema.safeParse('dark').success).toBe(true);

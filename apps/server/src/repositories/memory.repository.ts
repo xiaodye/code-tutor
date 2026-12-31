@@ -149,7 +149,7 @@ const DEMO_SEED_NODES: DemoSeedNodeSpec[] = [
     nextReviewDaysFromNow: 2,
     evidences: [
       {
-        source: 'Dijkstra 交互实验',
+        source: 'Dijkstra 交互式课件',
         verdict: 'learning',
         summary: '已完成绕障寻路实验，但需结合边松弛证明贪心选择性质。',
         payload: { demo: 'dijkstra', algorithm: 'dijkstra' },

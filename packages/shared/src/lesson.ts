@@ -61,21 +61,21 @@ export const LessonDocumentSchema = z.object({
 /** 活教材完整文档 */
 export type LessonDocument = z.infer<typeof LessonDocumentSchema>;
 
-/** 文内轻量交互实验入口卡所需的锚定实验元数据 */
+/** 文内交互式课件入口卡所需的锚定课件元数据 */
 export interface LessonAnchoredLab {
-  /** 交互实验唯一标识 */
+  /** 交互式课件唯一标识 */
   id: string;
   /** 锚定所属的活教材章节标识 */
   sectionId: string;
-  /** 实验展示标题 */
+  /** 交互式课件展示标题 */
   title: string;
-  /** 实验教学目标摘要 */
+  /** 交互式课件教学目标摘要 */
   objective: string;
-  /** 实验当前构建或运行状态 */
+  /** 交互式课件当前构建或运行状态 */
   status: 'generating' | 'ready' | 'healing' | 'failed';
-  /** 实验当前版本号（从 1 起递增） */
+  /** 交互式课件当前版本号（从 1 起递增） */
   version?: number;
-  /** 实验单文件 HTML 源码（仅打开分屏或沉浸实验时传入沙箱） */
+  /** 交互式课件单文件 HTML 源码（仅进入交互式课件视图时传入沙箱） */
   html: string;
 }
 

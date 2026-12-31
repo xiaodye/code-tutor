@@ -117,7 +117,7 @@ export const PREBUILT_DEMO_MEMORY_GRAPH: MemoryGraphResponse = {
         {
           id: 'ev-demo-5',
           conceptId: 'demo-dijkstra',
-          source: 'Dijkstra 交互实验',
+          source: 'Dijkstra 交互式课件',
           verdict: 'learning',
           summary: '已完成绕障寻路实验，但需结合边松弛证明贪心选择性质。',
           payload: { demo: 'dijkstra' },

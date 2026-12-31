@@ -4,7 +4,6 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   ArrowLeft,
   BookOpen,
-  Columns2,
   FlaskConical,
   History,
   ListTree,
@@ -29,9 +28,8 @@ interface StageModeOption {
 }
 
 const STAGE_MODE_OPTIONS: StageModeOption[] = [
-  { id: 'reading', label: '纯阅读', icon: BookOpen },
-  { id: 'split', label: '分屏对照', icon: Columns2 },
-  { id: 'lab', label: '沉浸实验', icon: FlaskConical },
+  { id: 'reading', label: '活教材', icon: BookOpen },
+  { id: 'lab', label: '交互式课件', icon: FlaskConical },
 ];
 
 const REVISION_KIND_LABEL: Record<LessonChangeKind, string> = {
@@ -96,9 +94,6 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     }
   }, [clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
 
-  // 窄屏（< 768px）下分屏自动折叠为单视图（纯阅读）
-  const effectiveStageMode: LessonStageMode =
-    isCompact && stageMode === 'split' ? 'reading' : stageMode;
   const hasAvailableLab = activeSessionKind === 'demo' || Boolean(activeLab);
   const demoLesson = getDemoLesson(activeDemo);
   const activeLesson = activeSessionKind === 'demo' ? demoLesson.document : sessionLesson;
@@ -115,13 +110,13 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     Boolean(sessionLesson) &&
     (sessionLesson?.version ?? 0) > 1 &&
     latestLessonRevision?.changeKind !== 'undone' &&
-    effectiveStageMode !== 'lab';
+    stageMode !== 'lab';
   const showLessonHistory =
     !isMemoryRoute &&
     activeSessionKind === 'live' &&
     Boolean(sessionLesson) &&
     (lessonRevisions.length > 1 || (sessionLesson?.version ?? 0) > 1) &&
-    effectiveStageMode !== 'lab';
+    stageMode !== 'lab';
 
   const isDesktopDualSplit = !isCompact && layout.chatOpen && layout.stageOpen;
   const { containerRef, clampedChatRatio, isDragging, resizerHandlers } = useSplitResizer({
@@ -251,34 +246,32 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                       data-testid="stage-mode-switcher"
                       className="flex items-center gap-0.5 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] p-0.5"
                     >
-                      {STAGE_MODE_OPTIONS.filter((opt) => !(isCompact && opt.id === 'split')).map(
-                        (opt) => {
-                          const Icon = opt.icon;
-                          const selected = effectiveStageMode === opt.id;
-                          const disabled = opt.id !== 'reading' && !hasAvailableLab;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={disabled}
-                              aria-pressed={selected}
-                              data-testid={`stage-mode-${opt.id}`}
-                              onClick={() => setStageMode(opt.id)}
-                              className={`flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors ${
-                                selected
-                                  ? 'border border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-text)]'
-                                  : 'border border-transparent text-[var(--ct-text-2)] hover:text-[var(--ct-text)]'
-                              } ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
-                            >
-                              <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-                              <span>{opt.label}</span>
-                            </button>
-                          );
-                        },
-                      )}
+                      {STAGE_MODE_OPTIONS.map((opt) => {
+                        const Icon = opt.icon;
+                        const selected = stageMode === opt.id;
+                        const disabled = opt.id !== 'reading' && !hasAvailableLab;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={disabled}
+                            aria-pressed={selected}
+                            data-testid={`stage-mode-${opt.id}`}
+                            onClick={() => setStageMode(opt.id)}
+                            className={`flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors ${
+                              selected
+                                ? 'border border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-text)]'
+                                : 'border border-transparent text-[var(--ct-text-2)] hover:text-[var(--ct-text)]'
+                            } ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
+                          >
+                            <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
-                    {effectiveStageMode === 'lab' && activeLabSectionId ? (
+                    {stageMode === 'lab' && activeLabSectionId ? (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -394,7 +387,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                   </div>
                 ) : null}
 
-                {!isMemoryRoute && effectiveStageMode !== 'lab' ? (
+                {!isMemoryRoute && stageMode !== 'lab' ? (
                   <Button
                     isIconOnly
                     size="sm"

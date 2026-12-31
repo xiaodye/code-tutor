@@ -5,8 +5,8 @@ export const ThemeModeSchema = z.enum(['dark', 'light']);
 /** 应用明暗主题取值类型 */
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
-/** 单会话右侧活教材舞台视图模式枚举（纯阅读 / 文档+实验分屏对照 / 沉浸实验） */
-export const LessonStageModeSchema = z.enum(['reading', 'split', 'lab']);
+/** 单会话右侧活教材舞台视图模式枚举（活教材 / 交互式课件） */
+export const LessonStageModeSchema = z.enum(['reading', 'lab']);
 /** 单会话右侧活教材舞台视图模式类型 */
 export type LessonStageMode = z.infer<typeof LessonStageModeSchema>;
 
