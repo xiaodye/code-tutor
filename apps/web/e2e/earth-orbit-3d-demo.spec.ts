@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { EARTH_ORBIT_LAB_HTML } from '../src/demos/earth-orbit-lab';
 import { installE2eApiFixture } from './support/api-fixtures';
 import { collectBrowserErrors } from './support/browser-errors';
 import { installOfflineNetworkGuard, stubHealthEndpoint } from './support/offline-network';
@@ -13,6 +14,14 @@ async function setRangeValue(locator: Locator, value: string): Promise<void> {
 }
 
 test.describe('Built-in 3D demo: earth orbit, rotation & seasons', () => {
+  test('built-in 3D Earth HTML stays within compact budget with zero external links or base64 images', () => {
+    const byteLength = Buffer.byteLength(EARTH_ORBIT_LAB_HTML, 'utf8');
+    expect(byteLength).toBeGreaterThanOrEqual(18_000);
+    expect(byteLength).toBeLessThanOrEqual(38_000);
+    expect(EARTH_ORBIT_LAB_HTML).not.toMatch(/https?:\/\//i);
+    expect(EARTH_ORBIT_LAB_HTML).not.toMatch(/data:image\//i);
+  });
+
   test('landing live preview renders the offline 3D Earth lab and reacts to tilt, solstice and view controls', async ({
     page,
     baseURL,
@@ -74,6 +83,28 @@ test.describe('Built-in 3D demo: earth orbit, rotation & seasons', () => {
     await expect(frame.locator('#earth-tropic-n-label')).toContainText('北回归线');
     await expect(frame.locator('#earth-equator-label')).toBeVisible();
     await expect(frame.locator('#earth-equator-label')).toContainText('赤道');
+
+    // 紧凑布局契约：标题状态浮标位于视口内（无独立顶部双行标题栏），右侧指标为 2×2 仪表格
+    await expect(frame.locator('#space-viewport #earth-status')).toContainText('3D 就绪');
+    const readoutCols = await frame
+      .locator('#control-panel .readout-grid')
+      .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length);
+    expect(readoutCols).toBe(2);
+
+    // 辅助线/标注总开关：一键切换“纯净太空观测”与“完整几何分析”
+    const guidesBtn = frame.locator('#btn-toggle-guides');
+    await expect(guidesBtn).toBeVisible();
+    await guidesBtn.click();
+    await expect(guidesBtn).toContainText('隐藏');
+    await expect(frame.locator('#earth-tropic-n-label')).toBeHidden();
+    await expect(frame.locator('#earth-axis-label')).toBeHidden();
+    await guidesBtn.click();
+    await expect(guidesBtn).toContainText('显示');
+    await expect(frame.locator('#earth-tropic-n-label')).toBeVisible();
+    await expect(frame.locator('#earth-axis-label')).toBeVisible();
+
+    // 重置视角平滑归位且零报错
+    await frame.locator('#btn-reset-view').click();
 
     expect(blockedExternalRequests).toEqual([]);
     expect(pageErrors).toEqual([]);

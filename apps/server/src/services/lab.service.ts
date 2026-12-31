@@ -63,7 +63,12 @@ const LAB_VISUAL_DESIGN_SPEC = `【视觉同源与明暗主题规范（务必严
    - 视口尺寸通过 ResizeObserver 响应容器变化，渲染像素比限制在 Math.min(window.devicePixelRatio || 1, 2)。
    - 必须提供 THREE.OrbitControls 阻尼拖拽缩放与「重置视角」按钮（可按需提供预设视角切换）。
    - TutorBridge.syncState 仅在教学参数（倾角、日期、流速、预设视角等）变化时调用，严禁在 60fps requestAnimationFrame 或相机拖拽 change 事件中高频调用。
-   - 初始化渲染器前必须先检查 window.TutorBridge?.supportsWebGL() 并用 try/catch 包裹，同时监听 webglcontextlost；环境不支持或上下文丢失时就地渲染风格统一的友好降级提示卡片（复用 .ct-card 等 Design Kit 样式），绝不抛出未捕获异常或上报 runtime_error，避免误触发 Self-Healing；真正的 JS/Three.js 代码缺陷仍照常抛出并交由自修复闭环。`;
+   - 初始化渲染器前必须先检查 window.TutorBridge?.supportsWebGL() 并用 try/catch 包裹，同时监听 webglcontextlost；环境不支持或上下文丢失时就地渲染风格统一的友好降级提示卡片（复用 .ct-card 等 Design Kit 样式），绝不抛出未捕获异常或上报 runtime_error，避免误触发 Self-Healing；真正的 JS/Three.js 代码缺陷仍照常抛出并交由自修复闭环。
+8. 3D 视觉质感与紧凑体积准则：
+   - 严控单文件体量，优先采用程序化离屏纹理、简洁几何体与精炼着色器，严禁嵌入大段 base64 图片或冗长静态顶点表，防止触发输出长度截断。
+   - 星空、粒子、光晕等点状效果须配合离屏画布绘制的程序化径向渐变圆点纹理，避免 WebGL 默认点材质渲染出生硬方块。
+   - 注重开场主次构图与光照层次：控制环境光不过曝，结合明确主光源、表面高光与边缘对比凸显立体形态与空间纵深。
+   - 3D 空间文字标注保持纤细简短并按视角分层显隐，避免厚重卡片遮挡主体；布局坚持视口优先，合理收敛外围控件与指标密度。`;
 
 const LAB_GENERATOR_SYSTEM_PROMPT = `你是 WarmTutor 全学科交互式课件生成器（覆盖编程/CS、数学、物理、化学、生物、金融/经济与人文社科）。
 请仅输出一份完整、可直接放入 iframe srcDoc 运行的单文件 HTML（包含内联 <style> 与 <script>）。
