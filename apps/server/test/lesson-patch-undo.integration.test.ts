@@ -170,5 +170,24 @@ describe('Living textbook partial patch, on-demand context injection, and one-cl
     expect(restored.lesson.sections[1]?.markdown).not.toContain('变质量系统');
     expect(restored.lesson.citations).toHaveLength(1);
     expect(restored.revisions[0]?.changeKind).toBe('undone');
+
+    // Repeated one-click undo must NOT re-apply v2 (no flip-flopping)
+    const secondUndo = await ctx.app.request(`/api/sessions/${sessionId}/lesson/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(secondUndo.status).toBe(404);
+
+    // Explicit history restore to v2 still works via revision history
+    const restoreV2 = await ctx.app.request(`/api/sessions/${sessionId}/lesson/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: 2 }),
+    });
+    expect(restoreV2.status).toBe(200);
+    const v2 = RestoreLessonRevisionResponseSchema.parse(await restoreV2.json());
+    expect(v2.lesson.version).toBe(4);
+    expect(v2.lesson.sections[1]?.markdown).toContain('变质量系统');
   });
 });

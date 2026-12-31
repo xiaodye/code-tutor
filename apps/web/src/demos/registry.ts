@@ -25,7 +25,7 @@ export interface DemoDefinition {
   html: string;
 }
 
-/** 内置三套免 Key 计算机硬核领域精品交互 Demo 注册表 */
+/** 内置五套免 Key 跨学科（计算机、金融与物理）精品交互 Demo 注册表 */
 export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
   dijkstra: {
     id: 'dijkstra',

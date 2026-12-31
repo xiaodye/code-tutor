@@ -25,6 +25,7 @@ import {
   lessonDocuments,
   lessonRevisions,
 } from '../db/schema.js';
+import { mapLessonRow, mapRevisionSummary } from './lesson.repository.js';
 
 /** 当目标学习会话不存在时抛出的领域异常 */
 export class SessionNotFoundError extends Error {
@@ -48,6 +49,11 @@ export class LabNotFoundError extends Error {
   }
 }
 
+/**
+ * 将数据库模型提供商字符串归一化为合法的 `ModelProvider` 枚举或 `null`。
+ * @param raw 数据库原始模型提供商字段值
+ * @returns
+ */
 function toProvider(raw: string | null): ModelProvider | null {
   if (
     raw === 'openai' ||
@@ -61,11 +67,21 @@ function toProvider(raw: string | null): ModelProvider | null {
   return null;
 }
 
+/**
+ * 将数据库回合角色字符串归一化为合法的 `TurnRecord['role']` 枚举。
+ * @param raw 数据库原始角色字段值
+ * @returns
+ */
 function toTurnRole(raw: string): TurnRecord['role'] {
   if (raw === 'user' || raw === 'assistant' || raw === 'milestone') return raw;
   return 'assistant';
 }
 
+/**
+ * 将数据库回合状态字符串归一化为合法的 `TurnStatus` 枚举。
+ * @param raw 数据库原始状态字段值
+ * @returns
+ */
 function toTurnStatus(raw: string): TurnStatus {
   if (raw === 'streaming' || raw === 'completed' || raw === 'aborted' || raw === 'error') {
     return raw;
@@ -73,6 +89,11 @@ function toTurnStatus(raw: string): TurnStatus {
   return 'completed';
 }
 
+/**
+ * 将数据库里程碑类型字符串归一化为合法的 `MilestoneKind` 枚举或 `null`。
+ * @param raw 数据库原始里程碑类型字段值
+ * @returns
+ */
 function toMilestoneKind(raw: string | null): MilestoneKind | null {
   if (
     raw === 'lab_complete' ||
@@ -85,11 +106,21 @@ function toMilestoneKind(raw: string | null): MilestoneKind | null {
   return null;
 }
 
+/**
+ * 将数据库课件状态字符串归一化为合法的 `InteractiveLabStatus` 枚举。
+ * @param raw 数据库原始课件状态字段值
+ * @returns
+ */
 function toLabStatus(raw: string): InteractiveLabStatus {
   if (raw === 'generating' || raw === 'ready' || raw === 'healing' || raw === 'failed') return raw;
   return 'ready';
 }
 
+/**
+ * 将 `learning_sessions` 数据库行映射为 `LearningSession` 领域对象。
+ * @param row Drizzle 查询返回的会话表行记录
+ * @returns
+ */
 function mapSessionRow(row: typeof learningSessions.$inferSelect): LearningSession {
   return {
     id: row.id,
@@ -102,6 +133,11 @@ function mapSessionRow(row: typeof learningSessions.$inferSelect): LearningSessi
   };
 }
 
+/**
+ * 将 `learning_turns` 数据库行映射为 `TurnRecord` 领域对象。
+ * @param row Drizzle 查询返回的回合表行记录
+ * @returns
+ */
 function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
   return {
     id: row.id,
@@ -122,6 +158,11 @@ function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
   };
 }
 
+/**
+ * 将 `interactive_lab_versions` 数据库行映射为精简的 `InteractiveLabVersionSummary` 摘要对象。
+ * @param row Drizzle 查询返回的课件历史版本行记录
+ * @returns
+ */
 function mapLabVersionSummary(
   row: typeof interactiveLabVersions.$inferSelect,
 ): InteractiveLabVersionSummary {
@@ -135,6 +176,12 @@ function mapLabVersionSummary(
   };
 }
 
+/**
+ * 将 `interactive_labs` 数据库行及可选历史版本摘要映射为 `InteractiveLab` 领域对象。
+ * @param row Drizzle 查询返回的交互课件表行记录
+ * @param versions 可选按版本号倒序排列的历史版本摘要列表
+ * @returns
+ */
 function mapLabRow(
   row: typeof interactiveLabs.$inferSelect,
   versions?: InteractiveLabVersionSummary[],
@@ -259,44 +306,8 @@ export function createSessionRepository(database: DatabaseClient) {
         session,
         turns: turnRows.map(mapTurnRow),
         labs: labRows.map((row) => mapLabRow(row, versionsByLab.get(row.id) ?? [])),
-        lesson: lessonRow
-          ? {
-              id: lessonRow.id,
-              sessionId: lessonRow.sessionId,
-              title: lessonRow.title,
-              ...(lessonRow.subtitle ? { subtitle: lessonRow.subtitle } : {}),
-              ...(lessonRow.discipline ? { discipline: lessonRow.discipline } : {}),
-              sections: lessonRow.sections ?? [],
-              citations: lessonRow.citations ?? [],
-              version: lessonRow.version,
-              status:
-                lessonRow.status === 'idle' ||
-                lessonRow.status === 'researching' ||
-                lessonRow.status === 'streaming' ||
-                lessonRow.status === 'ready' ||
-                lessonRow.status === 'error'
-                  ? lessonRow.status
-                  : 'ready',
-              updatedAt: lessonRow.updatedAt.toISOString(),
-            }
-          : null,
-        lessonRevisions: revisionRows.map((rev) => ({
-          id: rev.id,
-          version: rev.version,
-          summary: rev.summary,
-          affectedSectionIds: rev.affectedSectionIds ?? [],
-          changeKind:
-            rev.changeKind === 'created' ||
-            rev.changeKind === 'updated' ||
-            rev.changeKind === 'appended' ||
-            rev.changeKind === 'inserted' ||
-            rev.changeKind === 'removed' ||
-            rev.changeKind === 'undone'
-              ? rev.changeKind
-              : 'updated',
-          turnId: rev.turnId ?? null,
-          createdAt: rev.createdAt.toISOString(),
-        })),
+        lesson: lessonRow ? mapLessonRow(lessonRow) : null,
+        lessonRevisions: revisionRows.map(mapRevisionSummary),
       };
     },
 

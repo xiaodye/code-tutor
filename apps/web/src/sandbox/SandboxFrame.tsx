@@ -8,7 +8,8 @@ import {
   type SandboxSyncStateMessage,
   type ThemeMode,
 } from '@code-tutor/shared';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useIsClient } from '../state/use-is-client';
 import { buildSandboxSrcDoc } from './build-srcdoc';
 import { SANDBOX_THEME_VARS } from './theme-tokens';
 
@@ -21,16 +22,6 @@ export interface SandboxFrameProps {
   onSyncState?: (message: SandboxSyncStateMessage) => void;
   onMilestone?: (message: SandboxEmitMilestoneMessage) => void;
   onRuntimeError?: (message: SandboxRuntimeErrorMessage) => void;
-}
-
-const noopSubscribe = () => () => {};
-
-function useIsClient(): boolean {
-  return useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false,
-  );
 }
 
 function createChannelToken(): string {

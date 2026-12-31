@@ -1,3 +1,12 @@
+import type {
+  BridgeSnapshot,
+  LessonChangeCard,
+  LessonCitation,
+  LessonSection,
+  LessonSelectionQuote,
+  ResearchStepRecord,
+  TurnToolCallRecord,
+} from '@code-tutor/shared';
 import {
   boolean,
   integer,
@@ -137,62 +146,19 @@ export const learningTurns = pgTable('learning_turns', {
   /** 回合执行状态（streaming | completed | aborted | error） */
   status: text('status').notNull().default('completed'),
   /** 本回合触发的工具调用摘要数组（JSONB） */
-  toolCalls: jsonb('tool_calls')
-    .$type<
-      Array<{
-        toolCallId: string;
-        toolName: string;
-        summary: string;
-        isError: boolean;
-      }>
-    >()
-    .notNull()
-    .default([]),
+  toolCalls: jsonb('tool_calls').$type<TurnToolCallRecord[]>().notNull().default([]),
   /** 本回合自主联网调研轨迹记录数组（JSONB） */
-  researchSteps: jsonb('research_steps')
-    .$type<
-      Array<{
-        stepId: string;
-        kind: 'search' | 'fetch';
-        queryOrUrl: string;
-        title?: string;
-        domain?: string;
-        status: 'running' | 'done' | 'skipped';
-        resultCount?: number;
-        note?: string;
-      }>
-    >()
-    .notNull()
-    .default([]),
+  researchSteps: jsonb('research_steps').$type<ResearchStepRecord[]>().notNull().default([]),
   /** 本回合产生的活教材或实验变更定位卡数组（JSONB） */
-  changeCards: jsonb('change_cards')
-    .$type<
-      Array<{
-        cardId: string;
-        targetType: 'lesson' | 'lab';
-        sectionId?: string;
-        sectionTitle?: string;
-        labId?: string;
-        version?: number;
-        summary: string;
-        changeKind: 'created' | 'updated' | 'appended' | 'inserted' | 'removed' | 'undone';
-      }>
-    >()
-    .notNull()
-    .default([]),
+  changeCards: jsonb('change_cards').$type<LessonChangeCard[]>().notNull().default([]),
   /** 本回合发起时附带的活教材划词引用上下文（JSONB，可为空） */
-  selectionQuote: jsonb('selection_quote').$type<{
-    sectionId: string;
-    sectionTitle: string;
-    excerpt: string;
-    intent: 'ask' | 'example';
-  } | null>(),
+  selectionQuote: jsonb('selection_quote').$type<LessonSelectionQuote | null>(),
   /** 本回合新生成或关联的交互课件主键（UUID，可为空） */
   labId: uuid('lab_id'),
   /** 里程碑主动唤醒类型（可为空） */
   milestoneKind: text('milestone_kind'),
   /** 发起回合时附带的交互课件画布状态快照（JSONB，可为空） */
-  snapshot: jsonb('snapshot').$type<Record<string, unknown> | null>(),
+  snapshot: jsonb('snapshot').$type<BridgeSnapshot | null>(),
   /** 回合创建时间 */
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   /** 回合最近更新时间 */
@@ -222,12 +188,12 @@ export const interactiveLabs = pgTable('interactive_labs', {
   /** 完整单文件 HTML/Canvas/SVG 课件源码 */
   html: text('html').notNull(),
   /** 最近一次经 TutorBridge syncState 静默同步的画布状态快照（JSONB） */
-  snapshot: jsonb('snapshot').$type<Record<string, unknown> | null>(),
+  snapshot: jsonb('snapshot').$type<BridgeSnapshot | null>(),
   /** 已自动修复次数（用于 2 次熔断保护） */
   repairCount: integer('repair_count').notNull().default(0),
   /** 单次流程最大允许自动修复次数（默认 2） */
   maxRepairs: integer('max_repairs').notNull().default(2),
-  /** 当前课件状态（ready | healing | failed） */
+  /** 当前课件状态（generating | ready | healing | failed） */
   status: text('status').notNull().default('ready'),
   /** 最近一次沙箱运行时报错或修复失败原因 */
   lastError: text('last_error'),
@@ -277,30 +243,9 @@ export const lessonDocuments = pgTable('lesson_documents', {
   /** 所属学科分类标签 */
   discipline: text('discipline'),
   /** 有序结构化章节数组（JSONB） */
-  sections: jsonb('sections')
-    .$type<
-      Array<{
-        sectionId: string;
-        title: string;
-        level: 1 | 2 | 3;
-        markdown: string;
-      }>
-    >()
-    .notNull()
-    .default([]),
+  sections: jsonb('sections').$type<LessonSection[]>().notNull().default([]),
   /** 文末参考来源与行内引用清单（JSONB） */
-  citations: jsonb('citations')
-    .$type<
-      Array<{
-        index: number;
-        title: string;
-        url: string;
-        domain: string;
-        snippet?: string;
-      }>
-    >()
-    .notNull()
-    .default([]),
+  citations: jsonb('citations').$type<LessonCitation[]>().notNull().default([]),
   /** 当前活教材修订版本号（从 1 起递增） */
   version: integer('version').notNull().default(1),
   /** 文档生成状态（idle | researching | streaming | ready | error） */
@@ -334,30 +279,9 @@ export const lessonRevisions = pgTable('lesson_revisions', {
   /** 快照时的学科标签 */
   discipline: text('discipline'),
   /** 快照时的有序章节列表（JSONB） */
-  sections: jsonb('sections')
-    .$type<
-      Array<{
-        sectionId: string;
-        title: string;
-        level: 1 | 2 | 3;
-        markdown: string;
-      }>
-    >()
-    .notNull()
-    .default([]),
+  sections: jsonb('sections').$type<LessonSection[]>().notNull().default([]),
   /** 快照时的参考来源列表（JSONB） */
-  citations: jsonb('citations')
-    .$type<
-      Array<{
-        index: number;
-        title: string;
-        url: string;
-        domain: string;
-        snippet?: string;
-      }>
-    >()
-    .notNull()
-    .default([]),
+  citations: jsonb('citations').$type<LessonCitation[]>().notNull().default([]),
   /** 变更摘要说明 */
   summary: text('summary').notNull().default(''),
   /** 本次修订受影响的章节 sectionId 列表（JSONB） */

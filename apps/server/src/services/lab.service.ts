@@ -100,6 +100,8 @@ export function createLabService(deps: LabServiceDependencies) {
     async populateLabPlaceholder(
       labId: string,
       input: {
+        sessionId?: string | null;
+        turnId?: string | null;
         title: string;
         objective: string;
         prompt: string;
@@ -126,6 +128,8 @@ export function createLabService(deps: LabServiceDependencies) {
         if (deps.ledgerService) {
           await deps.ledgerService
             .record({
+              sessionId: input.sessionId ?? null,
+              turnId: input.turnId ?? null,
               scene: 'lab_generate',
               model: input.modelConfig.model,
               inputTokens: subcall.inputTokens,
@@ -170,6 +174,7 @@ export function createLabService(deps: LabServiceDependencies) {
       modelConfig: ModelConfig;
       signal?: AbortSignal;
     }): Promise<InteractiveLab> {
+      const start = performance.now();
       const subcall = await runIndependentPiSubcall({
         llm: deps.llm,
         modelConfig: input.modelConfig,
@@ -183,6 +188,19 @@ export function createLabService(deps: LabServiceDependencies) {
         signal: input.signal,
         timeoutMs: Math.max(healTimeoutMs, 30_000),
       });
+      if (deps.ledgerService) {
+        await deps.ledgerService
+          .record({
+            sessionId: input.sessionId,
+            turnId: input.turnId ?? null,
+            scene: 'lab_generate',
+            model: input.modelConfig.model,
+            inputTokens: subcall.inputTokens,
+            outputTokens: subcall.outputTokens,
+            durationMs: Math.round(performance.now() - start),
+          })
+          .catch(() => {});
+      }
 
       const html = extractHtmlDocument(subcall.text);
       if (!html || html.length < 16) {

@@ -162,6 +162,28 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
     }
   });
 
+  it('deduplicates search results by domain and filters low-quality domains', async () => {
+    const service = createResearchService({
+      searxngBaseUrl: 'https://searx.example',
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            results: [
+              { title: 'A1', url: 'https://www.docs.example.com/a', content: 'a' },
+              { title: 'A2', url: 'https://docs.example.com/b', content: 'dup domain' },
+              { title: 'Pin', url: 'https://www.pinterest.com/x', content: 'low quality' },
+              { title: 'B1', url: 'https://wiki.example.org/b', content: 'b' },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+    const res = await service.webSearch('test');
+    expect(res.ok).toBe(true);
+    expect(res.results.map((r) => r.title)).toEqual(['A1', 'B1']);
+    expect(res.results[0]?.domain).toBe('docs.example.com');
+  });
+
   it('returns soft failures on unreachable SearXNG, HTTP 500, and timeout without throwing', async () => {
     const service = createResearchService({
       searxngBaseUrl: 'http://127.0.0.1:1',

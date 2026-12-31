@@ -143,7 +143,7 @@ export const InteractiveLabSchema = z.object({
   repairCount: z.number().int().nonnegative(),
   /** 单次生成流程允许的最大自动修复次数（默认为 2） */
   maxRepairs: z.number().int().positive(),
-  /** 课件当前可用状态（ready / healing / failed） */
+  /** 课件当前可用状态（generating / ready / healing / failed） */
   status: InteractiveLabStatusSchema,
   /** 最近一次捕获到的沙箱运行时错误或修复失败说明 */
   lastError: z.string().nullable(),
