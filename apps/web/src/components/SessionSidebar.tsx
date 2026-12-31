@@ -39,14 +39,14 @@ function SettingsTriggerButton({
       data-testid="open-settings-btn"
       aria-label="打开设置"
       onPress={onPress}
-      className="relative h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+      className="relative h-8 w-8 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
     >
       <Settings className="h-4 w-4" strokeWidth={1.5} />
       {isHealthDegraded ? (
         <span
           data-testid="settings-health-dot"
           aria-label="后端服务异常"
-          className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--ct-red)]"
+          className="absolute top-1 right-1 h-2 w-2 rounded-full bg-(--ct-red)"
         />
       ) : null}
     </Button>
@@ -153,16 +153,16 @@ export function SessionSidebar() {
       <aside
         aria-label="学习会话图标条"
         data-testid="sidebar-rail"
-        className="hidden h-full w-[52px] shrink-0 flex-col items-center border-r border-[var(--ct-border)] bg-[var(--ct-surface)] md:flex"
+        className="hidden h-full w-[52px] shrink-0 flex-col items-center border-r border-(--ct-border) bg-(--ct-surface) md:flex"
       >
-        <div className="flex h-10 w-full shrink-0 items-center justify-center border-b border-[var(--ct-border)]">
+        <div className="flex h-10 w-full shrink-0 items-center justify-center border-b border-(--ct-border)">
           <button
             type="button"
             data-testid="expand-sidebar-btn"
             aria-label="展开侧边栏"
             title="展开侧边栏"
             onClick={() => setSidebarOpen(true)}
-            className="group flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ct-text-2)] transition-colors hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]"
+            className="group flex h-8 w-8 items-center justify-center rounded-lg text-(--ct-text-2) transition-colors hover:bg-(--ct-surface-2) hover:text-(--ct-text)"
           >
             <BrandMark className="group-hover:hidden" />
             <PanelLeftOpen className="hidden h-4 w-4 group-hover:block" strokeWidth={1.5} />
@@ -183,7 +183,7 @@ export function SessionSidebar() {
                 }
               });
             }}
-            className="h-8 w-8 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] text-[var(--ct-text-2)] hover:border-[var(--ct-border-strong)] hover:text-[var(--ct-text)]"
+            className="h-8 w-8 rounded-lg border border-(--ct-border) bg-(--ct-surface-2) text-(--ct-text-2) hover:border-(--ct-border-strong) hover:text-(--ct-text)"
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
           </Button>
@@ -205,7 +205,7 @@ export function SessionSidebar() {
               <span
                 data-testid="nav-memory-badge"
                 aria-label={`${dueReviewCount} 个概念待复习`}
-                className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ct-red)] px-1 font-mono text-[10px] leading-none font-medium text-white tabular-nums"
+                className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-(--ct-red) px-1 font-mono text-[10px] leading-none font-medium text-white tabular-nums"
               >
                 {dueReviewCount}
               </span>
@@ -213,7 +213,7 @@ export function SessionSidebar() {
           </Button>
         </div>
 
-        <div className="flex w-full shrink-0 flex-col items-center gap-1 border-t border-[var(--ct-border)] py-2">
+        <div className="flex w-full shrink-0 flex-col items-center gap-1 border-t border-(--ct-border) py-2">
           {user ? (
             <Button
               isIconOnly
@@ -222,7 +222,7 @@ export function SessionSidebar() {
               data-testid="sidebar-logout-btn"
               aria-label={`退出登录 (${user.email})`}
               onPress={() => void logout()}
-              className="h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+              className="h-8 w-8 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
             >
               <LogOut className="h-4 w-4" strokeWidth={1.5} />
             </Button>
@@ -234,7 +234,7 @@ export function SessionSidebar() {
               data-testid="sidebar-login-btn"
               aria-label="登录或注册"
               onPress={() => openAuthModal('login')}
-              className="h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+              className="h-8 w-8 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
             >
               <LogIn className="h-4 w-4" strokeWidth={1.5} />
             </Button>
@@ -266,14 +266,14 @@ export function SessionSidebar() {
         data-testid="session-sidebar"
         className={
           isCompact
-            ? 'fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col border-r border-[var(--ct-border)] bg-[var(--ct-surface)] shadow-xl'
-            : 'hidden h-full w-[240px] shrink-0 flex-col border-r border-[var(--ct-border)] bg-[var(--ct-surface)] md:flex'
+            ? 'fixed inset-y-0 left-0 z-40 flex w-[260px] shrink-0 flex-col border-r border-(--ct-border) bg-(--ct-surface) shadow-xl'
+            : 'hidden h-full w-[240px] shrink-0 flex-col border-r border-(--ct-border) bg-(--ct-surface) md:flex'
         }
       >
-        <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--ct-border)] px-3">
+        <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) px-3">
           <div className="flex min-w-0 items-center gap-2">
             <BrandMark />
-            <span className="truncate text-sm font-medium text-[var(--ct-text)]">CodeTutor</span>
+            <span className="truncate text-sm font-medium text-(--ct-text)">CodeTutor</span>
           </div>
 
           <Button
@@ -283,7 +283,7 @@ export function SessionSidebar() {
             data-testid="collapse-sidebar-btn"
             aria-label="收起侧边栏"
             onPress={handleCollapse}
-            className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+            className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
           >
             <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
           </Button>
@@ -302,9 +302,9 @@ export function SessionSidebar() {
               });
               closeCompactDrawer();
             }}
-            className="h-8 w-full justify-start gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2.5 text-xs font-medium text-[var(--ct-text)] hover:border-[var(--ct-border-strong)]"
+            className="h-8 w-full justify-start gap-2 rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-2.5 text-xs font-medium text-(--ct-text) hover:border-(--ct-border-strong)"
           >
-            <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+            <Plus className="h-3.5 w-3.5 shrink-0 text-(--ct-text-2)" strokeWidth={1.5} />
             <span>新建会话</span>
           </Button>
 
@@ -319,14 +319,14 @@ export function SessionSidebar() {
             }}
             className={`flex h-8 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
               isMemoryActive
-                ? 'border-[var(--ct-accent)]/40 bg-[var(--ct-accent-soft)] text-[var(--ct-accent-ink)]'
-                : 'border-transparent text-[var(--ct-text-2)] hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]'
+                ? 'border-(--ct-accent)/40 bg-(--ct-accent-soft) text-(--ct-accent-ink)'
+                : 'border-transparent text-(--ct-text-2) hover:bg-(--ct-surface-2) hover:text-(--ct-text)'
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
               <Network
                 className={`h-3.5 w-3.5 shrink-0 ${
-                  isMemoryActive ? 'text-[var(--ct-accent-ink)]' : 'text-[var(--ct-text-3)]'
+                  isMemoryActive ? 'text-(--ct-accent-ink)' : 'text-(--ct-text-3)'
                 }`}
                 strokeWidth={1.5}
               />
@@ -336,7 +336,7 @@ export function SessionSidebar() {
               <span
                 data-testid="nav-memory-badge"
                 aria-label={`${dueReviewCount} 个概念待复习`}
-                className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-[var(--ct-red)] px-1 font-mono text-[10px] leading-none font-medium text-white tabular-nums"
+                className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-(--ct-red) px-1 font-mono text-[10px] leading-none font-medium text-white tabular-nums"
               >
                 {dueReviewCount}
               </span>
@@ -349,9 +349,9 @@ export function SessionSidebar() {
           className="min-h-0 flex-1 overflow-y-auto px-2 py-2"
         >
           <div className="mb-2 flex items-center justify-between px-2">
-            <span className="text-xs font-medium text-[var(--ct-text-3)]">我的会话</span>
+            <span className="text-xs font-medium text-(--ct-text-3)">我的会话</span>
             {sessions.length > 0 ? (
-              <span className="font-mono text-xs tabular-nums text-[var(--ct-text-3)]">
+              <span className="font-mono text-xs tabular-nums text-(--ct-text-3)">
                 {sessions.length}
               </span>
             ) : null}
@@ -360,7 +360,7 @@ export function SessionSidebar() {
           {groupedSections.length === 0 ? (
             <div
               data-testid="sessions-empty-hint"
-              className="rounded-lg border border-dashed border-[var(--ct-border)] px-3 py-3 text-xs leading-relaxed text-[var(--ct-text-3)]"
+              className="rounded-lg border border-dashed border-(--ct-border) px-3 py-3 text-xs leading-relaxed text-(--ct-text-3)"
             >
               {hasModelConfig
                 ? '暂无历史会话，点击上方「新建会话」或直接提问开始'
@@ -370,7 +370,7 @@ export function SessionSidebar() {
             <div className="space-y-4">
               {groupedSections.map((section) => (
                 <div key={section.key} data-testid={`session-group-${section.key}`}>
-                  <div className="mb-1 px-2 text-xs text-[var(--ct-text-3)]">{section.label}</div>
+                  <div className="mb-1 px-2 text-xs text-(--ct-text-3)">{section.label}</div>
                   <ul className="space-y-0.5">
                     {section.sessions.map((session) => {
                       const isActive =
@@ -385,8 +385,8 @@ export function SessionSidebar() {
                           data-active={isActive ? 'true' : 'false'}
                           className={`group relative flex items-center gap-1 rounded-lg border transition-colors ${
                             isActive
-                              ? 'border-[var(--ct-border-strong)] bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
-                              : 'border-transparent text-[var(--ct-text-2)] hover:bg-[var(--ct-surface-2)]/70 hover:text-[var(--ct-text)]'
+                              ? 'border-(--ct-border-strong) bg-(--ct-surface-2) text-(--ct-text)'
+                              : 'border-transparent text-(--ct-text-2) hover:bg-(--ct-surface-2)/70 hover:text-(--ct-text)'
                           }`}
                         >
                           {isEditing ? (
@@ -410,7 +410,7 @@ export function SessionSidebar() {
                                   }
                                 }}
                                 onBlur={() => void commitRename(session)}
-                                className="h-7 w-full rounded-md border border-[var(--ct-accent)] bg-[var(--ct-bg)] px-2 text-xs text-[var(--ct-text)] focus:outline-none"
+                                className="h-7 w-full rounded-md border border-(--ct-accent) bg-(--ct-bg) px-2 text-xs text-(--ct-text) focus:outline-none"
                               />
                             </div>
                           ) : (
@@ -433,7 +433,7 @@ export function SessionSidebar() {
                                 >
                                   {session.title}
                                 </span>
-                                <span className="font-mono text-[11px] tabular-nums text-[var(--ct-text-3)]">
+                                <span className="font-mono text-[11px] tabular-nums text-(--ct-text-3)">
                                   {relativeTime}
                                 </span>
                               </button>
@@ -453,7 +453,7 @@ export function SessionSidebar() {
                                     e.stopPropagation();
                                     startRename(session);
                                   }}
-                                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ct-text-3)] transition-colors hover:bg-[var(--ct-surface-3)] hover:text-[var(--ct-text)]"
+                                  className="flex h-7 w-7 items-center justify-center rounded-md text-(--ct-text-3) transition-colors hover:bg-(--ct-surface-3) hover:text-(--ct-text)"
                                 >
                                   <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 </button>
@@ -465,7 +465,7 @@ export function SessionSidebar() {
                                     e.stopPropagation();
                                     setPendingDelete(session);
                                   }}
-                                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ct-text-3)] transition-colors hover:bg-[var(--ct-red-soft)] hover:text-[var(--ct-red)]"
+                                  className="flex h-7 w-7 items-center justify-center rounded-md text-(--ct-text-3) transition-colors hover:bg-(--ct-red-soft) hover:text-(--ct-red)"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 </button>
@@ -484,28 +484,28 @@ export function SessionSidebar() {
 
         <div
           data-testid="demo-sessions-section"
-          className="shrink-0 border-t border-[var(--ct-border)] bg-[var(--ct-bg)]/50 px-2 py-2"
+          className="shrink-0 border-t border-(--ct-border) bg-(--ct-bg)/50 px-2 py-2"
         >
           <button
             type="button"
             data-testid="demo-sessions-toggle"
             aria-expanded={demosExpanded}
             onClick={() => setDemosExpanded((prev) => !prev)}
-            className="flex w-full items-center justify-between rounded-md px-2 py-1 text-xs font-medium text-[var(--ct-text-2)] transition-colors hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]"
+            className="flex w-full items-center justify-between rounded-md px-2 py-1 text-xs font-medium text-(--ct-text-2) transition-colors hover:bg-(--ct-surface-2) hover:text-(--ct-text)"
           >
             <span className="flex items-center gap-1.5">
               {demosExpanded ? (
-                <ChevronDown className="h-3.5 w-3.5 text-[var(--ct-text-3)]" strokeWidth={1.5} />
+                <ChevronDown className="h-3.5 w-3.5 text-(--ct-text-3)" strokeWidth={1.5} />
               ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-[var(--ct-text-3)]" strokeWidth={1.5} />
+                <ChevronRight className="h-3.5 w-3.5 text-(--ct-text-3)" strokeWidth={1.5} />
               )}
               <span>内置示例</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="rounded border border-[var(--ct-border)] bg-[var(--ct-surface)] px-1.5 py-0.5 text-[11px] font-normal text-[var(--ct-text-3)]">
+              <span className="rounded border border-(--ct-border) bg-(--ct-surface) px-1.5 py-0.5 text-[11px] font-normal text-(--ct-text-3)">
                 只读
               </span>
-              <span className="font-mono text-xs tabular-nums text-[var(--ct-text-3)]">
+              <span className="font-mono text-xs tabular-nums text-(--ct-text-3)">
                 {DEMO_LIST.length}
               </span>
             </span>
@@ -531,20 +531,20 @@ export function SessionSidebar() {
                       }}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-2 text-left text-xs transition-colors ${
                         isActive
-                          ? 'border-[var(--ct-border-strong)] bg-[var(--ct-surface-2)] font-medium text-[var(--ct-text)]'
-                          : 'border-transparent text-[var(--ct-text-2)] hover:bg-[var(--ct-surface-2)]/70 hover:text-[var(--ct-text)]'
+                          ? 'border-(--ct-border-strong) bg-(--ct-surface-2) font-medium text-(--ct-text)'
+                          : 'border-transparent text-(--ct-text-2) hover:bg-(--ct-surface-2)/70 hover:text-(--ct-text)'
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <Lock
-                          className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-3)]"
+                          className="h-3.5 w-3.5 shrink-0 text-(--ct-text-3)"
                           strokeWidth={1.5}
                         />
                         <span className="truncate" title={item.title}>
                           {item.title}
                         </span>
                       </span>
-                      <span className="shrink-0 text-[11px] text-[var(--ct-text-3)]">只读</span>
+                      <span className="shrink-0 text-[11px] text-(--ct-text-3)">只读</span>
                     </button>
                   </li>
                 );
@@ -553,21 +553,21 @@ export function SessionSidebar() {
           ) : null}
         </div>
 
-        <div className="shrink-0 border-t border-[var(--ct-border)] px-2 py-2">
+        <div className="shrink-0 border-t border-(--ct-border) px-2 py-2">
           <div data-testid="sidebar-account-section" className="mb-1.5 flex items-center gap-1.5">
             {user ? (
               <>
                 <div
                   title={user.email}
-                  className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-xs text-[var(--ct-text-2)]"
+                  className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-xs text-(--ct-text-2)"
                 >
                   <UserRound
-                    className="h-3.5 w-3.5 shrink-0 text-[var(--ct-accent-ink)]"
+                    className="h-3.5 w-3.5 shrink-0 text-(--ct-accent-ink)"
                     strokeWidth={1.5}
                   />
                   <span
                     data-testid="sidebar-user-email"
-                    className="truncate font-mono text-[11px] text-[var(--ct-text)]"
+                    className="truncate font-mono text-[11px] text-(--ct-text)"
                   >
                     {user.email}
                   </span>
@@ -579,7 +579,7 @@ export function SessionSidebar() {
                   data-testid="sidebar-logout-btn"
                   aria-label="退出登录"
                   onPress={() => void logout()}
-                  className="h-8 w-8 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                  className="h-8 w-8 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
                 >
                   <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
                 </Button>
@@ -592,9 +592,9 @@ export function SessionSidebar() {
                   openAuthModal('login');
                   closeCompactDrawer();
                 }}
-                className="flex h-8 w-full items-center gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2.5 text-left text-xs font-medium text-[var(--ct-text)] transition-colors hover:border-[var(--ct-border-strong)]"
+                className="flex h-8 w-full items-center gap-2 rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-2.5 text-left text-xs font-medium text-(--ct-text) transition-colors hover:border-(--ct-border-strong)"
               >
-                <LogIn className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+                <LogIn className="h-3.5 w-3.5 shrink-0 text-(--ct-text-2)" strokeWidth={1.5} />
                 <span className="truncate">登录 / 注册</span>
               </button>
             )}
@@ -609,17 +609,17 @@ export function SessionSidebar() {
                 closeCompactDrawer();
               }}
               title={modelSummary}
-              className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-xs text-[var(--ct-text-2)] transition-colors hover:border-[var(--ct-border)] hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]"
+              className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-xs text-(--ct-text-2) transition-colors hover:border-(--ct-border) hover:bg-(--ct-surface-2) hover:text-(--ct-text)"
             >
               <span
                 aria-hidden="true"
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  hasModelConfig ? 'bg-[var(--ct-accent-ink)]' : 'bg-[var(--ct-text-3)]'
+                  hasModelConfig ? 'bg-(--ct-accent-ink)' : 'bg-(--ct-text-3)'
                 }`}
               />
               <span
                 data-testid="sidebar-model-summary"
-                className={`truncate ${hasModelConfig ? 'font-mono text-[var(--ct-text)]' : ''}`}
+                className={`truncate ${hasModelConfig ? 'font-mono text-(--ct-text)' : ''}`}
               >
                 {modelSummary}
               </span>

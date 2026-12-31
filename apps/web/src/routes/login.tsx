@@ -31,14 +31,14 @@ function LoginPage() {
   return (
     <div
       data-testid="login-page"
-      className="flex h-full min-h-0 flex-1 items-center justify-center bg-[var(--ct-bg)] p-6"
+      className="flex h-full min-h-0 flex-1 items-center justify-center bg-(--ct-bg) p-6"
     >
-      <div className="w-full max-w-sm rounded-2xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface)] p-6 shadow-xl">
+      <div className="w-full max-w-sm rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface) p-6 shadow-xl">
         <div className="mb-5 flex items-center gap-2.5">
           <BrandMark />
           <div>
-            <h1 className="text-sm font-medium text-[var(--ct-text)]">CodeTutor</h1>
-            <p className="text-xs text-[var(--ct-text-2)]">邮箱登录或快速创建个人账号</p>
+            <h1 className="text-sm font-medium text-(--ct-text)">CodeTutor</h1>
+            <p className="text-xs text-(--ct-text-2)">邮箱登录或快速创建个人账号</p>
           </div>
         </div>
 
@@ -50,9 +50,9 @@ function LoginPage() {
           }}
         />
 
-        <div className="mt-4 flex items-center justify-between border-t border-[var(--ct-border)] pt-3 text-xs text-[var(--ct-text-3)]">
+        <div className="mt-4 flex items-center justify-between border-t border-(--ct-border) pt-3 text-xs text-(--ct-text-3)">
           <span>免邮箱验证，即刻开始</span>
-          <Link to="/" className="text-[var(--ct-accent-ink)] hover:underline">
+          <Link to="/" className="text-(--ct-accent-ink) hover:underline">
             先看内置示例
           </Link>
         </div>

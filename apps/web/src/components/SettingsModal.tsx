@@ -139,11 +139,11 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
     >
-      <div className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface)]">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--ct-border)] px-6 py-4">
+      <div className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface)">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-(--ct-border) px-6 py-4">
           <div className="flex items-center gap-2">
-            <Settings className="h-4 w-4 text-[var(--ct-text-2)]" strokeWidth={1.5} />
-            <h2 className="text-sm font-medium text-[var(--ct-text)]">设置</h2>
+            <Settings className="h-4 w-4 text-(--ct-text-2)" strokeWidth={1.5} />
+            <h2 className="text-sm font-medium text-(--ct-text)">设置</h2>
           </div>
           <Button
             isIconOnly
@@ -152,7 +152,7 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
             data-testid="close-settings-btn"
             aria-label="关闭设置弹窗"
             onPress={onClose}
-            className="h-8 w-8 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+            className="h-8 w-8 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </Button>
@@ -161,7 +161,7 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
         <div
           role="tablist"
           aria-label="设置分区"
-          className="flex shrink-0 items-center gap-1 border-b border-[var(--ct-border)] bg-[var(--ct-bg)]/50 px-6 py-2"
+          className="flex shrink-0 items-center gap-1 border-b border-(--ct-border) bg-(--ct-bg)/50 px-6 py-2"
         >
           {SETTINGS_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -176,8 +176,8 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
                 onClick={() => setSettingsTab(tab.id)}
                 className={`relative flex h-8 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
                   selected
-                    ? 'border-[var(--ct-border-strong)] bg-[var(--ct-surface)] text-[var(--ct-text)]'
-                    : 'border-transparent text-[var(--ct-text-2)] hover:bg-[var(--ct-surface-2)]/70 hover:text-[var(--ct-text)]'
+                    ? 'border-(--ct-border-strong) bg-(--ct-surface) text-(--ct-text)'
+                    : 'border-transparent text-(--ct-text-2) hover:bg-(--ct-surface-2)/70 hover:text-(--ct-text)'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -186,7 +186,7 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
                   <span
                     data-testid="status-tab-degraded-dot"
                     aria-label="后端服务异常"
-                    className="h-1.5 w-1.5 rounded-full bg-[var(--ct-red)]"
+                    className="h-1.5 w-1.5 rounded-full bg-(--ct-red)"
                   />
                 ) : null}
               </button>
@@ -254,7 +254,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
 
   return (
     <div data-testid="settings-panel-model">
-      <p className="text-xs leading-relaxed text-[var(--ct-text-2)]">
+      <p className="text-xs leading-relaxed text-(--ct-text-2)">
         {hasModelConfig
           ? 'API Key 已在服务端通过 AES-256-GCM 加密保存，浏览器仅展示脱敏掩码。'
           : '配置主流模型提供商或本地 Ollama 后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
@@ -263,7 +263,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
       {!user ? (
         <div
           data-testid="model-config-auth-required"
-          className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[var(--ct-border-strong)] bg-[var(--ct-surface-2)] px-3 py-2.5 text-xs text-[var(--ct-text-2)]"
+          className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-(--ct-border-strong) bg-(--ct-surface-2) px-3 py-2.5 text-xs text-(--ct-text-2)"
         >
           <span>登录后可将 API Key 安全加密保存至服务端</span>
           <Button
@@ -283,9 +283,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
 
       <div className="mt-4 space-y-4">
         <div>
-          <label className="mb-2 block text-xs font-medium text-[var(--ct-text-2)]">
-            模型提供商
-          </label>
+          <label className="mb-2 block text-xs font-medium text-(--ct-text-2)">模型提供商</label>
           <div className="flex flex-wrap gap-2">
             {PROVIDERS.map((item) => (
               <Button
@@ -310,7 +308,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
         <div>
           <label
             htmlFor="model-name-input"
-            className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
+            className="mb-1.5 block text-xs font-medium text-(--ct-text-2)"
           >
             模型名称
           </label>
@@ -325,22 +323,19 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
               setSavedNotice(false);
             }}
             placeholder={activeProvider.placeholder}
-            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+            className="h-9 w-full rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-3 font-mono text-xs text-(--ct-text) placeholder:text-(--ct-text-3) transition-colors focus:border-(--ct-accent) focus:outline-none"
           />
         </div>
 
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <label
-              htmlFor="api-key-input"
-              className="block text-xs font-medium text-[var(--ct-text-2)]"
-            >
+            <label htmlFor="api-key-input" className="block text-xs font-medium text-(--ct-text-2)">
               API Key（本地 Ollama 可留空）
             </label>
             {hasSavedKeyForCurrentProvider ? (
               <span
                 data-testid="api-key-mask-badge"
-                className="rounded border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ct-text-2)]"
+                className="rounded border border-(--ct-border) bg-(--ct-surface-2) px-1.5 py-0.5 font-mono text-[11px] text-(--ct-text-2)"
               >
                 已加密保存 ••••{modelConfig?.apiKeyLast4 ?? ''}
               </span>
@@ -363,14 +358,14 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
                   ? 'sk-...'
                   : '本地 Ollama 无需填写'
             }
-            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+            className="h-9 w-full rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-3 font-mono text-xs text-(--ct-text) placeholder:text-(--ct-text-3) transition-colors focus:border-(--ct-accent) focus:outline-none"
           />
         </div>
 
         <div>
           <label
             htmlFor="base-url-input"
-            className="mb-1.5 block text-xs font-medium text-[var(--ct-text-2)]"
+            className="mb-1.5 block text-xs font-medium text-(--ct-text-2)"
           >
             自定义 Base URL（可选）
           </label>
@@ -383,7 +378,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
             placeholder={
               provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : '留空使用官方默认端点'
             }
-            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 font-mono text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
+            className="h-9 w-full rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-3 font-mono text-xs text-(--ct-text) placeholder:text-(--ct-text-3) transition-colors focus:border-(--ct-accent) focus:outline-none"
           />
         </div>
       </div>
@@ -391,7 +386,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
       {errorMsg ? (
         <p
           data-testid="settings-error-notice"
-          className="mt-4 rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
+          className="mt-4 rounded-lg border border-(--ct-red)/30 bg-(--ct-red-soft) px-3 py-2 text-xs text-(--ct-red)"
         >
           {errorMsg}
         </p>
@@ -400,7 +395,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
       {savedNotice ? (
         <p
           data-testid="settings-saved-notice"
-          className="mt-4 rounded-lg border border-[var(--ct-green)]/30 bg-[var(--ct-green-soft)] px-3 py-2 text-xs text-[var(--ct-green)]"
+          className="mt-4 rounded-lg border border-(--ct-green)/30 bg-(--ct-green-soft) px-3 py-2 text-xs text-(--ct-green)"
         >
           已保存实时 Pi 私教配置（{activeProvider.label} ·{' '}
           {modelName || activeProvider.defaultModel}）
@@ -451,12 +446,12 @@ function AppearanceSettingsTab() {
   return (
     <div data-testid="settings-panel-appearance" className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs leading-relaxed text-[var(--ct-text-2)]">
+        <p className="text-xs leading-relaxed text-(--ct-text-2)">
           选择工作台与交互课件沙箱的明暗主题模式，切换即刻同步并持久保存。
         </p>
         <span
           data-testid="theme-resolved-indicator"
-          className="shrink-0 rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--ct-text-2)]"
+          className="shrink-0 rounded-md border border-(--ct-border) bg-(--ct-surface-2) px-2 py-1 text-[11px] font-medium text-(--ct-text-2)"
         >
           当前生效：{theme === 'dark' ? '深色' : '浅色'}
         </span>
@@ -475,22 +470,22 @@ function AppearanceSettingsTab() {
               onClick={() => setThemePreference(option.id)}
               className={`flex flex-col items-start gap-2 rounded-xl border p-3 text-left transition-colors ${
                 active
-                  ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)] text-[var(--ct-text)]'
-                  : 'border-[var(--ct-border)] bg-[var(--ct-surface-2)]/60 text-[var(--ct-text-2)] hover:border-[var(--ct-border-strong)] hover:text-[var(--ct-text)]'
+                  ? 'border-(--ct-accent) bg-(--ct-accent-soft) text-(--ct-text)'
+                  : 'border-(--ct-border) bg-(--ct-surface-2)/60 text-(--ct-text-2) hover:border-(--ct-border-strong) hover:text-(--ct-text)'
               }`}
             >
               <span
                 className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
                   active
-                    ? 'border-[var(--ct-accent)]/40 bg-[var(--ct-surface)] text-[var(--ct-accent-ink)]'
-                    : 'border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-text-2)]'
+                    ? 'border-(--ct-accent)/40 bg-(--ct-surface) text-(--ct-accent-ink)'
+                    : 'border-(--ct-border) bg-(--ct-surface) text-(--ct-text-2)'
                 }`}
               >
                 <Icon className="h-4 w-4" strokeWidth={1.5} />
               </span>
               <div>
-                <div className="text-xs font-medium text-[var(--ct-text)]">{option.label}</div>
-                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ct-text-3)]">
+                <div className="text-xs font-medium text-(--ct-text)">{option.label}</div>
+                <p className="mt-0.5 text-[11px] leading-snug text-(--ct-text-3)">
                   {option.description}
                 </p>
               </div>
@@ -522,29 +517,29 @@ function ServiceStatusCard({
   error?: string;
 }) {
   const statusColor = loading
-    ? 'text-[var(--ct-text-3)]'
+    ? 'text-(--ct-text-3)'
     : ok
-      ? 'text-[var(--ct-green)]'
+      ? 'text-(--ct-green)'
       : degradedTone === 'amber'
-        ? 'text-[var(--ct-amber)]'
-        : 'text-[var(--ct-red)]';
+        ? 'text-(--ct-amber)'
+        : 'text-(--ct-red)';
 
   return (
     <div
       data-testid={testId}
-      className="rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
+      className="rounded-xl border border-(--ct-border) bg-(--ct-bg)/60 px-4 py-3"
     >
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium text-[var(--ct-text)]">{name}</span>
+        <span className="font-medium text-(--ct-text)">{name}</span>
         <span className={`font-mono text-[11px] tabular-nums ${statusColor}`}>
           {loading ? '检测中' : ok ? '正常' : degradedLabel}
         </span>
       </div>
-      <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-[var(--ct-text-2)]">
+      <p className="mt-1.5 font-mono text-sm font-medium tabular-nums text-(--ct-text-2)">
         {latencyMs !== null ? `${latencyMs}ms` : '--'}
       </p>
       {!loading && !ok && error ? (
-        <p className="mt-1 truncate text-[11px] text-[var(--ct-text-3)]" title={error}>
+        <p className="mt-1 truncate text-[11px] text-(--ct-text-3)" title={error}>
           {error}
         </p>
       ) : null}
@@ -610,28 +605,25 @@ function SystemStatusTab() {
 
   return (
     <div data-testid="settings-panel-status" className="space-y-4">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface-2)]/60 px-4 py-3">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-(--ct-border) bg-(--ct-surface-2)/60 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             aria-hidden="true"
             className={`h-2 w-2 shrink-0 rounded-full ${
               healthLoading
-                ? 'bg-[var(--ct-text-3)]'
+                ? 'bg-(--ct-text-3)'
                 : isHealthDegraded
-                  ? 'bg-[var(--ct-red)]'
+                  ? 'bg-(--ct-red)'
                   : isResearchDegraded
-                    ? 'bg-[var(--ct-amber)]'
-                    : 'bg-[var(--ct-green)]'
+                    ? 'bg-(--ct-amber)'
+                    : 'bg-(--ct-green)'
             }`}
           />
           <div className="min-w-0">
-            <p
-              data-testid="health-status-summary"
-              className="text-xs font-medium text-[var(--ct-text)]"
-            >
+            <p data-testid="health-status-summary" className="text-xs font-medium text-(--ct-text)">
               {overallStatusText}
             </p>
-            <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
+            <p className="mt-0.5 text-[11px] text-(--ct-text-3)">
               {isResearchDegraded && !isHealthDegraded
                 ? 'SearXNG 不可达仅影响自主联网调研，不阻断基础对话与历史存储'
                 : '用于持久化学习会话、交互课件、联网调研与异步记忆图谱任务'}
@@ -686,16 +678,16 @@ function SystemStatusTab() {
 
       <div
         data-testid="token-usage-stat"
-        className="space-y-3 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
+        className="space-y-3 rounded-xl border border-(--ct-border) bg-(--ct-bg)/60 px-4 py-3"
       >
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-[var(--ct-text)]">累计 Token 用量与场景账本</p>
-            <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
+            <p className="text-xs font-medium text-(--ct-text)">累计 Token 用量与场景账本</p>
+            <p className="mt-0.5 text-[11px] text-(--ct-text-3)">
               区分主对话、活教材、课件迭代、自修复与记忆蒸馏开销
             </p>
           </div>
-          <span className="font-mono text-sm font-medium tabular-nums text-[var(--ct-text)]">
+          <span className="font-mono text-sm font-medium tabular-nums text-(--ct-text)">
             {ledger ? ledger.totalTokens : totalTokens} tokens
           </span>
         </div>
@@ -703,18 +695,18 @@ function SystemStatusTab() {
         {ledger ? (
           <div
             data-testid="token-ledger-breakdown"
-            className="grid grid-cols-1 gap-1.5 border-t border-[var(--ct-border)] pt-2.5 sm:grid-cols-2"
+            className="grid grid-cols-1 gap-1.5 border-t border-(--ct-border) pt-2.5 sm:grid-cols-2"
           >
             {ledger.byScene.map((entry) => (
               <div
                 key={entry.scene}
                 data-testid={`ledger-scene-${entry.scene}`}
-                className="flex items-center justify-between rounded-lg bg-[var(--ct-surface)] px-2.5 py-1.5 text-[11px]"
+                className="flex items-center justify-between rounded-lg bg-(--ct-surface) px-2.5 py-1.5 text-[11px]"
               >
-                <span className="text-[var(--ct-text-2)]">
+                <span className="text-(--ct-text-2)">
                   {LEDGER_SCENE_LABELS[entry.scene] ?? entry.scene}
                 </span>
-                <span className="font-mono tabular-nums text-[var(--ct-text)]">
+                <span className="font-mono tabular-nums text-(--ct-text)">
                   {entry.totalTokens} tok · {entry.totalDurationMs}ms
                 </span>
               </div>
@@ -725,29 +717,29 @@ function SystemStatusTab() {
 
       <div
         data-testid="bridge-telemetry-panel"
-        className="rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
+        className="rounded-xl border border-(--ct-border) bg-(--ct-bg)/60 px-4 py-3"
       >
         <div>
-          <p className="text-xs font-medium text-[var(--ct-text)]">课件交互桥接</p>
-          <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
+          <p className="text-xs font-medium text-(--ct-text)">课件交互桥接</p>
+          <p className="mt-0.5 text-[11px] text-(--ct-text-3)">
             记录画布状态同步与学习里程碑唤醒次数，仅用于排查问题
           </p>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[var(--ct-border)] pt-2.5 sm:grid-cols-2">
-          <div className="rounded-lg bg-[var(--ct-surface)] px-3 py-2">
-            <p className="text-[11px] text-[var(--ct-text-3)]">最近一次同步</p>
+        <div className="mt-3 grid grid-cols-1 gap-2 border-t border-(--ct-border) pt-2.5 sm:grid-cols-2">
+          <div className="rounded-lg bg-(--ct-surface) px-3 py-2">
+            <p className="text-[11px] text-(--ct-text-3)">最近一次同步</p>
             <p
               data-testid="bridge-sync-summary"
-              className="mt-0.5 break-all font-mono text-xs text-[var(--ct-text)] tabular-nums"
+              className="mt-0.5 break-all font-mono text-xs text-(--ct-text) tabular-nums"
             >
               同步 {bridge.syncCount} 次 · {bridge.lastReason}
             </p>
           </div>
-          <div className="rounded-lg bg-[var(--ct-surface)] px-3 py-2">
-            <p className="text-[11px] text-[var(--ct-text-3)]">里程碑唤醒</p>
+          <div className="rounded-lg bg-(--ct-surface) px-3 py-2">
+            <p className="text-[11px] text-(--ct-text-3)">里程碑唤醒</p>
             <p
               data-testid="bridge-milestone-count"
-              className="mt-0.5 font-mono text-xs text-[var(--ct-text)] tabular-nums"
+              className="mt-0.5 font-mono text-xs text-(--ct-text) tabular-nums"
             >
               {bridge.milestoneCount} 次
             </p>

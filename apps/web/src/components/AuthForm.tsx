@@ -54,7 +54,7 @@ export function AuthForm({
       <div
         role="tablist"
         aria-label="登录或注册"
-        className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)] p-1"
+        className="grid grid-cols-2 gap-1 rounded-xl border border-(--ct-border) bg-(--ct-bg) p-1"
       >
         <button
           type="button"
@@ -67,8 +67,8 @@ export function AuthForm({
           }}
           className={`h-8 rounded-lg text-xs font-medium transition-colors ${
             mode === 'login'
-              ? 'bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
-              : 'text-[var(--ct-text-2)] hover:text-[var(--ct-text)]'
+              ? 'bg-(--ct-surface-2) text-(--ct-text)'
+              : 'text-(--ct-text-2) hover:text-(--ct-text)'
           }`}
         >
           登录
@@ -84,8 +84,8 @@ export function AuthForm({
           }}
           className={`h-8 rounded-lg text-xs font-medium transition-colors ${
             mode === 'register'
-              ? 'bg-[var(--ct-surface-2)] text-[var(--ct-text)]'
-              : 'text-[var(--ct-text-2)] hover:text-[var(--ct-text)]'
+              ? 'bg-(--ct-surface-2) text-(--ct-text)'
+              : 'text-(--ct-text-2) hover:text-(--ct-text)'
           }`}
         >
           注册
@@ -96,7 +96,7 @@ export function AuthForm({
         <div className="space-y-1.5">
           <label
             htmlFor={`${testIdPrefix}-email`}
-            className="block text-xs font-medium text-[var(--ct-text-2)]"
+            className="block text-xs font-medium text-(--ct-text-2)"
           >
             电子邮箱
           </label>
@@ -108,14 +108,14 @@ export function AuthForm({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] px-3 text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] focus:border-[var(--ct-accent)] focus:outline-none"
+            className="h-9 w-full rounded-lg border border-(--ct-border) bg-(--ct-bg) px-3 text-xs text-(--ct-text) placeholder:text-(--ct-text-3) focus:border-(--ct-accent) focus:outline-none"
           />
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor={`${testIdPrefix}-password`}
-            className="block text-xs font-medium text-[var(--ct-text-2)]"
+            className="block text-xs font-medium text-(--ct-text-2)"
           >
             密码
           </label>
@@ -127,7 +127,7 @@ export function AuthForm({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder={mode === 'register' ? '至少 8 位密码' : '输入登录密码'}
-            className="h-9 w-full rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] px-3 text-xs text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] focus:border-[var(--ct-accent)] focus:outline-none"
+            className="h-9 w-full rounded-lg border border-(--ct-border) bg-(--ct-bg) px-3 text-xs text-(--ct-text) placeholder:text-(--ct-text-3) focus:border-(--ct-accent) focus:outline-none"
           />
         </div>
 
@@ -135,7 +135,7 @@ export function AuthForm({
           <p
             role="alert"
             data-testid={`${testIdPrefix}-error`}
-            className="rounded-lg border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] px-3 py-2 text-xs text-[var(--ct-red)]"
+            className="rounded-lg border border-(--ct-red)/30 bg-(--ct-red-soft) px-3 py-2 text-xs text-(--ct-red)"
           >
             {errorMessage}
           </p>

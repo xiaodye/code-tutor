@@ -31,16 +31,14 @@ function RootNotFound() {
   return (
     <div
       data-testid="route-not-found"
-      className="flex h-full flex-col items-center justify-center bg-[var(--ct-bg)] p-8 text-center"
+      className="flex h-full flex-col items-center justify-center bg-(--ct-bg) p-8 text-center"
     >
-      <p className="font-mono text-xs font-medium tabular-nums text-[var(--ct-accent-ink)]">404</p>
-      <h1 className="mt-2 text-base font-medium text-[var(--ct-text)]">未找到目标页面</h1>
-      <p className="mt-2 text-xs text-[var(--ct-text-2)]">
-        该路由不存在，请返回 CodeTutor 学习工作台
-      </p>
+      <p className="font-mono text-xs font-medium tabular-nums text-(--ct-accent-ink)">404</p>
+      <h1 className="mt-2 text-base font-medium text-(--ct-text)">未找到目标页面</h1>
+      <p className="mt-2 text-xs text-(--ct-text-2)">该路由不存在，请返回 CodeTutor 学习工作台</p>
       <Link
         to="/"
-        className="mt-4 inline-flex h-8 items-center rounded-lg bg-[var(--ct-accent)] px-4 text-xs font-medium text-white transition-colors hover:bg-[var(--ct-accent-hover)]"
+        className="mt-4 inline-flex h-8 items-center rounded-lg bg-(--ct-accent) px-4 text-xs font-medium text-white transition-colors hover:bg-(--ct-accent-hover)"
       >
         返回交互课件舞台
       </Link>

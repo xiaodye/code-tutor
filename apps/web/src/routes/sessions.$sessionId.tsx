@@ -46,11 +46,11 @@ function SessionStageRoute() {
         data-testid="session-not-found"
         className="flex h-full flex-col items-center justify-center px-6 text-center"
       >
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--ct-red)]/30 bg-[var(--ct-red-soft)] text-[var(--ct-red)]">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-(--ct-red)/30 bg-(--ct-red-soft) text-(--ct-red)">
           <AlertTriangle className="h-5 w-5" strokeWidth={1.5} />
         </div>
-        <h2 className="mt-4 text-base font-medium text-[var(--ct-text)]">未找到该学习会话</h2>
-        <p className="mt-2 max-w-md text-xs leading-relaxed text-[var(--ct-text-2)]">
+        <h2 className="mt-4 text-base font-medium text-(--ct-text)">未找到该学习会话</h2>
+        <p className="mt-2 max-w-md text-xs leading-relaxed text-(--ct-text-2)">
           该会话可能已被删除，或你没有权限访问其他用户的学习记录。
         </p>
         <Button

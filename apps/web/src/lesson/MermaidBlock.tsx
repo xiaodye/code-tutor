@@ -51,7 +51,7 @@ export const MermaidBlock = memo(function MermaidBlock({ code, theme }: MermaidB
     return (
       <div
         data-testid="lesson-mermaid-block"
-        className="my-4 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface)] p-4 font-mono text-xs text-[var(--ct-text-3)]"
+        className="my-4 rounded-xl border border-(--ct-border) bg-(--ct-surface) p-4 font-mono text-xs text-(--ct-text-3)"
       >
         正在渲染结构示意图...
       </div>
@@ -62,10 +62,10 @@ export const MermaidBlock = memo(function MermaidBlock({ code, theme }: MermaidB
     return (
       <div
         data-testid="lesson-mermaid-block"
-        className="my-4 rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface)] p-4"
+        className="my-4 rounded-xl border border-(--ct-border) bg-(--ct-surface) p-4"
       >
-        <div className="mb-2 text-xs text-[var(--ct-amber)]">图表预览降级显示</div>
-        <pre className="overflow-x-auto font-mono text-xs text-[var(--ct-text-2)]">
+        <div className="mb-2 text-xs text-(--ct-amber)">图表预览降级显示</div>
+        <pre className="overflow-x-auto font-mono text-xs text-(--ct-text-2)">
           <code>{code}</code>
         </pre>
       </div>
@@ -76,14 +76,12 @@ export const MermaidBlock = memo(function MermaidBlock({ code, theme }: MermaidB
     <div
       data-testid="lesson-mermaid-block"
       data-theme={theme}
-      className="my-4 overflow-x-auto rounded-xl border border-[var(--ct-border)] bg-[var(--ct-surface)] p-4 [&_svg]:mx-auto [&_svg]:max-w-full"
+      className="my-4 overflow-x-auto rounded-xl border border-(--ct-border) bg-(--ct-surface) p-4 [&_svg]:mx-auto [&_svg]:max-w-full"
     >
       {svg ? (
         <div dangerouslySetInnerHTML={{ __html: svg }} />
       ) : (
-        <div className="py-3 text-center font-mono text-xs text-[var(--ct-text-3)]">
-          渲染图表中...
-        </div>
+        <div className="py-3 text-center font-mono text-xs text-(--ct-text-3)">渲染图表中...</div>
       )}
     </div>
   );

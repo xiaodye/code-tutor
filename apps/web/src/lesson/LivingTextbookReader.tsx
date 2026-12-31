@@ -188,10 +188,10 @@ export function LivingTextbookReader({
         className="min-h-0 flex-1 overflow-y-auto px-6 py-7 sm:px-10"
       >
         <article className="mx-auto w-full max-w-[740px]">
-          <header className="border-b border-[var(--ct-border)] pb-5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ct-text-3)]">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--ct-border)] bg-[var(--ct-surface)] px-2 py-0.5 font-medium text-[var(--ct-text-2)]">
-                <BookOpen className="h-3.5 w-3.5 text-[var(--ct-accent-ink)]" strokeWidth={1.5} />
+          <header className="border-b border-(--ct-border) pb-5">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-(--ct-text-3)">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-(--ct-border) bg-(--ct-surface) px-2 py-0.5 font-medium text-(--ct-text-2)">
+                <BookOpen className="h-3.5 w-3.5 text-(--ct-accent-ink)" strokeWidth={1.5} />
                 <span>{lesson.discipline ?? '活教材'}</span>
               </span>
               <span>{lesson.sections.length} 个章节</span>
@@ -204,24 +204,22 @@ export function LivingTextbookReader({
             </div>
             <h1
               data-testid="lesson-title"
-              className="mt-3 text-2xl font-semibold tracking-tight text-[var(--ct-text)]"
+              className="mt-3 text-2xl font-semibold tracking-tight text-(--ct-text)"
             >
               {lesson.title}
             </h1>
             {lesson.subtitle ? (
-              <p className="mt-2 text-sm leading-relaxed text-[var(--ct-text-2)]">
-                {lesson.subtitle}
-              </p>
+              <p className="mt-2 text-sm leading-relaxed text-(--ct-text-2)">{lesson.subtitle}</p>
             ) : null}
           </header>
 
           {recentChange && recentChange.summary ? (
             <div
               data-testid="lesson-recent-change-banner"
-              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--ct-accent)]/30 bg-[var(--ct-accent-soft)] px-3 py-2 text-xs text-[var(--ct-text)]"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-(--ct-accent)/30 bg-(--ct-accent-soft) px-3 py-2 text-xs text-(--ct-text)"
             >
               <div className="flex min-w-0 items-center gap-2">
-                <span className="inline-flex shrink-0 items-center rounded bg-[var(--ct-accent)] px-1.5 py-0.5 text-[11px] font-medium text-white">
+                <span className="inline-flex shrink-0 items-center rounded bg-(--ct-accent) px-1.5 py-0.5 text-[11px] font-medium text-white">
                   {CHANGE_BADGE_LABELS[recentChange.changeKind]}
                 </span>
                 <span className="truncate">{recentChange.summary}</span>
@@ -232,7 +230,7 @@ export function LivingTextbookReader({
                   variant="ghost"
                   data-testid="dismiss-lesson-change-btn"
                   onPress={onDismissRecentChange}
-                  className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs text-[var(--ct-accent-ink)]"
+                  className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs text-(--ct-accent-ink)"
                 >
                   <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>知道了</span>
@@ -265,22 +263,22 @@ export function LivingTextbookReader({
                   data-change-kind={isChangedSection ? recentChange?.changeKind : undefined}
                   className={`group scroll-mt-6 rounded-xl transition-colors ${
                     isHighlighted
-                      ? 'border-l-2 border-[var(--ct-accent)] bg-[var(--ct-accent-soft)]/45 px-4 py-3'
+                      ? 'border-l-2 border-(--ct-accent) bg-(--ct-accent-soft)/45 px-4 py-3'
                       : ''
                   }`}
                 >
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-baseline gap-2.5">
-                      <span className="font-mono text-xs tabular-nums text-[var(--ct-text-3)]">
+                      <span className="font-mono text-xs tabular-nums text-(--ct-text-3)">
                         §{idx + 1}
                       </span>
-                      <h2 className="text-lg font-semibold tracking-tight text-[var(--ct-text)]">
+                      <h2 className="text-lg font-semibold tracking-tight text-(--ct-text)">
                         {section.title}
                       </h2>
                       {isChangedSection && recentChange ? (
                         <span
                           data-testid={`lesson-section-change-badge-${section.sectionId}`}
-                          className="inline-flex shrink-0 items-center rounded border border-[var(--ct-accent)]/35 bg-[var(--ct-accent-soft)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ct-accent-ink)]"
+                          className="inline-flex shrink-0 items-center rounded border border-(--ct-accent)/35 bg-(--ct-accent-soft) px-1.5 py-0.5 text-[11px] font-medium text-(--ct-accent-ink)"
                         >
                           {CHANGE_BADGE_LABELS[recentChange.changeKind]}
                         </span>
@@ -299,7 +297,7 @@ export function LivingTextbookReader({
                             intent: 'ask',
                           })
                         }
-                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-transparent px-2 text-xs text-[var(--ct-text-3)] opacity-0 transition-all group-hover:opacity-100 hover:border-[var(--ct-border)] hover:bg-[var(--ct-surface)] hover:text-[var(--ct-text)] focus-visible:opacity-100"
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-transparent px-2 text-xs text-(--ct-text-3) opacity-0 transition-all group-hover:opacity-100 hover:border-(--ct-border) hover:bg-(--ct-surface) hover:text-(--ct-text) focus-visible:opacity-100"
                       >
                         <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
                         <span>问这节</span>
@@ -333,9 +331,9 @@ export function LivingTextbookReader({
             <section
               aria-label="参考来源"
               data-testid="lesson-citations-list"
-              className="mt-10 border-t border-[var(--ct-border)] pt-6"
+              className="mt-10 border-t border-(--ct-border) pt-6"
             >
-              <h3 className="text-xs font-semibold tracking-wide text-[var(--ct-text-3)] uppercase">
+              <h3 className="text-xs font-semibold tracking-wide text-(--ct-text-3) uppercase">
                 参考来源
               </h3>
               <ol className="mt-3 space-y-2">
@@ -349,8 +347,8 @@ export function LivingTextbookReader({
                       data-highlighted={isFocused ? 'true' : 'false'}
                       className={`scroll-mt-6 rounded-lg border px-3 py-2.5 text-xs transition-colors ${
                         isFocused
-                          ? 'border-[var(--ct-accent)] bg-[var(--ct-accent-soft)]'
-                          : 'border-[var(--ct-border)] bg-[var(--ct-surface)]'
+                          ? 'border-(--ct-accent) bg-(--ct-accent-soft)'
+                          : 'border-(--ct-border) bg-(--ct-surface)'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -359,9 +357,9 @@ export function LivingTextbookReader({
                             href={citation.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 font-medium text-[var(--ct-text)] hover:text-[var(--ct-accent-ink)]"
+                            className="inline-flex items-center gap-1.5 font-medium text-(--ct-text) hover:text-(--ct-accent-ink)"
                           >
-                            <span className="font-mono text-[var(--ct-accent-ink)]">
+                            <span className="font-mono text-(--ct-accent-ink)">
                               [{citation.index}]
                             </span>
                             <span className="truncate">{citation.title}</span>
@@ -370,11 +368,11 @@ export function LivingTextbookReader({
                               strokeWidth={1.5}
                             />
                           </a>
-                          <div className="mt-0.5 font-mono text-[11px] text-[var(--ct-text-3)]">
+                          <div className="mt-0.5 font-mono text-[11px] text-(--ct-text-3)">
                             {citation.domain}
                           </div>
                           {citation.snippet ? (
-                            <p className="mt-1 leading-relaxed text-[var(--ct-text-2)]">
+                            <p className="mt-1 leading-relaxed text-(--ct-text-2)">
                               {citation.snippet}
                             </p>
                           ) : null}
@@ -393,14 +391,14 @@ export function LivingTextbookReader({
         <div
           data-testid="selection-action-bar"
           style={{ top: selectionPopup.top, left: selectionPopup.left }}
-          className="absolute z-30 flex items-center gap-1 rounded-lg border border-[var(--ct-border-strong)] bg-[var(--ct-surface)] p-1 shadow-lg"
+          className="absolute z-30 flex items-center gap-1 rounded-lg border border-(--ct-border-strong) bg-(--ct-surface) p-1 shadow-lg"
         >
           <button
             type="button"
             data-testid="selection-ask-btn"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => emitSelectionAction('ask')}
-            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-[var(--ct-text)] transition-colors hover:bg-[var(--ct-accent-soft)] hover:text-[var(--ct-accent-ink)]"
+            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-(--ct-text) transition-colors hover:bg-(--ct-accent-soft) hover:text-(--ct-accent-ink)"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>问私教</span>
@@ -410,7 +408,7 @@ export function LivingTextbookReader({
             data-testid="selection-example-btn"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => emitSelectionAction('example')}
-            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-[var(--ct-text-2)] transition-colors hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]"
+            className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-(--ct-text-2) transition-colors hover:bg-(--ct-surface-2) hover:text-(--ct-text)"
           >
             <Sparkles className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>补充举例</span>
@@ -422,11 +420,11 @@ export function LivingTextbookReader({
         <aside
           aria-label="活教材章节目录"
           data-testid="lesson-toc-drawer"
-          className="absolute inset-y-0 right-0 z-20 flex w-64 flex-col border-l border-[var(--ct-border)] bg-[var(--ct-surface)] shadow-lg"
+          className="absolute inset-y-0 right-0 z-20 flex w-64 flex-col border-l border-(--ct-border) bg-(--ct-surface) shadow-lg"
         >
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-[var(--ct-border)] px-3">
-            <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--ct-text)]">
-              <ListTree className="h-3.5 w-3.5 text-[var(--ct-text-2)]" strokeWidth={1.5} />
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-(--ct-border) px-3">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-(--ct-text)">
+              <ListTree className="h-3.5 w-3.5 text-(--ct-text-2)" strokeWidth={1.5} />
               <span>章节目录</span>
             </span>
             <Button
@@ -449,11 +447,9 @@ export function LivingTextbookReader({
                     type="button"
                     data-testid={`lesson-toc-item-${section.sectionId}`}
                     onClick={() => handleTocJump(section.sectionId)}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-[var(--ct-text-2)] transition-colors hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-(--ct-text-2) transition-colors hover:bg-(--ct-surface-2) hover:text-(--ct-text)"
                   >
-                    <span className="font-mono text-[11px] text-[var(--ct-text-3)]">
-                      §{idx + 1}
-                    </span>
+                    <span className="font-mono text-[11px] text-(--ct-text-3)">§{idx + 1}</span>
                     <span className="truncate">{section.title}</span>
                   </button>
                 </li>
