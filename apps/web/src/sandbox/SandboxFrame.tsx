@@ -18,6 +18,8 @@ export interface SandboxFrameProps {
   title: string;
   theme: ThemeMode;
   syncDebounceMs?: number;
+  /** iframe 的 data-testid，供不同宿主区分定位（默认 sandbox-iframe） */
+  testId?: string;
   onReady?: () => void;
   onSyncState?: (message: SandboxSyncStateMessage) => void;
   onMilestone?: (message: SandboxEmitMilestoneMessage) => void;
@@ -47,6 +49,7 @@ function ClientSandboxIframe({
   title,
   theme,
   syncDebounceMs = 250,
+  testId = 'sandbox-iframe',
   onReady,
   onSyncState,
   onMilestone,
@@ -141,7 +144,7 @@ function ClientSandboxIframe({
     <iframe
       ref={iframeRef}
       title={title}
-      data-testid="sandbox-iframe"
+      data-testid={testId}
       sandbox="allow-scripts"
       srcDoc={srcDoc}
       className="h-full w-full border-0 bg-(--ct-canvas-bg)"
