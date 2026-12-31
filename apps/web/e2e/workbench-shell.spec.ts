@@ -54,6 +54,8 @@ test.describe('Workbench shell redesign', () => {
 
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await page.getByTestId('stage-mode-lab').click();
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
     await expect(frame.locator('body')).toBeVisible();
@@ -138,7 +140,7 @@ test.describe('Workbench shell redesign', () => {
 
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'light');
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     const seenThemes = await page.evaluate(
       () => (window as unknown as Record<string, string[]>).ctSeenThemes ?? [],
@@ -157,11 +159,11 @@ test.describe('Workbench shell redesign', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockHealthyBackend(page);
     await page.goto('/');
-    // Wait for client hydration (sandbox iframe mounts client-side)
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    // Wait for client hydration on living textbook reading mode
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     // 1. Global topbar is removed; workspace occupies full 100vh height from y=0
-    await expect(page.locator('header')).toHaveCount(0);
+    await expect(page.locator('[data-testid="workbench-root"] > header')).toHaveCount(0);
     const workspaceBox = await page.getByTestId('workspace-split-container').boundingBox();
     expect(workspaceBox?.y).toBe(0);
     expect(workspaceBox?.height).toBe(900);
@@ -188,7 +190,7 @@ test.describe('Workbench shell redesign', () => {
 
     // 4. Reload persists collapsed rail state; expand restores 240px sidebar
     await page.reload();
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
     await expect(page.getByTestId('sidebar-rail')).toBeVisible();
     await page.getByTestId('expand-sidebar-btn').click();
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
@@ -237,6 +239,9 @@ test.describe('Workbench shell redesign', () => {
     // Selecting a demo session closes compact drawer automatically
     await page.getByTestId('session-demo-raft').click();
     await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await expect(page.getByTestId('lesson-title')).toContainText('Raft');
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'Raft 选主与网络分区模拟器',
@@ -249,7 +254,9 @@ test.describe('Workbench shell redesign', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockHealthyBackend(page);
     await page.goto('/');
-    // Wait for client hydration (sandbox iframe mounts client-side)
+    // Wait for client hydration and open lab mode to verify iframe shield during drag
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
     const workspace = page.getByTestId('workspace-split-container');
@@ -287,7 +294,7 @@ test.describe('Workbench shell redesign', () => {
 
     // 2. Reload persists dragged ratio
     await page.reload();
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
     await expect(page.getByTestId('split-resizer')).toBeVisible();
     await expect
       .poll(async () => ((await chatPanel.boundingBox())?.width ?? 0) / wsWidth)
@@ -330,6 +337,7 @@ test.describe('Workbench shell redesign', () => {
     await expect(page.getByTestId('expand-chat-btn')).toBeVisible();
 
     // Triggering milestone inside iframe keeps chat collapsed and lights up unread dot on in-place expand button
+    await page.getByTestId('stage-mode-lab').click();
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
     await expect(frame.locator('#btn-stuck')).toBeVisible();
     await frame.locator('#btn-stuck').click();

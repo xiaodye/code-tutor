@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   HealthResponseSchema,
+  LessonDocumentSchema,
+  LessonStageModeSchema,
   LlmStreamChunkSchema,
-  StageTabSchema,
   ThemeModeSchema,
 } from '../src/index.js';
 
@@ -22,13 +23,44 @@ describe('shared contracts', () => {
     expect(parsed.services.redis.ok).toBe(true);
   });
 
-  it('rejects invalid stage tab or theme values', () => {
-    expect(StageTabSchema.safeParse('lab').success).toBe(true);
-    expect(StageTabSchema.safeParse('memory').success).toBe(true);
-    expect(StageTabSchema.safeParse('source').success).toBe(false);
-    expect(StageTabSchema.safeParse('unknown').success).toBe(false);
+  it('rejects invalid lesson stage mode or theme values', () => {
+    expect(LessonStageModeSchema.safeParse('reading').success).toBe(true);
+    expect(LessonStageModeSchema.safeParse('split').success).toBe(true);
+    expect(LessonStageModeSchema.safeParse('lab').success).toBe(true);
+    expect(LessonStageModeSchema.safeParse('memory').success).toBe(false);
+    expect(LessonStageModeSchema.safeParse('source').success).toBe(false);
     expect(ThemeModeSchema.safeParse('dark').success).toBe(true);
     expect(ThemeModeSchema.safeParse('sepia').success).toBe(false);
+  });
+
+  it('validates a structured living textbook document', () => {
+    const parsed = LessonDocumentSchema.parse({
+      id: 'lesson-1',
+      sessionId: 'dijkstra',
+      title: 'Dijkstra 与 A* 最短路',
+      sections: [
+        {
+          sectionId: 'relaxation',
+          title: '边松弛与贪心不变量',
+          level: 2,
+          markdown: '核心递推公式 $g(v) = \\min(g(v), g(u) + w(u,v))$ [1]。',
+        },
+      ],
+      citations: [
+        {
+          index: 1,
+          title: 'CLRS Shortest Paths',
+          url: 'https://mitpress.mit.edu/9780262046305/',
+          domain: 'mitpress.mit.edu',
+        },
+      ],
+      version: 1,
+      status: 'ready',
+      updatedAt: '2026-12-31T00:00:00.000Z',
+    });
+
+    expect(parsed.sections[0]?.sectionId).toBe('relaxation');
+    expect(parsed.citations[0]?.index).toBe(1);
   });
 
   it('validates LLM stream chunks at the outermost seam', () => {

@@ -1,35 +1,40 @@
-import type { StageTab } from '@code-tutor/shared';
-import { Button, Tabs } from '@heroui/react';
+import type { LessonStageMode } from '@code-tutor/shared';
+import { Button } from '@heroui/react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { FlaskConical, Network, PanelLeft, PanelLeftOpen, PanelRightClose } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Columns2,
+  FlaskConical,
+  ListTree,
+  Network,
+  PanelLeft,
+  PanelLeftOpen,
+  PanelRightClose,
+} from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
+import { getDemoLesson } from '../demos/demo-lessons';
 import { useSplitResizer } from '../state/use-split-resizer';
 import { useWorkbench } from '../state/workbench-context';
 import { ChatPanel } from './ChatPanel';
 import { SessionSidebar } from './SessionSidebar';
 import { SettingsModal } from './SettingsModal';
 
-interface StageTabDefinition {
-  id: StageTab;
+interface StageModeOption {
+  id: LessonStageMode;
   label: string;
-  to: '/' | '/memory';
-  icon: typeof FlaskConical;
+  icon: typeof BookOpen;
 }
 
-const STAGE_TABS: StageTabDefinition[] = [
-  { id: 'lab', label: '交互课件', to: '/', icon: FlaskConical },
-  { id: 'memory', label: '记忆图谱', to: '/memory', icon: Network },
+const STAGE_MODE_OPTIONS: StageModeOption[] = [
+  { id: 'reading', label: '纯阅读', icon: BookOpen },
+  { id: 'split', label: '分屏对照', icon: Columns2 },
+  { id: 'lab', label: '沉浸实验', icon: FlaskConical },
 ];
-
-function pathnameToTab(pathname: string): StageTab {
-  if (pathname.startsWith('/memory')) return 'memory';
-  return 'lab';
-}
 
 export function WorkbenchLayout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const activeTab = pathnameToTab(pathname);
-  const activeTabDef = STAGE_TABS.find((t) => t.id === activeTab) ?? STAGE_TABS[0];
+  const isMemoryRoute = pathname.startsWith('/memory');
   const navigate = useNavigate();
   const {
     layout,
@@ -45,9 +50,17 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     clearAutoSwitchSignal,
     isSettingsOpen,
     closeSettings,
+    activeSessionKind,
+    activeDemo,
+    activeLab,
+    stageMode,
+    setStageMode,
+    lessonTocOpen,
+    setLessonTocOpen,
+    requestScrollToSection,
   } = useWorkbench();
 
-  // 收到后端 SSE lab_generated 事件时，自动将右侧舞台平滑切换至「交互课件」标签页
+  // 收到后端 SSE lab_generated 事件时，自动将右侧舞台切换回单会话舞台
   useEffect(() => {
     if (!lastAutoSwitchedLabId) return;
     clearAutoSwitchSignal();
@@ -56,6 +69,16 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     }
   }, [clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
 
+  // 窄屏（< 768px）下分屏自动折叠为单视图（纯阅读）
+  const effectiveStageMode: LessonStageMode =
+    isCompact && stageMode === 'split' ? 'reading' : stageMode;
+  const hasAvailableLab = activeSessionKind === 'demo' || Boolean(activeLab);
+  const demoLesson = getDemoLesson(activeDemo);
+  const activeLabSectionId = activeSessionKind === 'demo' ? demoLesson.labSectionId : null;
+  const activeLabSectionIndex = activeLabSectionId
+    ? demoLesson.document.sections.findIndex((s) => s.sectionId === activeLabSectionId)
+    : -1;
+
   const isDesktopDualSplit = !isCompact && layout.chatOpen && layout.stageOpen;
   const { containerRef, clampedChatRatio, isDragging, resizerHandlers } = useSplitResizer({
     enabled: isDesktopDualSplit,
@@ -63,6 +86,8 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     onCommitRatio: setChatWidthRatio,
     onResetRatio: resetChatWidthRatio,
   });
+
+  const activeStageLabel = isMemoryRoute ? '记忆图谱' : '活教材';
 
   return (
     <div
@@ -81,7 +106,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
       >
         {layout.chatOpen ? (
           <ChatPanel
-            activeStageLabel={activeTabDef.label}
+            activeStageLabel={activeStageLabel}
             widthStyle={isDesktopDualSplit ? `${clampedChatRatio * 100}%` : undefined}
             isCompact={isCompact}
           />
@@ -110,7 +135,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
 
         {layout.stageOpen ? (
           <section
-            aria-label="右侧动态学习舞台"
+            aria-label={isMemoryRoute ? '全局记忆图谱视图' : '活教材学习舞台'}
             data-testid="stage-panel"
             className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--ct-bg)]"
           >
@@ -154,43 +179,108 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                   </>
                 ) : null}
 
-                <Tabs selectedKey={activeTab} aria-label="学习舞台视图切换">
-                  <Tabs.ListContainer>
-                    <Tabs.List className="flex items-center gap-0.5 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] p-0.5">
-                      {STAGE_TABS.map((tab) => {
-                        const Icon = tab.icon;
-                        return (
-                          <Tabs.Tab
-                            key={tab.id}
-                            id={tab.id}
-                            href={tab.to}
-                            data-testid={`stage-tab-${tab.id}`}
-                            className="flex h-7 items-center gap-2 rounded-[6px] px-3 text-xs font-medium text-[var(--ct-text-2)] data-[selected=true]:text-[var(--ct-text)]"
-                          >
-                            <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-                            <span>{tab.label}</span>
-                            <Tabs.Indicator />
-                          </Tabs.Tab>
-                        );
-                      })}
-                    </Tabs.List>
-                  </Tabs.ListContainer>
-                </Tabs>
+                {isMemoryRoute ? (
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Network
+                      className="h-4 w-4 shrink-0 text-[var(--ct-accent-ink)]"
+                      strokeWidth={1.5}
+                    />
+                    <span className="truncate text-xs font-medium text-[var(--ct-text)]">
+                      全局记忆图谱
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-testid="back-to-lesson-btn"
+                      onPress={() => void navigate({ to: '/' })}
+                      className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>返回活教材</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div
+                      role="group"
+                      aria-label="活教材视图模式切换"
+                      data-testid="stage-mode-switcher"
+                      className="flex items-center gap-0.5 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-bg)] p-0.5"
+                    >
+                      {STAGE_MODE_OPTIONS.filter((opt) => !(isCompact && opt.id === 'split')).map(
+                        (opt) => {
+                          const Icon = opt.icon;
+                          const selected = effectiveStageMode === opt.id;
+                          const disabled = opt.id !== 'reading' && !hasAvailableLab;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={disabled}
+                              aria-pressed={selected}
+                              data-testid={`stage-mode-${opt.id}`}
+                              onClick={() => setStageMode(opt.id)}
+                              className={`flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors ${
+                                selected
+                                  ? 'border border-[var(--ct-border)] bg-[var(--ct-surface)] text-[var(--ct-text)]'
+                                  : 'border border-transparent text-[var(--ct-text-2)] hover:text-[var(--ct-text)]'
+                              } ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
+                            >
+                              <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+
+                    {effectiveStageMode === 'lab' && activeLabSectionId ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        data-testid="back-to-section-btn"
+                        onPress={() => requestScrollToSection(activeLabSectionId)}
+                        className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-[var(--ct-accent-ink)] hover:bg-[var(--ct-accent-soft)]"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>
+                          返回 §{activeLabSectionIndex >= 0 ? activeLabSectionIndex + 1 : 1} 章节
+                        </span>
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
               </div>
 
-              {canCollapseStage ? (
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant="ghost"
-                  data-testid="collapse-stage-btn"
-                  aria-label="收起学习舞台"
-                  onPress={toggleStagePanel}
-                  className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
-                >
-                  <PanelRightClose className="h-4 w-4" strokeWidth={1.5} />
-                </Button>
-              ) : null}
+              <div className="flex shrink-0 items-center gap-1">
+                {!isMemoryRoute && effectiveStageMode !== 'lab' ? (
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant={lessonTocOpen ? 'secondary' : 'ghost'}
+                    data-testid="lesson-toc-toggle-btn"
+                    aria-label="切换章节目录"
+                    onPress={() => setLessonTocOpen(!lessonTocOpen)}
+                    className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                  >
+                    <ListTree className="h-4 w-4" strokeWidth={1.5} />
+                  </Button>
+                ) : null}
+
+                {canCollapseStage ? (
+                  <Button
+                    isIconOnly
+                    size="sm"
+                    variant="ghost"
+                    data-testid="collapse-stage-btn"
+                    aria-label="收起学习舞台"
+                    onPress={toggleStagePanel}
+                    className="h-7 w-7 shrink-0 rounded-lg text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                  >
+                    <PanelRightClose className="h-4 w-4" strokeWidth={1.5} />
+                  </Button>
+                ) : null}
+              </div>
             </div>
 
             <div

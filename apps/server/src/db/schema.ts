@@ -50,6 +50,10 @@ export const conceptNodes = pgTable('concept_nodes', {
   nextReviewAt: timestamp('next_review_at', { withTimezone: true }),
   /** 是否为免 Key 预置演示种子数据 */
   isDemoSeed: boolean('is_demo_seed').notNull().default(false),
+  /** 可选关联最近来源学习会话主键（UUID，用于从记忆图谱直达活教材） */
+  sourceSessionId: uuid('source_session_id'),
+  /** 可选关联最近来源活教材章节标识（用于回跳后精准定位章节） */
+  sourceSectionId: text('source_section_id'),
   /** 节点创建时间 */
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   /** 节点最近更新时间 */

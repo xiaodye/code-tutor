@@ -36,11 +36,13 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
 
-    // Dual-column layout renders cleanly
+    // Dual-column layout renders cleanly on living textbook reading mode
     await expect(page.getByTestId('chat-panel')).toBeVisible();
     await expect(page.getByTestId('stage-panel')).toBeVisible();
     await expect(page.getByTestId('stage-view-lab')).toBeVisible();
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     // Real-time health indicator inside Unified Settings -> System Status reflects backend PG + Redis status
     await page.getByTestId('open-settings-btn').click();
@@ -53,16 +55,19 @@ test.describe('Workbench tracer bullet (Split Stage 40/60)', () => {
       (window as unknown as Record<string, boolean>).ctSpaMarker = true;
     });
 
-    // Dual-stage tabs: only lab and memory exist (no source tab)
-    await expect(page.getByTestId('stage-tab-lab')).toBeVisible();
-    await expect(page.getByTestId('stage-tab-memory')).toBeVisible();
+    // Single-session stage only exposes living textbook modes (no memory or source tab)
+    await expect(page.getByTestId('stage-mode-reading')).toBeVisible();
+    await expect(page.getByTestId('stage-mode-split')).toBeVisible();
+    await expect(page.getByTestId('stage-mode-lab')).toBeVisible();
+    await expect(page.getByTestId('stage-tab-memory')).toHaveCount(0);
     await expect(page.getByTestId('stage-tab-source')).toHaveCount(0);
 
-    await page.getByTestId('stage-tab-memory').click();
+    // Global Memory Graph navigation lives in left sidebar
+    await page.getByTestId('nav-memory-btn').click();
     await expect(page).toHaveURL(/\/memory$/);
     await expect(page.getByTestId('stage-view-memory')).toBeVisible();
 
-    await page.getByTestId('stage-tab-lab').click();
+    await page.getByTestId('back-to-lesson-btn').click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId('stage-view-lab')).toBeVisible();
 

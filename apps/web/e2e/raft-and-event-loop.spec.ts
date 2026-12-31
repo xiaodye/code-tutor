@@ -50,6 +50,8 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
 
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'Dijkstra / A* 寻路步进实验',
@@ -57,6 +59,9 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
 
     // 1. Switch to Raft Consensus Simulator via unified session sidebar
     await page.getByTestId('session-demo-raft').click();
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await expect(page.getByTestId('lesson-title')).toContainText('Raft');
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'Raft 选主与网络分区模拟器',
@@ -90,6 +95,9 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
 
     // 2. Switch to JS Event Loop Scheduler (no state bleed from Raft)
     await page.getByTestId('session-demo-event-loop').click();
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await expect(page.getByTestId('lesson-title')).toContainText('Event Loop');
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'JS Event Loop 宏微任务调度台',
@@ -127,6 +135,8 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
 
     // 3. Switch back to Dijkstra cleanly
     await page.getByTestId('session-demo-dijkstra').click();
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
       'Dijkstra / A* 寻路步进实验',

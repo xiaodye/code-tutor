@@ -128,4 +128,57 @@ describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => 
     expect(reloaded?.mastery).toBe('green');
     expect(reloaded?.notes).toBe('已通过手动推演彻底掌握该概念。');
   });
+
+  it('persists optional sourceSessionId and sourceSectionId on concept nodes and evidence payloads', async () => {
+    const sessionId = '11111111-2222-4333-8444-555555555555';
+    const nextSessionId = '66666666-7777-4888-8999-000000000000';
+    const slug = `lesson-link-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const createRes = await ctx.app.request('/api/memory/nodes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        slug,
+        title: '活教材关联测试概念',
+        category: '图论算法',
+        mastery: 'red',
+        sourceSessionId: sessionId,
+        sourceSectionId: 'edge-relaxation-proof',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = ConceptNodeSchema.parse(await createRes.json());
+    createdNodeIds.push(created.id);
+    expect(created.sourceSessionId).toBe(sessionId);
+    expect(created.sourceSectionId).toBe('edge-relaxation-proof');
+
+    const patchRes = await ctx.app.request(`/api/memory/nodes/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mastery: 'amber',
+        sourceSessionId: nextSessionId,
+        sourceSectionId: 'negative-weight-counterexample',
+        evidenceNote: '在反例章节复盘后掌握度提升至学习中',
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+    const updated = ConceptNodeSchema.parse(await patchRes.json());
+    expect(updated.sourceSessionId).toBe(nextSessionId);
+    expect(updated.sourceSectionId).toBe('negative-weight-counterexample');
+    expect(updated.evidences[0]?.sessionId).toBe(nextSessionId);
+    expect(updated.evidences[0]?.sectionId).toBe('negative-weight-counterexample');
+    expect(updated.evidences[0]?.payload).toMatchObject({
+      sessionId: nextSessionId,
+      sectionId: 'negative-weight-counterexample',
+    });
+
+    const graphRes = await ctx.app.request('/api/memory/graph?seed=false');
+    const graph = MemoryGraphResponseSchema.parse(await graphRes.json());
+    const reloaded = graph.nodes.find((n) => n.id === created.id);
+    expect(reloaded?.sourceSessionId).toBe(nextSessionId);
+    expect(reloaded?.sourceSectionId).toBe('negative-weight-counterexample');
+    expect(reloaded?.evidences[0]?.sessionId).toBe(nextSessionId);
+    expect(reloaded?.evidences[0]?.sectionId).toBe('negative-weight-counterexample');
+  });
 });

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Lock,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -68,9 +69,12 @@ export function SessionSidebar() {
     compactDrawerOpen,
     setCompactDrawerOpen,
     setSidebarOpen,
+    dueReviewCount,
+    openStagePanel,
   } = useWorkbench();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
+  const isMemoryActive = pathname.startsWith('/memory');
 
   const [demosExpanded, setDemosExpanded] = useState(true);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -167,6 +171,30 @@ export function SessionSidebar() {
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
           </Button>
+
+          <Button
+            isIconOnly
+            size="sm"
+            variant={isMemoryActive ? 'primary' : 'ghost'}
+            data-testid="nav-memory-btn"
+            aria-label="记忆图谱"
+            onPress={() => {
+              openStagePanel();
+              void navigate({ to: '/memory' });
+            }}
+            className="relative h-8 w-8 rounded-lg"
+          >
+            <Network className="h-4 w-4" strokeWidth={1.5} />
+            {dueReviewCount > 0 ? (
+              <span
+                data-testid="nav-memory-badge"
+                aria-label={`${dueReviewCount} 个概念待复习`}
+                className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--ct-red)] px-1 font-mono text-[10px] leading-none font-medium text-white tabular-nums"
+              >
+                {dueReviewCount}
+              </span>
+            ) : null}
+          </Button>
         </div>
 
         <div className="flex w-full shrink-0 flex-col items-center border-t border-[var(--ct-border)] py-2">
@@ -220,13 +248,16 @@ export function SessionSidebar() {
           </Button>
         </div>
 
-        <div className="shrink-0 px-3 pt-3 pb-1">
+        <div className="shrink-0 space-y-1.5 px-3 pt-3 pb-1">
           <Button
             size="sm"
             variant="outline"
             data-testid="new-session-btn"
             onPress={() => {
               void createNewSession();
+              if (pathname !== '/') {
+                void navigate({ to: '/' });
+              }
               closeCompactDrawer();
             }}
             className="h-8 w-full justify-start gap-2 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-2.5 text-xs font-medium text-[var(--ct-text)] hover:border-[var(--ct-border-strong)]"
@@ -234,6 +265,41 @@ export function SessionSidebar() {
             <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--ct-text-2)]" strokeWidth={1.5} />
             <span>新建会话</span>
           </Button>
+
+          <button
+            type="button"
+            data-testid="nav-memory-btn"
+            data-active={isMemoryActive ? 'true' : 'false'}
+            onClick={() => {
+              openStagePanel();
+              void navigate({ to: '/memory' });
+              closeCompactDrawer();
+            }}
+            className={`flex h-8 w-full items-center justify-between gap-2 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+              isMemoryActive
+                ? 'border-[var(--ct-accent)]/40 bg-[var(--ct-accent-soft)] text-[var(--ct-accent-ink)]'
+                : 'border-transparent text-[var(--ct-text-2)] hover:bg-[var(--ct-surface-2)] hover:text-[var(--ct-text)]'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Network
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  isMemoryActive ? 'text-[var(--ct-accent-ink)]' : 'text-[var(--ct-text-3)]'
+                }`}
+                strokeWidth={1.5}
+              />
+              <span className="truncate">记忆图谱</span>
+            </span>
+            {dueReviewCount > 0 ? (
+              <span
+                data-testid="nav-memory-badge"
+                aria-label={`${dueReviewCount} 个概念待复习`}
+                className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-[var(--ct-red)] px-1 font-mono text-[10px] leading-none font-medium text-white tabular-nums"
+              >
+                {dueReviewCount}
+              </span>
+            ) : null}
+          </button>
         </div>
 
         <div
@@ -311,6 +377,9 @@ export function SessionSidebar() {
                                 type="button"
                                 onClick={() => {
                                   void selectSession(session.id);
+                                  if (pathname !== '/') {
+                                    void navigate({ to: '/' });
+                                  }
                                   closeCompactDrawer();
                                 }}
                                 className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-2 py-2 text-left"

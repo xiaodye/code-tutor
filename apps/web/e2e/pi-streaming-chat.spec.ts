@@ -120,7 +120,7 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
 
     // Open unified settings, choose DeepSeek + API Key -> activate live mode
     await page.getByTestId('sidebar-model-btn').click();

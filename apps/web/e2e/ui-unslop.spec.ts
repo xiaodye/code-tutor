@@ -24,7 +24,8 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
 
     // Graphite neutral surface tokens on dark and light themes
     const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -55,9 +56,10 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     expect(saveModelRadius).toBeLessThanOrEqual(10);
     await page.getByTestId('close-settings-btn').click();
 
-    // Dual-stage tabs only (no source stage) and zero Sparkles
+    // Single-session stage has no source/memory tabs; global memory graph lives in left sidebar
     await expect(page.getByTestId('stage-tab-source')).toHaveCount(0);
-    await page.getByTestId('stage-tab-memory').click();
+    await expect(page.getByTestId('stage-tab-memory')).toHaveCount(0);
+    await page.getByTestId('nav-memory-btn').click();
     await expect(page.getByTestId('stage-view-memory')).toBeVisible();
     await expect(page.locator('svg.lucide-sparkles')).toHaveCount(0);
 
@@ -74,8 +76,10 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
+    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
     await page.getByTestId('session-demo-event-loop').click();
+    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
+    await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute('title', /Event Loop/);
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');

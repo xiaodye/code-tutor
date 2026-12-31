@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+/** 活教材文档生成状态枚举 */
+export const LessonStatusSchema = z.enum(['idle', 'researching', 'streaming', 'ready', 'error']);
+/** 活教材文档生成状态类型 */
+export type LessonStatus = z.infer<typeof LessonStatusSchema>;
+
+/** 活教材文末参考来源与行内角标引用条目 Schema */
+export const LessonCitationSchema = z.object({
+  /** 行内角标编号（从 1 开始递增，对应正文中 [1]、[2]） */
+  index: z.number().int().positive(),
+  /** 参考来源页面或文献标题 */
+  title: z.string().min(1),
+  /** 原始参考链接 URL */
+  url: z.string().url(),
+  /** 来源网站域名（用于轻量展示） */
+  domain: z.string().min(1),
+  /** 可选抓取摘要片段 */
+  snippet: z.string().optional(),
+});
+/** 活教材参考来源条目 */
+export type LessonCitation = z.infer<typeof LessonCitationSchema>;
+
+/** 活教材中的单个结构化章节 Schema（以稳定 sectionId 作为局部 Patch 与实验锚点坐标） */
+export const LessonSectionSchema = z.object({
+  /** 章节稳定唯一标识（kebab-case，用于局部编辑、划词定位与实验锚定） */
+  sectionId: z.string().min(1).max(120),
+  /** 章节标题文本 */
+  title: z.string().min(1).max(200),
+  /** 标题层级（1~3 级） */
+  level: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+  /** 章节 Markdown 正文内容（支持 GFM、代码块、KaTeX、Mermaid 与 [n] 引用角标） */
+  markdown: z.string(),
+});
+/** 活教材结构化章节 */
+export type LessonSection = z.infer<typeof LessonSectionSchema>;
+
+/** 活教材完整文档领域模型 Schema */
+export const LessonDocumentSchema = z.object({
+  /** 活教材文档主键 */
+  id: z.string().min(1),
+  /** 所属学习会话标识（实时会话为 UUID，内置示例为 demo ID） */
+  sessionId: z.string().min(1),
+  /** 活教材主标题 */
+  title: z.string().min(1),
+  /** 可选副标题或导读摘要 */
+  subtitle: z.string().optional(),
+  /** 可选学科分类标签（如“图论与算法”“分布式系统”“宏观经济学”） */
+  discipline: z.string().optional(),
+  /** 按阅读顺序排列的结构化章节列表 */
+  sections: z.array(LessonSectionSchema),
+  /** 文末汇总的可点击参考来源清单 */
+  citations: z.array(LessonCitationSchema),
+  /** 当前活教材修订版本号（从 1 起递增，0 表示空文档） */
+  version: z.number().int().nonnegative(),
+  /** 当前生成与流式渲染状态 */
+  status: LessonStatusSchema,
+  /** 最近更新时间（ISO-8601 UTC 字符串） */
+  updatedAt: z.string(),
+});
+/** 活教材完整文档 */
+export type LessonDocument = z.infer<typeof LessonDocumentSchema>;
+
+/** 文内轻量交互实验入口卡所需的锚定实验元数据 */
+export interface LessonAnchoredLab {
+  /** 交互实验唯一标识 */
+  id: string;
+  /** 锚定所属的活教材章节标识 */
+  sectionId: string;
+  /** 实验展示标题 */
+  title: string;
+  /** 实验教学目标摘要 */
+  objective: string;
+  /** 实验当前构建或运行状态 */
+  status: 'generating' | 'ready' | 'healing' | 'failed';
+  /** 实验当前版本号（从 1 起递增） */
+  version?: number;
+  /** 实验单文件 HTML 源码（仅打开分屏或沉浸实验时传入沙箱） */
+  html: string;
+}
