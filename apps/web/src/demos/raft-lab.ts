@@ -8,12 +8,12 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
 <meta charset="UTF-8" />
 <style>
   body {
-    padding: 12px 14px;
-    font-size: 12.5px;
-    line-height: 1.45;
+    padding: 16px;
+    font-size: 13px;
+    line-height: 1.5;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     height: 100vh;
     overflow: hidden;
   }
@@ -24,14 +24,14 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     background: var(--ct-surface);
     border: 1px solid var(--ct-border);
-    border-radius: 10px;
+    border-radius: 12px;
     flex-shrink: 0;
   }
 
-  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
   button {
     font: inherit;
@@ -40,22 +40,28 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
     color: var(--ct-text);
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
-    border-radius: 7px;
-    padding: 4px 10px;
+    border-radius: 8px;
+    height: 32px;
+    padding: 0 12px;
     cursor: pointer;
+    transition: background-color 150ms var(--ct-ease), border-color 150ms var(--ct-ease), color 150ms var(--ct-ease);
     white-space: nowrap;
   }
   button:hover:not(:disabled) { background: var(--ct-surface-3); border-color: var(--ct-border-strong); }
-  button.primary { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; }
-  button.red { background: var(--ct-red-soft); border-color: rgba(239, 68, 68, 0.4); color: var(--ct-red); }
-  button.amber { background: var(--ct-amber-soft); border-color: rgba(245, 158, 11, 0.4); color: var(--ct-amber); }
-  button.teal { background: var(--ct-teal-soft); border-color: rgba(20, 184, 166, 0.4); color: var(--ct-teal); }
+  button.primary { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+  button.primary:hover:not(:disabled) { background: var(--ct-accent-hover); border-color: var(--ct-accent-hover); }
+  button.red { background: var(--ct-surface-2); border-color: var(--ct-border); color: var(--ct-red); }
+  button.red:hover:not(:disabled) { background: var(--ct-red-soft); border-color: var(--ct-red); }
+  button.amber { background: var(--ct-surface-2); border-color: var(--ct-border); color: var(--ct-amber); }
+  button.amber:hover:not(:disabled) { background: var(--ct-amber-soft); border-color: var(--ct-amber); }
+  button.teal { background: var(--ct-surface-2); border-color: var(--ct-border); color: var(--ct-text); }
 
   .slider-wrap {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 11.5px;
+    gap: 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--ct-text-2);
   }
   input[type='range'] { width: 84px; accent-color: var(--ct-accent); }
@@ -64,8 +70,8 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(220px, 0.85fr);
-    gap: 10px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.85fr);
+    gap: 12px;
   }
   @media (max-width: 720px) {
     body { height: auto; overflow: auto; }
@@ -75,8 +81,8 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
   .panel {
     background: var(--ct-surface);
     border: 1px solid var(--ct-border);
-    border-radius: 10px;
-    padding: 10px;
+    border-radius: 12px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -88,32 +94,33 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     flex-shrink: 0;
   }
-  .panel-title { font-size: 12px; font-weight: 600; color: var(--ct-text); }
+  .panel-title { font-size: 13px; font-weight: 500; color: var(--ct-text); }
 
   .pill {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11px;
+    border-radius: 6px;
+    font-size: 12px;
     font-family: ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
     color: var(--ct-text-2);
   }
-  .pill.warn { background: var(--ct-red-soft); border-color: rgba(239, 68, 68, 0.4); color: var(--ct-red); }
-  .pill.ok { background: var(--ct-green-soft); border-color: rgba(34, 197, 94, 0.35); color: var(--ct-green); }
+  .pill.warn { background: var(--ct-red-soft); border-color: rgba(229, 83, 83, 0.35); color: var(--ct-red); }
+  .pill.ok { background: var(--ct-green-soft); border-color: rgba(76, 195, 138, 0.3); color: var(--ct-green); }
 
   .canvas-box {
     flex: 1;
-    min-height: 220px;
+    min-height: 180px;
     background: var(--ct-canvas-bg);
     border: 1px solid var(--ct-border);
-    border-radius: 9px;
+    border-radius: 8px;
     position: relative;
     overflow: hidden;
   }
@@ -122,26 +129,30 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
   .node-cards {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 8px;
+    gap: 8px;
+    margin-top: 12px;
     flex-shrink: 0;
   }
   .node-card {
+    height: auto;
+    white-space: normal;
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
     border-radius: 8px;
-    padding: 6px;
-    font-size: 11px;
+    padding: 8px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
     text-align: left;
+    transition: border-color 140ms var(--ct-ease), background-color 140ms var(--ct-ease);
   }
   .node-card.leader { border-color: var(--ct-accent); background: var(--ct-accent-soft); }
   .node-card.candidate { border-color: var(--ct-amber); background: var(--ct-amber-soft); }
   .node-card.dead { opacity: 0.52; border-style: dashed; border-color: var(--ct-red); }
-  .node-card-top { display: flex; justify-content: space-between; font-weight: 650; }
-  .node-role { font-size: 10.5px; color: var(--ct-text-2); margin-top: 2px; }
-  .bar-bg { height: 4px; border-radius: 99px; background: var(--ct-border); margin-top: 4px; overflow: hidden; }
-  .bar-fill { height: 100%; background: var(--ct-teal); transition: width 0.14s linear; }
+  .node-card-top { display: flex; justify-content: space-between; font-weight: 500; font-family: ui-monospace, monospace; }
+  .node-role { font-size: 11px; color: var(--ct-text-2); margin-top: 2px; }
+  .bar-bg { height: 4px; border-radius: 2px; background: var(--ct-border); margin-top: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--ct-teal); transition: width 140ms linear; }
 
   .log-list {
     flex: 1;
@@ -149,13 +160,14 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
     font-family: ui-monospace, monospace;
-    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
     color: var(--ct-text-2);
   }
   .log-entry {
-    padding: 5px 8px;
+    padding: 6px 8px;
     border-radius: 6px;
     background: var(--ct-surface-2);
     border-left: 2px solid var(--ct-accent);
@@ -168,9 +180,9 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
     border-radius: 8px;
-    padding: 8px;
-    margin-bottom: 8px;
-    font-size: 11.5px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    font-size: 12px;
     color: var(--ct-text-2);
     flex-shrink: 0;
   }
@@ -204,7 +216,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
   <div class="workspace">
     <section class="panel">
       <div class="panel-header">
-        <span class="panel-title">5 节点 Raft 集群拓扑（点击任意节点卡片可单独 Kill / 恢复）</span>
+        <span class="panel-title">5 节点 Raft 集群拓扑</span>
         <div class="group">
           <span class="pill" id="term-pill">Term 1</span>
           <span class="pill ok" id="cluster-pill">集群健康 · 5/5 在线</span>
@@ -366,7 +378,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
           candidate.role = 'Leader';
           addLog(
             'leader',
-            '[Term ' + candidate.term + '] ' + candidate.id + ' 获得 ' + candidate.votes + '/5 多数派选票，晋升 Leader！'
+            '[Term ' + candidate.term + '] ' + candidate.id + ' 获得 ' + candidate.votes + '/5 多数派选票，晋升 Leader。'
           );
           sync('leader_elected_' + candidate.id);
           window.TutorBridge.emitMilestone(
@@ -377,7 +389,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
         } else {
           addLog(
             'partition',
-            '[Term ' + candidate.term + '] ' + candidate.id + ' 仅获得 ' + candidate.votes + '/5 票，未达多数派（3 票），选主失败！'
+            '[Term ' + candidate.term + '] ' + candidate.id + ' 仅获得 ' + candidate.votes + '/5 票，未达多数派（3 票），选主失败。'
           );
           sync('election_failed_' + candidate.id);
         }
@@ -444,7 +456,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
           clusterPill.className = 'pill warn';
           clusterPill.textContent = '网络分区中 · [S1,S2] ✂ [S3,S4,S5]';
           quorumBox.innerHTML =
-            '<strong>脑裂保护生效：</strong>左侧分区 [S1, S2] 最多只有 2 票（&lt; 3），无法选出合法新主；右侧多数派 [S3, S4, S5] 拥有 3 票，可正常选出更高 Term 的 Leader！';
+            '<strong>脑裂保护生效：</strong>左侧分区 [S1, S2] 最多只有 2 票（&lt; 3），无法选出合法新主；右侧多数派 [S3, S4, S5] 拥有 3 票，可正常选出更高 Term 的 Leader。';
         } else if (leaders.length === 0) {
           clusterPill.className = 'pill warn';
           clusterPill.textContent = '无 Leader · 等待超时选举 (' + aliveCount + '/5 在线)';
@@ -589,7 +601,7 @@ export const RAFT_LAB_HTML = `<!DOCTYPE html>
         state.partitioned = !state.partitioned;
         btnPartition.textContent = state.partitioned ? '恢复网络分区' : '制造脑裂分区 (2 vs 3)';
         if (state.partitioned) {
-          addLog('partition', '网络分区生效：[S1, S2] 与 [S3, S4, S5] 之间网络阻断！');
+          addLog('partition', '网络分区生效：[S1, S2] 与 [S3, S4, S5] 之间网络阻断。');
           // Speed up majority partition follower timeout so user quickly observes election
           var s3 = state.nodes.find(function (n) { return n.id === 'S3'; });
           if (s3 && s3.alive) s3.timer = Math.max(s3.timer, s3.timeout - 60);

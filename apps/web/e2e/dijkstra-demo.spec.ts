@@ -105,7 +105,7 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     const bgLight = await frame
       .locator('body')
       .evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(bgLight).toBe('rgb(251, 252, 254)');
+    expect(bgLight).toBe('rgb(250, 250, 248)');
 
     expect(blockedExternalRequests).toEqual([]);
     expect(pageErrors).toEqual([]);

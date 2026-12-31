@@ -15,7 +15,7 @@ export const Route = createRootRoute({
     links: [
       {
         rel: 'icon',
-        href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%233b82f6%22/%3E%3Ctext x=%2216%22 y=%2221%22 font-size=%2214%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22 font-weight=%22700%22%3ECT%3C/text%3E%3C/svg%3E',
+        href: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%2317181b%22/%3E%3Crect x=%221%22 y=%221%22 width=%2230%22 height=%2230%22 rx=%226%22 fill=%22none%22 stroke=%22%23ededef%22 stroke-opacity=%220.16%22/%3E%3Cpath d=%22M13 10L8 16l5 6M19 10l5 6-5 6%22 fill=%22none%22 stroke=%22%23ededef%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%222%22 fill=%22%233b66df%22/%3E%3C/svg%3E',
       },
       { rel: 'stylesheet', href: appCss },
     ],
@@ -28,16 +28,16 @@ function RootNotFound() {
   return (
     <div
       data-testid="route-not-found"
-      className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-[var(--ct-border-strong)] bg-[var(--ct-surface)] p-8 text-center"
+      className="flex h-full flex-col items-center justify-center bg-[var(--ct-bg)] p-8 text-center"
     >
-      <p className="font-mono text-xs font-semibold text-[var(--ct-accent)]">404</p>
-      <h1 className="mt-1 text-base font-semibold text-[var(--ct-text)]">未找到目标页面</h1>
-      <p className="mt-1.5 text-xs text-[var(--ct-text-2)]">
-        该路由不存在，请返回 CodeTutor 学习工作台继续体验。
+      <p className="font-mono text-xs font-medium tabular-nums text-[var(--ct-accent-ink)]">404</p>
+      <h1 className="mt-2 text-base font-medium text-[var(--ct-text)]">未找到目标页面</h1>
+      <p className="mt-2 text-xs text-[var(--ct-text-2)]">
+        该路由不存在，请返回 CodeTutor 学习工作台
       </p>
       <Link
         to="/"
-        className="mt-4 inline-flex h-8 items-center rounded-lg bg-[var(--ct-accent)] px-3.5 text-xs font-medium text-white hover:opacity-90"
+        className="mt-4 inline-flex h-8 items-center rounded-lg bg-[var(--ct-accent)] px-4 text-xs font-medium text-white transition-colors hover:bg-[var(--ct-accent-hover)]"
       >
         返回交互课件舞台
       </Link>

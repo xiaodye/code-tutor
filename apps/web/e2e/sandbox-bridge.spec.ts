@@ -76,7 +76,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
     const lightSandboxBg = await frame
       .locator('body')
       .evaluate((body) => getComputedStyle(body).backgroundColor);
-    expect(lightSandboxBg).toBe('rgb(251, 252, 254)');
+    expect(lightSandboxBg).toBe('rgb(250, 250, 248)');
 
     // 4. Forged/untrusted postMessage from host window is silently dropped
     const initialMessages = await page.locator('[data-testid^="chat-message-"]').count();

@@ -8,12 +8,12 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
 <meta charset="UTF-8" />
 <style>
   body {
-    padding: 12px 14px;
-    font-size: 12.5px;
-    line-height: 1.45;
+    padding: 16px;
+    font-size: 13px;
+    line-height: 1.5;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     height: 100vh;
     overflow: hidden;
   }
@@ -24,10 +24,10 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     background: var(--ct-surface);
     border: 1px solid var(--ct-border);
-    border-radius: 10px;
+    border-radius: 12px;
     flex-shrink: 0;
   }
 
@@ -35,12 +35,12 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
 
   .seg {
     display: inline-flex;
-    background: var(--ct-surface-2);
+    background: var(--ct-bg);
     border: 1px solid var(--ct-border);
     border-radius: 8px;
     padding: 2px;
@@ -54,10 +54,11 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     color: var(--ct-text);
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
-    border-radius: 7px;
-    padding: 4px 10px;
+    border-radius: 8px;
+    height: 32px;
+    padding: 0 12px;
     cursor: pointer;
-    transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+    transition: background-color 150ms var(--ct-ease), border-color 150ms var(--ct-ease), color 150ms var(--ct-ease), opacity 150ms var(--ct-ease);
     white-space: nowrap;
   }
   button:hover:not(:disabled) {
@@ -65,18 +66,19 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     border-color: var(--ct-border-strong);
   }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
-  button.seg-btn { border: none; background: transparent; color: var(--ct-text-2); padding: 4px 9px; border-radius: 6px; }
-  button.seg-btn.active { background: var(--ct-surface); color: var(--ct-text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
-  button.primary { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; }
-  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
-  button.amber { background: var(--ct-amber-soft); border-color: rgba(245, 158, 11, 0.4); color: var(--ct-amber); }
+  button.seg-btn { border: 1px solid transparent; background: transparent; color: var(--ct-text-2); height: 28px; padding: 0 10px; border-radius: 6px; }
+  button.seg-btn.active { background: var(--ct-surface-2); border-color: var(--ct-border); color: var(--ct-text); }
+  button.primary { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+  button.primary:hover:not(:disabled) { background: var(--ct-accent-hover); border-color: var(--ct-accent-hover); }
+  button.amber { background: var(--ct-surface-2); border-color: var(--ct-border); color: var(--ct-amber); }
+  button.amber:hover:not(:disabled) { background: var(--ct-amber-soft); border-color: var(--ct-amber); }
 
   .workspace {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(220px, 0.85fr);
-    gap: 10px;
+    grid-template-columns: minmax(0, 1.6fr) minmax(240px, 0.85fr);
+    gap: 12px;
   }
 
   @media (max-width: 720px) {
@@ -87,8 +89,8 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
   .panel {
     background: var(--ct-surface);
     border: 1px solid var(--ct-border);
-    border-radius: 10px;
-    padding: 10px;
+    border-radius: 12px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -97,28 +99,29 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
 
   .panel-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 8px;
+    margin-bottom: 12px;
     flex-shrink: 0;
   }
 
   .panel-title {
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 500;
     color: var(--ct-text);
   }
 
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    font-size: 11px;
+    gap: 12px;
+    font-size: 12px;
     color: var(--ct-text-2);
   }
-  .legend-item { display: inline-flex; align-items: center; gap: 4px; }
-  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 
   .grid-wrap {
     flex: 1;
@@ -127,13 +130,14 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     align-items: center;
     justify-content: center;
     overflow: auto;
+    padding: 4px 0;
   }
 
   .grid {
     display: grid;
     grid-template-columns: repeat(14, minmax(0, 1fr));
-    gap: 3px;
-    width: min(100%, 560px, calc((100vh - 200px) * 14 / 9));
+    gap: 4px;
+    width: min(100%, 680px, calc((100vh - 220px) * 14 / 9));
     max-height: 100%;
     aspect-ratio: 14 / 9;
     user-select: none;
@@ -141,7 +145,7 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
   }
 
   .cell {
-    border-radius: 5px;
+    border-radius: 6px;
     border: 1px solid var(--ct-canvas-grid);
     background: var(--ct-canvas-bg);
     display: flex;
@@ -149,44 +153,45 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     align-items: center;
     justify-content: center;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
     color: var(--ct-text-3);
     cursor: pointer;
     position: relative;
-    transition: background 0.1s ease, transform 0.08s ease;
+    transition: background-color 120ms var(--ct-ease), border-color 120ms var(--ct-ease), transform 100ms var(--ct-ease);
   }
-  .cell:hover { border-color: var(--ct-accent); }
+  .cell:hover { border-color: var(--ct-accent-ink); }
   .cell.wall { background: var(--ct-canvas-wall); border-color: transparent; }
-  .cell.visited { background: var(--ct-accent-soft); border-color: rgba(59, 130, 246, 0.32); color: var(--ct-text-2); }
-  .cell.frontier { background: var(--ct-teal-soft); border-color: var(--ct-teal); color: var(--ct-teal); font-weight: 600; }
-  .cell.current { background: var(--ct-amber-soft); border-color: var(--ct-amber); color: var(--ct-amber); font-weight: 700; transform: scale(1.04); }
-  .cell.path { background: var(--ct-green-soft); border-color: var(--ct-green); color: var(--ct-green); font-weight: 700; }
-  .cell.start { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; font-weight: 700; cursor: grab; }
-  .cell.end { background: var(--ct-green); border-color: var(--ct-green); color: #fff; font-weight: 700; cursor: grab; }
+  .cell.visited { background: var(--ct-accent-soft); border-color: rgba(79, 124, 255, 0.28); color: var(--ct-text-2); }
+  .cell.frontier { background: var(--ct-teal-soft); border-color: var(--ct-teal); color: var(--ct-teal); font-weight: 500; }
+  .cell.current { background: var(--ct-amber-soft); border-color: var(--ct-amber); color: var(--ct-amber); font-weight: 600; transform: scale(1.03); }
+  .cell.path { background: var(--ct-green-soft); border-color: var(--ct-green); color: var(--ct-green); font-weight: 600; }
+  .cell.start { background: var(--ct-accent); border-color: var(--ct-accent); color: #fff; font-weight: 600; cursor: grab; }
+  .cell.end { background: var(--ct-green); border-color: var(--ct-green); color: #fff; font-weight: 600; cursor: grab; }
 
   .metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 8px;
+    gap: 8px;
+    margin-top: 12px;
     flex-shrink: 0;
   }
   .metric {
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
-    border-radius: 7px;
-    padding: 5px 8px;
+    border-radius: 8px;
+    padding: 8px 12px;
   }
-  .metric-label { font-size: 10.5px; color: var(--ct-text-3); }
-  .metric-val { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 650; color: var(--ct-text); }
+  .metric-label { font-size: 12px; color: var(--ct-text-3); }
+  .metric-val { margin-top: 4px; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; font-size: 18px; line-height: 1.15; font-weight: 500; color: var(--ct-text); }
 
   .formula-box {
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
     border-radius: 8px;
-    padding: 6px 8px;
-    margin-bottom: 8px;
-    font-size: 11.5px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    font-size: 12px;
     flex-shrink: 0;
   }
 
@@ -195,8 +200,8 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     flex-direction: column;
     gap: 4px;
     overflow-y: auto;
-    max-height: 155px;
-    margin-bottom: 8px;
+    max-height: 160px;
+    margin-bottom: 12px;
     flex-shrink: 0;
   }
 
@@ -204,12 +209,13 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 8px;
+    padding: 6px 8px;
     border-radius: 6px;
     background: var(--ct-surface-2);
     border: 1px solid var(--ct-border);
     font-family: ui-monospace, monospace;
-    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
   }
   .pq-item.top {
     border-color: var(--ct-teal);
@@ -223,13 +229,14 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     font-family: ui-monospace, monospace;
-    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
     color: var(--ct-text-2);
   }
   .log-entry {
-    padding: 4px 7px;
+    padding: 6px 8px;
     border-radius: 6px;
     background: var(--ct-surface-2);
     border-left: 2px solid var(--ct-accent);
@@ -239,11 +246,12 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
   .speed-wrap {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 11.5px;
+    gap: 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--ct-text-2);
   }
-  input[type='range'] { width: 70px; accent-color: var(--ct-accent); }
+  input[type='range'] { width: 72px; accent-color: var(--ct-accent); }
 </style>
 </head>
 <body>
@@ -276,7 +284,7 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
   <div class="workspace">
     <section class="panel">
       <div class="panel-header">
-        <span class="panel-title">14 × 9 加权网格（点击/拖拽绘制障碍，也可直接拖曳 S / G）</span>
+        <span class="panel-title">14 × 9 加权网格</span>
         <div class="legend">
           <span class="legend-item"><span class="swatch" style="background:var(--ct-accent)"></span>起点 S</span>
           <span class="legend-item"><span class="swatch" style="background:var(--ct-green)"></span>终点 G</span>
@@ -486,7 +494,7 @@ export const DIJKSTRA_LAB_HTML = `<!DOCTYPE html>
           state.status = 'found';
           stopPlay();
           state.logs.unshift(
-            '命中终点 (' + best.x + ',' + best.y + ')！最短路径长度 ' + (path.length - 1) + '，共扩展 ' + state.visited.size + ' 个节点。'
+            '命中终点 (' + best.x + ',' + best.y + ')，最短路径长度 ' + (path.length - 1) + '，共扩展 ' + state.visited.size + ' 个节点。'
           );
           render();
           sync('path_found');
