@@ -201,21 +201,13 @@ test.describe('Issue 05: Sandbox Design Kit & trailing theme guardrail', () => {
     await page.getByTestId('close-settings-btn').click();
 
     await expect(frame.locator('#canvas-theme-token')).toHaveText('light:#2b59c3');
-    const lightStyles = await frame.locator('body').evaluate(() => {
-      const body = getComputedStyle(document.body);
-      const card = getComputedStyle(document.getElementById('kit-card')!);
-      const primaryBtn = getComputedStyle(document.getElementById('kit-primary-btn')!);
-      return {
-        bodyBg: body.backgroundColor,
-        bodyColor: body.color,
-        cardBg: card.backgroundColor,
-        primaryBg: primaryBtn.backgroundColor,
-      };
-    });
-    expect(lightStyles.bodyBg).toBe('rgb(250, 250, 248)');
-    expect(lightStyles.bodyColor).toBe('rgb(23, 23, 23)');
-    expect(lightStyles.cardBg).toBe('rgb(255, 255, 255)');
-    expect(lightStyles.primaryBg).toBe('rgb(43, 89, 195)');
+    await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(250, 250, 248)');
+    await expect(frame.locator('body')).toHaveCSS('color', 'rgb(23, 23, 23)');
+    await expect(frame.locator('#kit-card')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(frame.locator('#kit-primary-btn')).toHaveCSS(
+      'background-color',
+      'rgb(43, 89, 195)',
+    );
 
     // 3. Switch back to dark theme and open the hardcoded #ffffff lab -> guardrail still locks dark canvas!
     await page.getByTestId('open-settings-btn').click();
