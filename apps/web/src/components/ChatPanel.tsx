@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BookOpen,
   Brain,
@@ -58,6 +58,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
   const [draft, setDraft] = useState('');
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   useEffect(() => {
     if (pendingSelectionQuote) {
@@ -84,6 +85,13 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
     if (!trimmed || isStreaming || isReadOnlyDemo) return;
     setDraft('');
     void sendMessage(trimmed);
+  };
+
+  // 活教材已在当前会话舞台挂载时不再导航，避免经过 `/` 的自动重定向造成路由闪烁与舞台重建
+  const ensureActiveSessionRoute = () => {
+    if (activeSessionKind !== 'live' || !activeSessionId) return;
+    if (pathname === `/sessions/${activeSessionId}`) return;
+    void navigate({ to: '/sessions/$sessionId', params: { sessionId: activeSessionId } });
   };
 
   const contentWidthClass = isSoloExpanded ? 'mx-auto w-full max-w-3xl' : 'w-full';
@@ -185,7 +193,10 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
               ) : null}
 
               <div className="mb-2 flex items-center justify-between gap-3 text-xs text-[var(--ct-text-3)]">
-                <span className="min-w-0 truncate font-medium text-[var(--ct-text-2)]">
+                <span
+                  data-testid="chat-message-author"
+                  className="min-w-0 truncate text-sm font-medium text-[var(--ct-text-2)]"
+                >
                   {msg.role === 'user' ? '学习者' : (msg.tag ?? 'CodeTutor')}
                 </span>
                 <span className="shrink-0 tabular-nums">{msg.timestamp}</span>
@@ -288,13 +299,13 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                         if (card.targetType === 'lab' && card.labId) {
                           selectLab(card.labId);
                           setStageMode('lab');
-                          void navigate({ to: '/' });
+                          ensureActiveSessionRoute();
                         } else if (card.sectionId) {
                           requestScrollToSection(card.sectionId);
-                          void navigate({ to: '/' });
+                          ensureActiveSessionRoute();
                         } else {
                           setStageMode('reading');
-                          void navigate({ to: '/' });
+                          ensureActiveSessionRoute();
                         }
                       }}
                       className="flex w-full items-center justify-between gap-2 rounded-lg bg-[var(--ct-surface-2)] px-3 py-2.5 text-left text-xs transition-colors hover:bg-[var(--ct-accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ct-accent)]"
@@ -332,7 +343,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                     data-testid="reopen-message-lab-btn"
                     onPress={() => {
                       selectLab(msg.labId ?? null);
-                      void navigate({ to: '/' });
+                      ensureActiveSessionRoute();
                     }}
                     className="h-9 gap-2 rounded-lg px-2.5 text-[13px] font-medium text-[var(--ct-text-2)] hover:text-[var(--ct-accent-ink)]"
                   >
@@ -427,7 +438,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
                 aria-label="输入问题"
                 enterKeyHint="send"
                 data-testid="chat-input"
-                className="h-10 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-sm text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ct-accent)]"
+                className="h-10 flex-1 rounded-lg border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-3 text-sm text-[var(--ct-text)] placeholder:text-[var(--ct-text-3)] transition-colors focus:border-[var(--ct-accent)] focus:outline-none"
               />
               {isStreaming ? (
                 <Button

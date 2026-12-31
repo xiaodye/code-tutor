@@ -157,6 +157,8 @@ interface WorkbenchContextValue {
   saveModelConfig: (config: SaveModelConfigInput) => Promise<PublicModelConfig>;
   clearModelConfig: () => Promise<void>;
   activeDemo: DemoId;
+  /** 内置示例激活态是否已由登录态或 URL 确认（避免刷新会话时默认示例被误标为激活） */
+  isDemoViewConfirmed: boolean;
   selectDemoSession: (demo: DemoId) => void;
   stageMode: LessonStageMode;
   setStageMode: (mode: LessonStageMode) => void;
@@ -380,6 +382,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [modelConfig, setModelConfig] = useState<PublicModelConfig | null>(null);
   const [activeSessionKind, setActiveSessionKind] = useState<ActiveSessionKind>('demo');
   const [activeDemo, setActiveDemoState] = useState<DemoId>('dijkstra');
+  const [isDemoViewConfirmed, setIsDemoViewConfirmed] = useState<boolean>(false);
   const [stageMode, setStageModeState] = useState<LessonStageMode>('reading');
   const [lessonTocOpen, setLessonTocOpen] = useState<boolean>(false);
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
@@ -974,6 +977,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setSessions([]);
         setSessionsLoaded(false);
         setSessionLoadError(null);
+        // 未登录且不在会话路由时，默认内置示例才是真实的当前视图；会话路由则等待登录回跳
+        setIsDemoViewConfirmed(!window.location.pathname.startsWith('/sessions/'));
         setActiveSessionId(null);
         setSessionLabs([]);
         setActiveLabId(null);
@@ -993,6 +998,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
     void (async () => {
+      // 显式携带 ?demo= 时保留示例激活态；否则在会话定位完成前不要误高亮默认示例
+      setIsDemoViewConfirmed(new URLSearchParams(window.location.search).has('demo'));
       try {
         const configRes = await fetch('/api/model-config', { credentials: 'include' });
         if (cancelled) return;
@@ -1259,6 +1266,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const selectDemoSession = useCallback((nextDemo: DemoId) => {
     setActiveSessionKind('demo');
     setActiveDemoState(nextDemo);
+    setIsDemoViewConfirmed(true);
     setActiveLabId(null);
     setStageModeState('reading');
     setLessonTocOpen(false);
@@ -1310,6 +1318,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     if (activeViewRef.current.kind === 'live') {
       setActiveSessionKind('demo');
       setActiveDemoState('dijkstra');
+      setIsDemoViewConfirmed(true);
       setHealing(INITIAL_HEALING);
       setBridge(INITIAL_BRIDGE);
       setMessages(buildInitialMessages('dijkstra'));
@@ -1896,6 +1905,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         saveModelConfig,
         clearModelConfig,
         activeDemo,
+        isDemoViewConfirmed,
         selectDemoSession,
         stageMode,
         setStageMode,
