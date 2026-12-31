@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = '99991111-1111-4111-8111-111111111111';
 const TURN_1_ID = '99992222-2222-4222-8222-222222222222';
@@ -22,12 +24,8 @@ test.describe('Lab in-place iteration & multi-section labs', () => {
   test('hot-replaces lab in-place, preserves source inspection, and switches across multiple anchored labs', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => pageErrors.push(err.message));
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
 
     const now = new Date().toISOString();
     const session = {
@@ -174,7 +172,7 @@ test.describe('Lab in-place iteration & multi-section labs', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible({
+    await expect(page.getByTestId('lesson-title')).toHaveText('宏观通胀与利率', {
       timeout: 15_000,
     });
 

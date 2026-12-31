@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectMermaidRendered } from './support/waits';
 
 test.describe('UI Unslop visual craft and layout invariants', () => {
   test.beforeEach(async ({ page }) => {
@@ -24,7 +25,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
 
     // No exposed internal layout codename or raw demo slug in chrome
@@ -42,7 +43,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await page.getByTestId('session-demo-event-loop').click();
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
     await page.getByTestId('stage-mode-lab').click();

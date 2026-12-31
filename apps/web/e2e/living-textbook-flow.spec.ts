@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = 'aaaa1111-1111-4111-8111-111111111111';
 const TURN_ID = 'bbbb2222-2222-4222-8222-222222222222';
@@ -20,12 +22,8 @@ test.describe('Living textbook streaming generation & async lab completion', () 
   test('streams lesson sections progressively, shows generating skeleton card, upgrades live when lab finishes, and jumps via change card', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => pageErrors.push(err.message));
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
 
     const session = {
       id: SESSION_ID,
@@ -200,9 +198,7 @@ test.describe('Living textbook streaming generation & async lab completion', () 
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sidebar-model-btn').click();
     await page.getByTestId('provider-btn-deepseek').click();

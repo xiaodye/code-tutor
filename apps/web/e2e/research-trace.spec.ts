@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 const TURN_ID = '22222222-2222-4222-8222-222222222222';
@@ -23,14 +25,8 @@ test.describe('SearXNG research trace & system status panel', () => {
   test('renders collapsible research trace card with done/skipped states and separates SearXNG degradation from core storage health', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
 
     const session = {
       id: SESSION_ID,
@@ -174,7 +170,7 @@ test.describe('SearXNG research trace & system status panel', () => {
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
 
     // 1. Core PG/Redis healthy means NO red error dot on settings button even though SearXNG is degraded
     await expect(page.getByTestId('settings-health-dot')).toHaveCount(0);

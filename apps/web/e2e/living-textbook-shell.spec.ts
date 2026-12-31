@@ -1,18 +1,17 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
+import { expectMermaidRendered } from './support/waits';
 
 test.describe('Living textbook stage shell & global memory navigation', () => {
+  test.beforeEach(async ({ page }) => {
+    await installE2eApiFixture(page);
+  });
+
   test('promotes memory graph to global left nav with due badge and navigates back to linked lesson section', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
 
     await page.route('**/api/health', async (route) => {
       await route.fulfill({
@@ -32,7 +31,7 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     // Wait for client hydration (Mermaid renders SVG only on client)
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await page.evaluate(() => {
       (window as unknown as Record<string, boolean>).ctSpaMarker = true;
     });
@@ -85,15 +84,7 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
   test('renders dual reading/lab stage with zero split-view controls, rich Markdown/KaTeX/Mermaid/citations, and single-iframe lab transitions', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
 
     await page.route('**/api/health', async (route) => {
       await route.fulfill({
@@ -113,7 +104,7 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     // Wait for client hydration (Mermaid renders SVG only on client)
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
 
     // 1. Reading mode: dual-mode switcher only (活教材 <-> 交互式课件), NO split view & NO iframe mounted
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
@@ -130,7 +121,7 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
 
     // KaTeX, Mermaid, code highlighting & citations render cleanly
     await expect(page.locator('.ct-prose .katex').first()).toBeVisible();
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await expect(page.locator('.ct-prose pre.ct-code-block code')).toBeVisible();
     await expect(page.getByTestId('lesson-citations-list')).toBeVisible();
 

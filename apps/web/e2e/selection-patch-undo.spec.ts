@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = '1111aaaa-1111-4111-8111-111111111111';
 const TURN_1_ID = '2222bbbb-2222-4222-8222-222222222222';
@@ -20,12 +22,8 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
   test('selects lesson text to quote into collapsed chat, applies in-place partial patch highlight, and distills Q&A message', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => pageErrors.push(err.message));
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
 
     const session = {
       id: SESSION_ID,
@@ -183,7 +181,7 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible({
+    await expect(page.getByTestId('lesson-title')).toHaveText('牛顿力学三大定律', {
       timeout: 15_000,
     });
 
@@ -236,7 +234,7 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
       '新补充',
     );
     await expect(page.getByTestId('lesson-section-second-law')).toContainText('变质量火箭系统');
-    await expect(page.getByTestId('lesson-change-card-card-patch-1')).toContainText('定位 →');
+    await expect(page.getByTestId('lesson-change-card-card-patch-1')).toContainText('定位');
 
     // Dismiss highlight banner
     await page.getByTestId('dismiss-lesson-change-btn').click();

@@ -1,20 +1,14 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => {
   test('renders KaTeX, Mermaid, Chart.js offline, isolates host DOM, syncs theme live, debounces syncState, and delivers emitMilestone', async ({
     page,
     baseURL,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
     const blockedExternalRequests: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
 
     // Block EVERY external network request to prove 100% offline asset rendering
     await page.route('**/*', async (route) => {
@@ -49,6 +43,8 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
       await route.abort();
     });
 
+    // 认证路由最后注册，优先于上面的同源 catch-all，避免访客探测 401 污染控制台断言
+    await installE2eApiFixture(page);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/?demo=diagnostics');
 

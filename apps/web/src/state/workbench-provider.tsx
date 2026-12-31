@@ -13,6 +13,7 @@ import {
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import {
   createContext,
   useCallback,
@@ -127,6 +128,7 @@ const WorkbenchActionsContext = createContext<WorkbenchActions | null>(null);
  */
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [store] = useState(() => createWorkbenchStore());
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, authReady } = useAuth();
   const userId = user?.id ?? null;
@@ -853,14 +855,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     cleanupLocalStream();
     const s = store.getState();
     const wasLive = s.activeSessionKind === 'live';
-    s.resetSessionRuntime({
-      mode: 'demo',
-      demoId: wasLive ? 'dijkstra' : s.activeDemo,
-    });
+    const demoId = wasLive ? 'dijkstra' : s.activeDemo;
+    // 先切走会话路由再复位 activeSessionId；否则路由同步 effect 会在同一轮渲染中把会话重新选回
+    if (window.location.pathname.startsWith('/sessions/')) {
+      await navigate({ to: '/', search: { demo: demoId }, replace: true });
+    }
+    s.resetSessionRuntime({ mode: 'demo', demoId });
     if (wasLive) {
       s.setIsDemoViewConfirmed(true);
     }
-  }, [cleanupLocalStream, clearModelConfigMutate, queryClient, store, userId]);
+  }, [cleanupLocalStream, clearModelConfigMutate, queryClient, store, userId, navigate]);
 
   const runLiveTurn = useCallback(
     async (options: {

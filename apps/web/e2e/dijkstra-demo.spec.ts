@@ -1,20 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
+import { expectMermaidRendered } from './support/waits';
 
 test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
   test('boots directly into no-key demo mode with model settings entry and full Dijkstra / A* stepping + TutorBridge loop', async ({
     page,
     baseURL,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
     const blockedExternalRequests: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
 
     await page.route('**/*', async (route) => {
       const url = route.request().url();
@@ -48,11 +43,13 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
       await route.abort();
     });
 
+    // 认证路由最后注册，优先于上面的同源 catch-all，避免访客探测 401 污染控制台断言
+    await installE2eApiFixture(page);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
 
     // Wait for client hydration on living textbook reading mode, then open immersive lab
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
     await page.getByTestId('stage-mode-lab').click();
     const iframeEl = page.getByTestId('sandbox-iframe');

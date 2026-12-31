@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
+import { expectMermaidRendered } from './support/waits';
 
 async function mockHealthyBackend(page: Page, latency = { pg: 4, redis: 2 }) {
   await page.route('**/api/health', async (route) => {
@@ -21,16 +24,9 @@ test.describe('Workbench shell redesign', () => {
   test('supports three-state theme (system/light/dark), live OS colorScheme sync, zero-FOUC light reload, and unified settings tabs', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
     let refreshed = false;
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
 
     await page.route('**/api/health', async (route) => {
       await route.fulfill({
@@ -54,7 +50,7 @@ test.describe('Workbench shell redesign', () => {
 
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-theme', 'dark');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await page.getByTestId('stage-mode-lab').click();
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
@@ -140,7 +136,7 @@ test.describe('Workbench shell redesign', () => {
 
     await page.reload();
     await expect(html).toHaveAttribute('data-theme', 'light');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
 
     const seenThemes = await page.evaluate(
       () => (window as unknown as Record<string, string[]>).ctSeenThemes ?? [],
@@ -160,7 +156,7 @@ test.describe('Workbench shell redesign', () => {
     await mockHealthyBackend(page);
     await page.goto('/');
     // Wait for client hydration on living textbook reading mode
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
 
     // 1. Global topbar is removed; workspace occupies full 100vh height from y=0
     await expect(page.locator('[data-testid="workbench-root"] > header')).toHaveCount(0);
@@ -190,7 +186,7 @@ test.describe('Workbench shell redesign', () => {
 
     // 4. Reload persists collapsed rail state; expand restores 240px sidebar
     await page.reload();
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await expect(page.getByTestId('sidebar-rail')).toBeVisible();
     await page.getByTestId('expand-sidebar-btn').click();
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
@@ -255,7 +251,7 @@ test.describe('Workbench shell redesign', () => {
     await mockHealthyBackend(page);
     await page.goto('/');
     // Wait for client hydration and open lab mode to verify iframe shield during drag
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
 
@@ -294,7 +290,7 @@ test.describe('Workbench shell redesign', () => {
 
     // 2. Reload persists dragged ratio
     await page.reload();
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await expect(page.getByTestId('split-resizer')).toBeVisible();
     await expect
       .poll(async () => ((await chatPanel.boundingBox())?.width ?? 0) / wsWidth)

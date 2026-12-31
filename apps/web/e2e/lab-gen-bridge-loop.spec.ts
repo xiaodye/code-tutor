@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 const TURN_ID_1 = '22222222-2222-4222-8222-222222222222';
@@ -42,17 +44,10 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
   test('auto-switches stage on lab_generated, syncs snapshot quietly, and triggers proactive live milestone guidance', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
     const snapshotPatchPayloads: unknown[] = [];
     const turnRequests: Array<Record<string, unknown>> = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
 
     await page.route('**/api/health', async (route) => {
       await route.fulfill({
@@ -69,27 +64,39 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
       });
     });
 
+    const createdSession = {
+      id: SESSION_ID,
+      title: '新学习会话',
+      activeLabId: null,
+      modelProvider: 'anthropic',
+      modelName: 'claude-sonnet-4-5',
+      createdAt: '2026-12-31T00:00:00.000Z',
+      updatedAt: '2026-12-31T00:00:00.000Z',
+    };
+    let sessionCreated = false;
+
     await page.route('**/api/sessions', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ sessions: [] }),
+          body: JSON.stringify({ sessions: sessionCreated ? [createdSession] : [] }),
         });
         return;
       }
+      sessionCreated = true;
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({
-          id: SESSION_ID,
-          title: '新学习会话',
-          activeLabId: null,
-          modelProvider: 'anthropic',
-          modelName: 'claude-sonnet-4-5',
-          createdAt: '2026-12-31T00:00:00.000Z',
-          updatedAt: '2026-12-31T00:00:00.000Z',
-        }),
+        body: JSON.stringify(createdSession),
+      });
+    });
+
+    await page.route(`**/api/sessions/${SESSION_ID}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ session: createdSession, lesson: null, turns: [], labs: [] }),
       });
     });
 
@@ -210,7 +217,7 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
       });
     });
 
-    // Start on /memory to verify auto-switch back to / when lab_generated arrives
+    // Start on /memory, then configure a model so a live session is created before generating the lab
     await page.goto('/memory');
     await expect(page.getByTestId('memory-graph-root')).toBeVisible();
 
@@ -222,7 +229,7 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
     await page.getByTestId('chat-input').fill('帮我生成一个二分查找交互课件');
     await page.getByTestId('chat-send-btn').click();
 
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_ID}$`));
     await expect(page.getByTestId('lab-history-bar')).toContainText('二分查找实时生成课件');
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');

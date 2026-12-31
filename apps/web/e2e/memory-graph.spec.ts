@@ -1,18 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 test.describe('FSRS Knowledge Graph & React Flow visualization', () => {
   test('renders prebuilt red/amber/green CS DAG, opens evidence chain drawer, and persists manual mastery override', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
 
     // Stateful deterministic mock at the outermost HTTP seam (simulates live PG persistence)
     const graphState = {
