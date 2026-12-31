@@ -6,7 +6,7 @@ export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-EXPECTED_SHA="${1:-}"
+EXPECTED_SHA="${1:-${EXPECTED_SHA:-}}"
 WEB_PORT="${WEB_PORT:-7303}"
 BASE_URL="${BASE_URL:-http://127.0.0.1:${WEB_PORT}}"
 HEALTH_URL="${BASE_URL}/api/health"
@@ -72,6 +72,8 @@ fi
 
 echo "==> Building and restarting containers (gateway / web / server / worker)"
 docker compose --profile deploy up -d --build --remove-orphans
+# server/web 重建后容器 IP 会变化，Nginx 在启动时解析 upstream 域名；重启 gateway 刷新 DNS。
+docker compose --profile deploy restart gateway
 
 echo "==> Waiting for ${HEALTH_URL} and ${WEB_URL} to report healthy..."
 for i in $(seq 1 60); do
