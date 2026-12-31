@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(currentDir, '..');
@@ -37,5 +38,17 @@ ensureCopy(
   resolve(nodeModulesDir, 'chart.js/dist/chart.umd.min.js'),
   resolve(vendorOutDir, 'chartjs/chart.umd.min.js'),
 );
+
+// 4. Three.js 核心 + OrbitControls + CSS2DRenderer/CSS2DObject（单文件压缩经典脚本，暴露 window.THREE）
+await build({
+  entryPoints: [resolve(currentDir, 'three-vendor-entry.js')],
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['es2020'],
+  minify: true,
+  legalComments: 'none',
+  outfile: resolve(vendorOutDir, 'three/three.min.js'),
+});
 
 console.log(`[sync-vendor-assets] Offline sandbox assets synced to ${vendorOutDir}`);
