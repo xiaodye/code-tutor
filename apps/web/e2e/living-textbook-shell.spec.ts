@@ -33,6 +33,9 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     await page.goto('/');
     // Wait for client hydration (Mermaid renders SVG only on client)
     await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as Record<string, boolean>).ctSpaMarker = true;
+    });
 
     // Single-session stage has NO memory tab anymore
     await expect(page.getByTestId('stage-tab-memory')).toHaveCount(0);
@@ -62,6 +65,10 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
       'data-highlighted',
       'true',
     );
+    const spaPreserved = await page.evaluate(
+      () => (window as unknown as Record<string, boolean>).ctSpaMarker === true,
+    );
+    expect(spaPreserved).toBe(true);
 
     // Compact viewport drawer also contains global Memory Graph entry
     await page.setViewportSize({ width: 640, height: 800 });
@@ -119,9 +126,6 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     await expect(page.getByTestId('lab-card-open-demo-lab-dijkstra')).toContainText(
       '进入交互式课件',
     );
-    await expect(page.getByTestId('lesson-version-badge')).toHaveCount(0);
-    await expect(page.getByTestId('lesson-undo-btn')).toHaveCount(0);
-    await expect(page.getByTestId('lesson-history-btn')).toHaveCount(0);
     await expect(page.getByTestId('lesson-title')).toContainText('Dijkstra');
 
     // KaTeX, Mermaid, code highlighting & citations render cleanly

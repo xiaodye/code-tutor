@@ -1,4 +1,4 @@
-import type { LlmStreamPort } from '@code-tutor/shared';
+import { streamSimple } from '@mariozechner/pi-ai';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { DatabaseClient } from './db/client.js';
@@ -25,6 +25,7 @@ import { createMemoryService } from './services/memory.service.js';
 import { createModelConfigService } from './services/model-config.service.js';
 import { createResearchService, type ResearchServiceDeps } from './services/research.service.js';
 import { createTutorService } from './services/tutor.service.js';
+import type { PiStreamFnFactory } from './agent/pi-stream.js';
 
 /** 组装 Hono 应用实例所需的外部基础设施与最外层 LLM/网络 Seam 依赖 */
 export interface AppDependencies {
@@ -36,8 +37,8 @@ export interface AppDependencies {
   encryptionKey: Buffer;
   /** 可选额外允许的 CORS Origin 列表 */
   corsOrigins?: string[];
-  /** 可选最外层 LLM 流式调用端口（集成测试中注入 Fake Stream） */
-  llm?: LlmStreamPort;
+  /** 可选按业务场景返回 pi-ai 原生 StreamFn 的工厂（测试注入 Fake，生产默认 streamSimple） */
+  streamFnFactory?: PiStreamFnFactory;
   /** 可选覆盖课件生成与原地修改单次超时（毫秒，默认 90000） */
   labGenTimeoutMs?: number;
   /** 可选覆盖课件单次自修复超时（毫秒） */
@@ -110,10 +111,13 @@ export function createApp(deps: AppDependencies) {
   const ledgerService = createLedgerService(deps.database);
   const sessionRepo = createSessionRepository(deps.database);
   const sseBus = createSseEventBus(deps.redis);
+  const streamFnFactory: PiStreamFnFactory =
+    deps.streamFnFactory ??
+    (() => (model, context, options) => streamSimple(model, context, options));
   const labService = createLabService({
     sessionRepo,
     ledgerService,
-    llm: deps.llm,
+    streamFnFactory,
     labGenTimeoutMs: deps.labGenTimeoutMs,
     healTimeoutMs: deps.healTimeoutMs,
   });
@@ -125,7 +129,7 @@ export function createApp(deps: AppDependencies) {
     labService,
     researchService,
     sseBus,
-    llm: deps.llm,
+    streamFnFactory,
   });
 
   app.route('/api', createHealthRoutes(healthService));

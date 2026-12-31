@@ -8,11 +8,8 @@ import { createIntegrationTestContext } from './harness.js';
 describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', () => {
   const ctx = createIntegrationTestContext([
     {
-      chunks: [
-        { type: 'text_delta', text: '这是隔离测试回复' },
-        { type: 'usage', inputTokens: 40, outputTokens: 20 },
-        { type: 'done' },
-      ],
+      text: '这是隔离测试回复',
+      usage: { input: 40, output: 20 },
     },
   ]);
   const createdUserIds: string[] = [];

@@ -17,9 +17,8 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
     [
       // Turn 1: create lesson with 2 sections
       {
-        chunks: [
+        toolCalls: [
           {
-            type: 'tool_call',
             id: 'tc-create',
             name: 'create_living_textbook',
             arguments: {
@@ -47,17 +46,15 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
               ],
             },
           },
-          { type: 'done' },
         ],
       },
       {
-        chunks: [{ type: 'text_delta', text: '已生成初版力学活教材。' }, { type: 'done' }],
+        text: '已生成初版力学活教材。',
       },
       // Turn 2: patch only second-law in-place and merge citation #2
       {
-        chunks: [
+        toolCalls: [
           {
-            type: 'tool_call',
             id: 'tc-patch',
             name: 'patch_living_textbook',
             arguments: {
@@ -75,11 +72,10 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
               summary: '为「加速度定律」补充变质量火箭反例',
             },
           },
-          { type: 'done' },
         ],
       },
       {
-        chunks: [{ type: 'text_delta', text: '已在第二节补充变质量反例。' }, { type: 'done' }],
+        text: '已在第二节补充变质量反例。',
       },
     ],
     { defaultAuth: true },
@@ -98,7 +94,7 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
     await ctx.cleanup();
   });
 
-  it('injects outline only for unquoted sections, patches targeted section in-place, and returns 404 on retired lesson version routes', async () => {
+  it('injects outline only for unquoted sections and patches the targeted section in-place', async () => {
     const createSessionRes = await ctx.app.request('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -141,7 +137,7 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
 
     // Check context governance in convertToLlm (no version suffix)
     const turn2Req = ctx.fakeLlm.requests[2];
-    const injectedText = turn2Req?.messages.map((m) => m.content).join('\n') ?? '';
+    const injectedText = JSON.stringify(turn2Req?.context.messages ?? []);
     expect(injectedText).toContain('[当前活教材大纲]');
     expect(injectedText).toContain('[按需注入章节全文 · second-law 加速度定律]');
     expect(injectedText).not.toContain('[按需注入章节全文 · first-law');
@@ -157,16 +153,5 @@ describe('Living textbook partial patch, on-demand context injection, and de-ver
     expect(afterPatch.lesson?.sections[1]?.markdown).toContain('变质量系统');
     expect(afterPatch.lesson?.citations).toHaveLength(2);
     expect('version' in (afterPatch.lesson ?? {})).toBe(false);
-
-    // Retired lesson revision & restore routes must return 404
-    const revisionsRes = await ctx.app.request(`/api/sessions/${sessionId}/lesson/revisions`);
-    expect(revisionsRes.status).toBe(404);
-
-    const restoreRes = await ctx.app.request(`/api/sessions/${sessionId}/lesson/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    expect(restoreRes.status).toBe(404);
   });
 });

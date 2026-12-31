@@ -59,21 +59,18 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       [
         // Step 1: agent calls web_search
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-search',
               name: 'web_search',
               arguments: { query: '复利 72 法则' },
             },
-            { type: 'done' },
           ],
         },
         // Step 2: agent calls create_living_textbook with an anchored core lab
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-lesson',
               name: 'create_living_textbook',
               arguments: {
@@ -110,23 +107,16 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
                 },
               },
             },
-            { type: 'done' },
           ],
         },
         // Step 3: isolated pi-ai subcall returns HTML for placeholder lab
         {
-          chunks: [{ type: 'text_delta', text: GENERATED_LAB_HTML }, { type: 'done' }],
+          text: GENERATED_LAB_HTML,
         },
         // Step 4: main tutor replies with concise 2-sentence conversational guidance
         {
-          chunks: [
-            {
-              type: 'text_delta',
-              text: '我已在右侧为你整理好《复利与 72 法则》活教材，并正在准备配套交互曲线。先读第一小节，猜猜年利率 8% 大约几年翻倍？',
-            },
-            { type: 'usage', inputTokens: 120, outputTokens: 42 },
-            { type: 'done' },
-          ],
+          text: '我已在右侧为你整理好《复利与 72 法则》活教材，并正在准备配套交互曲线。先读第一小节，猜猜年利率 8% 大约几年翻倍？',
+          usage: { input: 120, output: 42 },
         },
       ],
       {
@@ -181,9 +171,9 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       expect(types.indexOf('lab_placeholder_created')).toBeLessThan(types.indexOf('lab_generated'));
 
       // Verify architectural invariant: full HTML NEVER enters main tutor LLM requests!
-      const tutorRequests = ctx.fakeLlm.requests.filter((r) => r.purpose !== 'lab_generate');
+      const tutorRequests = ctx.fakeLlm.requests.filter((r) => r.scene !== 'lab_generate');
       for (const req of tutorRequests) {
-        const serialized = JSON.stringify(req.messages);
+        const serialized = JSON.stringify(req.context.messages);
         expect(serialized).not.toContain('Compound Interest Lab v1');
         expect(serialized).not.toContain('<!doctype html>');
       }
@@ -221,39 +211,31 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
   });
 
   it('pushes lesson_stream_delta during tool-argument streaming (before tool execution) and records per-step ledger scenes', async () => {
-    const fullArgs = JSON.stringify({
+    const toolArguments = {
       title: '布朗运动入门',
       discipline: '物理学',
       sections: [
         { sectionId: 'random-walk', title: '随机游走', markdown: 'AAAA-first-section-body' },
         { sectionId: 'diffusion', title: '扩散方程', markdown: 'BBBB-second-section-body' },
       ],
-    });
-    // Split args JSON into small fragments to emulate provider streaming
-    const fragments: string[] = [];
-    for (let i = 0; i < fullArgs.length; i += 12) fragments.push(fullArgs.slice(i, i + 12));
+    };
 
     const ctx = createIntegrationTestContext(
       [
         {
-          delayMs: 3,
-          chunks: [
-            ...fragments.map((argsDelta) => ({
-              type: 'tool_call_delta' as const,
+          toolCalls: [
+            {
               id: 'tc-stream',
               name: 'create_living_textbook',
-              argsDelta,
-            })),
-            { type: 'usage', inputTokens: 300, outputTokens: 700 },
-            { type: 'done' },
+              arguments: toolArguments,
+              argumentChunkSize: 4,
+            },
           ],
+          usage: { input: 300, output: 700 },
         },
         {
-          chunks: [
-            { type: 'text_delta', text: '先读第一节。' },
-            { type: 'usage', inputTokens: 50, outputTokens: 10 },
-            { type: 'done' },
-          ],
+          text: '先读第一节。',
+          usage: { input: 50, output: 10 },
         },
       ],
       {
@@ -324,9 +306,8 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     const ctx = createIntegrationTestContext(
       [
         {
-          chunks: [
+          toolCalls: [
             {
-              type: 'tool_call',
               id: 'tc-lesson-abort',
               name: 'create_living_textbook',
               arguments: {
@@ -346,20 +327,16 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
                 },
               },
             },
-            { type: 'done' },
           ],
         },
         // Slow isolated subcall that gets aborted
         {
           delayMs: 250,
-          chunks: [
-            { type: 'text_delta', text: '<html><body>too slow</body></html>' },
-            { type: 'done' },
-          ],
+          text: '<html><body>too slow</body></html>',
         },
         {
           delayMs: 250,
-          chunks: [{ type: 'text_delta', text: 'should not finish' }, { type: 'done' }],
+          text: 'should not finish',
         },
       ],
       {

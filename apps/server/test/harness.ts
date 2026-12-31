@@ -1,4 +1,4 @@
-import { createFakeLlmStream, type FakeLlmScriptStep } from '../src/agent/llm-seam.js';
+import { createFakePiStream, type FakePiScriptStep } from './fake-pi-stream.js';
 import { createApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { createDatabaseClient, type DatabaseClient } from '../src/db/client.js';
@@ -36,7 +36,7 @@ export interface IntegrationTestContext {
   database: DatabaseClient;
   redis: RedisClient;
   redisUrl: string;
-  fakeLlm: ReturnType<typeof createFakeLlmStream>;
+  fakeLlm: ReturnType<typeof createFakePiStream>;
   /** 注册或登录测试用户并返回 Cookie，供受保护接口集成测试使用 */
   authenticate: (email?: string, password?: string) => Promise<TestAuthSession>;
   /** 为指定测试用户保存加密模型配置 */
@@ -55,7 +55,7 @@ function extractSessionCookie(res: Response): string {
 }
 
 export function createIntegrationTestContext(
-  llmScript: FakeLlmScriptStep[] = [],
+  llmScript: FakePiScriptStep[] = [],
   options: IntegrationTestContextOptions = {},
 ): IntegrationTestContext {
   const env = loadEnv({
@@ -64,13 +64,13 @@ export function createIntegrationTestContext(
   });
   const database = createDatabaseClient(env.DATABASE_URL);
   const redis = createRedisClient(env.REDIS_URL);
-  const fakeLlm = createFakeLlmStream(llmScript);
+  const fakeLlm = createFakePiStream(llmScript);
   const app = createApp({
     database,
     redis,
     encryptionKey: parseEncryptionKey(env.APP_ENCRYPTION_KEY),
     corsOrigins: options.corsOrigins,
-    llm: fakeLlm,
+    streamFnFactory: fakeLlm.forScene,
     labGenTimeoutMs: options.labGenTimeoutMs,
     healTimeoutMs: options.healTimeoutMs,
     searxngBaseUrl: options.searxngBaseUrl,

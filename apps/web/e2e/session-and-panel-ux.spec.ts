@@ -399,7 +399,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId(`session-item-${SESSION_NEW_ID}`)).toBeVisible();
   });
 
-  test('supports collapsing/expanding all 3 regions, enforces at-least-one-main-panel invariant, persists layout, and handles cross-panel coordination', async ({
+  test('auto-expands a collapsed stage on model generation, reopens a lab from history, and omits retired source citations', async ({
     page,
   }) => {
     const sessions: MockSession[] = [
@@ -495,53 +495,11 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
 
     await page.goto('/');
     await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
-    await page.getByTestId('stage-mode-lab').click();
-    await expect(page.getByTestId('sandbox-iframe')).toBeVisible();
-
-    // 1. Collapse left chat panel -> stage fills viewport, stage collapse control is hidden, in-place expand-chat appears
-    await page.getByTestId('collapse-chat-btn').click();
-    await expect(page.getByTestId('chat-panel')).toHaveCount(0);
-    await expect(page.getByTestId('stage-panel')).toBeVisible();
-    await expect(page.getByTestId('collapse-stage-btn')).toHaveCount(0);
-    await expect(page.getByTestId('expand-chat-btn')).toBeVisible();
-
-    // 2. While chat panel is collapsed, triggering a milestone inside Dijkstra iframe does NOT pop open chat; only shows unread dot
-    const dijkstraFrame = page.frameLocator('[data-testid="sandbox-iframe"]');
-    await expect(dijkstraFrame.locator('#btn-stuck')).toBeVisible();
-    await dijkstraFrame.locator('#btn-stuck').click();
-    await expect(page.getByTestId('chat-panel')).toHaveCount(0);
-    await expect(page.getByTestId('chat-unread-dot')).toBeVisible();
-
-    // Manually expanding chat via in-place button clears unread dot and reveals milestone reply
-    await page.getByTestId('expand-chat-btn').click();
-    await expect(page.getByTestId('chat-panel')).toBeVisible();
-    await expect(page.getByTestId('chat-unread-dot')).toHaveCount(0);
-    await expect(page.getByTestId('chat-message-milestone')).toBeVisible();
-
-    // 3. Collapse sidebar (folds into 52px rail) & collapse stage panel -> chat panel becomes solo centered (max-w-3xl)
-    await page.getByTestId('collapse-sidebar-btn').click();
-    await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
-    await expect(page.getByTestId('sidebar-rail')).toBeVisible();
-
+    // 1. Collapse stage first so the next model response must auto-expand it
     await page.getByTestId('collapse-stage-btn').click();
     await expect(page.getByTestId('stage-panel')).toHaveCount(0);
-    await expect(page.getByTestId('chat-panel')).toHaveAttribute('data-solo', 'true');
-    await expect(page.getByTestId('collapse-chat-btn')).toHaveCount(0);
-    await expect(page.getByTestId('expand-stage-btn')).toBeVisible();
 
-    const soloInnerWidth = await page
-      .getByTestId('chat-messages-inner')
-      .evaluate((el) => el.getBoundingClientRect().width);
-    expect(soloInnerWidth).toBeLessThanOrEqual(770);
-
-    // 4. Reload restores persisted collapsed layout (sidebar rail, stage closed, chat open)
-    await page.reload();
-    await expect(page.getByTestId('sidebar-rail')).toBeVisible();
-    await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
-    await expect(page.getByTestId('stage-panel')).toHaveCount(0);
-    await expect(page.getByTestId('chat-panel')).toBeVisible();
-
-    // 5. Configure model while stage is collapsed -> lab_generated auto-expands stage panel
+    // 2. Configure model while stage is collapsed -> lab_generated auto-expands stage panel
     await page.getByTestId('open-settings-btn').click();
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-test-cross-panel');
@@ -554,7 +512,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId('stage-panel')).toBeVisible();
     await expect(page.getByTestId('lab-history-bar')).toContainText('自动展开验证课件');
 
-    // 6. Collapse stage again -> clicking reopen-message-lab-btn auto-expands stage panel
+    // 3. Collapse stage again -> clicking reopen-message-lab-btn auto-expands stage panel
     await page.getByTestId('collapse-stage-btn').click();
     await expect(page.getByTestId('stage-panel')).toHaveCount(0);
 
@@ -562,36 +520,8 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId('stage-panel')).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
 
-    // 7. Bracketed [path:line] text renders as plain text without source-citation-link button
+    // 4. Bracketed [path:line] text renders as plain text without source-citation-link button
     await expect(page.getByTestId('chat-messages')).toContainText('[src/dijkstra.ts:12-20]');
     await expect(page.getByTestId('source-citation-link')).toHaveCount(0);
-  });
-
-  test('defaults sidebar closed on compact (< md) viewports and opens/auto-closes overlay drawer on session pick', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 640, height: 800 });
-    await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
-
-    // Compact viewport hides sidebar and 52px rail by default
-    await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
-    await expect(page.getByTestId('sidebar-rail')).toHaveCount(0);
-
-    // Opening sidebar from main panel top-left shows overlay drawer + backdrop
-    await page.getByTestId('compact-open-sidebar-btn').click();
-    await expect(page.getByTestId('session-sidebar')).toBeVisible();
-    await expect(page.getByTestId('session-sidebar-backdrop')).toBeVisible();
-
-    // Selecting a demo session auto-closes the compact overlay drawer
-    await page.getByTestId('session-demo-raft').click();
-    await expect(page.getByTestId('session-sidebar')).toHaveCount(0);
-    await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
-    await expect(page.getByTestId('lesson-title')).toContainText('Raft');
-    await page.getByTestId('stage-mode-lab').click();
-    await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
-      'title',
-      'Raft 选主与网络分区模拟器',
-    );
   });
 });

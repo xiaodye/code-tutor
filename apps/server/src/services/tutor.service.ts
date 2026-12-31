@@ -7,7 +7,6 @@ import type {
   LessonCitation,
   LessonDocument,
   LessonSection,
-  LlmStreamPort,
   LlmUsageScene,
   ResearchStepRecord,
   TurnRecord,
@@ -22,7 +21,7 @@ import {
   type ToolCall,
 } from '@mariozechner/pi-ai';
 import { resolvePiModel } from '../agent/pi-model-factory.js';
-import { createPiStreamFn } from '../agent/pi-stream-adapter.js';
+import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import type { createMemoryRepository } from '../repositories/memory.repository.js';
@@ -68,8 +67,8 @@ export interface TutorServiceDependencies {
   researchService?: ResearchService;
   /** 基于 Redis Stream 的 SSE 事件总线 */
   sseBus: SseEventBus;
-  /** 可选最外层 LLM 测试接缝 */
-  llm?: LlmStreamPort;
+  /** 按业务场景返回 pi-ai 原生 StreamFn 的工厂 */
+  streamFnFactory: PiStreamFnFactory;
 }
 
 interface ActiveTurnHandle {
@@ -458,7 +457,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       };
 
       const model = resolvePiModel(input.modelConfig);
-      const streamFn = createPiStreamFn(deps.llm, 'tutor');
+      const streamFn = deps.streamFnFactory('tutor');
 
       const generateLabParams = Type.Object({
         title: Type.String({ description: '课件标题' }),
