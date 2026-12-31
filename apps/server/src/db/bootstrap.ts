@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS learning_turns (
 
 ALTER TABLE learning_turns ADD COLUMN IF NOT EXISTS research_steps JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE learning_turns ADD COLUMN IF NOT EXISTS change_cards JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE learning_turns ADD COLUMN IF NOT EXISTS selection_quote JSONB;
 
 CREATE INDEX IF NOT EXISTS learning_turns_session_created_idx
   ON learning_turns (session_id, created_at);

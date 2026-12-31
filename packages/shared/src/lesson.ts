@@ -154,3 +154,39 @@ export const LessonStreamDeltaSchema = z.object({
 });
 /** 活教材流式增量负载 */
 export type LessonStreamDelta = z.infer<typeof LessonStreamDeltaSchema>;
+
+/** 划词或选段落追问附带的活教材引用上下文 Schema */
+export const LessonSelectionQuoteSchema = z.object({
+  /** 引用所属章节 sectionId */
+  sectionId: z.string().min(1).max(120),
+  /** 引用所属章节标题 */
+  sectionTitle: z.string().min(1).max(200),
+  /** 选中的原文片段（最多 1500 字符） */
+  excerpt: z.string().min(1).max(1500),
+  /** 快捷意图（ask=问私教，example=补充举例） */
+  intent: z.enum(['ask', 'example']).default('ask'),
+});
+/** 划词引用上下文 */
+export type LessonSelectionQuote = z.infer<typeof LessonSelectionQuoteSchema>;
+
+/** 活教材撤销或恢复指定历史修订版本入参 Schema */
+export const RestoreLessonRevisionInputSchema = z.object({
+  /** 可选目标历史版本号；省略时默认一键回退至上一版本 */
+  version: z.number().int().positive().optional(),
+});
+/** 恢复活教材历史版本入参 */
+export type RestoreLessonRevisionInput = z.infer<typeof RestoreLessonRevisionInputSchema>;
+
+/** 活教材撤销/恢复响应 Schema */
+export const RestoreLessonRevisionResponseSchema = z.object({
+  /** 恢复后的最新活教材文档 */
+  lesson: LessonDocumentSchema,
+  /** 新写入的撤销修订摘要 */
+  revision: LessonRevisionSummarySchema,
+  /** 全部修订历史摘要列表（按版本号倒序） */
+  revisions: z.array(LessonRevisionSummarySchema),
+  /** 受影响的章节 sectionId 列表 */
+  affectedSectionIds: z.array(z.string()),
+});
+/** 活教材撤销/恢复响应 */
+export type RestoreLessonRevisionResponse = z.infer<typeof RestoreLessonRevisionResponseSchema>;

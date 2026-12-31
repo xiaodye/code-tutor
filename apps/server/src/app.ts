@@ -82,7 +82,7 @@ export function createApp(deps: AppDependencies) {
 
   app.route('/api', createHealthRoutes(healthService));
   app.route('/api', createMemoryRoutes(memoryService));
-  app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
+  app.route('/api', createSessionRoutes({ sessionRepo, lessonRepo, tutorService, sseBus }));
   app.route('/api', createLabRoutes(labService));
 
   return app;

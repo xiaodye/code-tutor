@@ -1,12 +1,14 @@
 import {
   CreateSessionInputSchema,
   CreateTurnInputSchema,
+  RestoreLessonRevisionInputSchema,
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { formatSseFrame, isTerminalSsePayload, type SseEventBus } from '../redis/sse-bus.js';
+import { LessonNotFoundError, type LessonRepository } from '../repositories/lesson.repository.js';
 import {
   SessionNotFoundError,
   type SessionRepository,
@@ -140,6 +142,7 @@ function createTurnSseResponse(
  */
 export function createSessionRoutes(deps: {
   sessionRepo: SessionRepository;
+  lessonRepo?: LessonRepository;
   tutorService: TutorService;
   sseBus: SseEventBus;
 }) {
@@ -201,6 +204,39 @@ export function createSessionRoutes(deps: {
     }
     return c.json({ deleted: true, id }, 200);
   });
+
+  router.post(
+    '/sessions/:id/lesson/restore',
+    zValidator('json', RestoreLessonRevisionInputSchema),
+    async (c) => {
+      const id = c.req.param('id');
+      if (!UuidParamSchema.safeParse(id).success) {
+        return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
+      }
+      if (!deps.lessonRepo) {
+        return c.json({ code: 'LESSON_UNAVAILABLE', message: '活教材存储服务未启用。' }, 503);
+      }
+      try {
+        const input = c.req.valid('json');
+        const restored = await deps.lessonRepo.restoreRevision(id, input.version);
+        const revisions = await deps.lessonRepo.listRevisions(id);
+        return c.json(
+          {
+            lesson: restored.lesson,
+            revision: restored.revision,
+            revisions,
+            affectedSectionIds: restored.affectedSectionIds,
+          },
+          200,
+        );
+      } catch (err) {
+        if (err instanceof LessonNotFoundError) {
+          return c.json({ code: err.code, message: err.message }, 404);
+        }
+        throw err;
+      }
+    },
+  );
 
   router.post('/sessions/:id/turns', zValidator('json', CreateTurnInputSchema), async (c) => {
     const id = c.req.param('id');

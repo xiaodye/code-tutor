@@ -35,6 +35,7 @@ const SOCRATIC_SYSTEM_PROMPT = `你是 CodeTutor 通用全学科研究型活教�
 const TOOL_LABELS: Record<string, string> = {
   generate_interactive_lab: '正在生成交互式实验课件...',
   create_living_textbook: '正在编写活教材...',
+  patch_living_textbook: '正在局部修订活教材...',
   web_search: '正在自主联网检索资料...',
   fetch_webpage: '正在精读目标网页正文...',
 };
@@ -170,6 +171,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         labId: effectiveLabId,
         milestoneKind: input.milestone?.kind ?? null,
         snapshot: latestSnapshot,
+        selectionQuote: input.selectionQuote ?? null,
       });
 
       const assistantTurn = await deps.sessionRepo.createTurn({
@@ -552,6 +554,108 @@ export function createTutorService(deps: TutorServiceDependencies) {
         };
 
         tools.push(createLessonTool);
+
+        const patchLessonParams = Type.Object({
+          operation: Type.Union([
+            Type.Literal('update_section'),
+            Type.Literal('insert_section'),
+            Type.Literal('append_to_section'),
+            Type.Literal('remove_section'),
+          ]),
+          sectionId: Type.String({ description: '目标章节稳定 sectionId' }),
+          afterSectionId: Type.Optional(
+            Type.String({ description: 'insert_section 时指定插入在哪个章节之后' }),
+          ),
+          title: Type.Optional(Type.String({ description: '修订或新建章节标题' })),
+          level: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)])),
+          markdown: Type.Optional(
+            Type.String({ description: '修订后完整章节正文，或 append_to_section 追加片段' }),
+          ),
+          citations: Type.Optional(
+            Type.Array(
+              Type.Object({
+                index: Type.Number({ minimum: 1 }),
+                title: Type.String(),
+                url: Type.String(),
+                domain: Type.String(),
+                snippet: Type.Optional(Type.String()),
+              }),
+            ),
+          ),
+          summary: Type.String({ description: '面向学习者的简短局部修改摘要' }),
+        });
+
+        const patchLessonTool: AgentTool<typeof patchLessonParams> = {
+          name: 'patch_living_textbook',
+          label: '局部修订活教材',
+          description:
+            '按章节 sectionId 精准局部编辑现有活教材（严禁无故覆写未涉及章节），自动保存修订快照并增量合并引用。',
+          parameters: patchLessonParams,
+          async execute(toolCallId, params) {
+            const patched = await lessonRepo.patchLesson({
+              sessionId,
+              turnId,
+              operation: params.operation,
+              sectionId: params.sectionId,
+              afterSectionId: params.afterSectionId,
+              title: params.title,
+              level: params.level,
+              markdown: params.markdown,
+              citations: params.citations?.map((c) => ({
+                index: Math.max(1, Math.round(c.index)),
+                title: c.title,
+                url: c.url,
+                domain: c.domain,
+                ...(c.snippet ? { snippet: c.snippet } : {}),
+              })),
+              summary: params.summary,
+            });
+            lessonState.current = patched.lesson;
+
+            await deps.sseBus.publish(turnId, sessionId, {
+              type: 'lesson_updated',
+              lesson: patched.lesson,
+              affectedSectionIds: patched.affectedSectionIds,
+              changeKind: patched.changeKind,
+              summary: params.summary,
+            });
+
+            const targetSection = patched.lesson.sections.find(
+              (s) => s.sectionId === params.sectionId,
+            );
+            await emitChangeCard({
+              cardId: `card-${toolCallId}-patch`,
+              targetType: 'lesson',
+              sectionId: targetSection?.sectionId ?? patched.affectedSectionIds[0],
+              sectionTitle: targetSection?.title,
+              version: patched.lesson.version,
+              summary: params.summary,
+              changeKind: patched.changeKind,
+            });
+
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    lessonId: patched.lesson.id,
+                    version: patched.lesson.version,
+                    operation: params.operation,
+                    affectedSectionIds: patched.affectedSectionIds,
+                    note: '已在右侧活教材完成局部修订并保留撤销快照。请在左侧对话仅输出 2~3 句口语化解释，勿复述整段正文！',
+                  }),
+                },
+              ],
+              details: {
+                lessonId: patched.lesson.id,
+                version: patched.lesson.version,
+                operation: params.operation,
+              },
+            };
+          },
+        };
+
+        tools.push(patchLessonTool);
       }
 
       if (deps.researchService) {
@@ -644,16 +748,21 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       const detectedUrls = extractUrlsFromText(ctx.userContent);
 
-      // 预拉取当前薄弱/待复习概念节点供 convertToLlm 注入个性化教学上下文
-      const weakConceptSummary = await deps.memoryRepo
-        .listGraph()
-        .then((graph) =>
-          graph.nodes
-            .filter((node) => node.mastery === 'red')
-            .slice(0, 5)
-            .map((node) => `${node.title}(${node.slug}): ${node.notes || '待巩固'}`),
-        )
-        .catch(() => [] as string[]);
+      // 预拉取当前薄弱/待复习概念节点与当前活教材大纲供 convertToLlm 按需注入
+      const [weakConceptSummary, currentLesson] = await Promise.all([
+        deps.memoryRepo
+          .listGraph()
+          .then((graph) =>
+            graph.nodes
+              .filter((node) => node.mastery === 'red')
+              .slice(0, 5)
+              .map((node) => `${node.title}(${node.slug}): ${node.notes || '待巩固'}`),
+          )
+          .catch(() => [] as string[]),
+        deps.lessonRepo
+          ? deps.lessonRepo.getBySessionId(sessionId).catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
       const agent = new Agent({
         sessionId,
@@ -692,6 +801,48 @@ export function createTutorService(deps: TutorServiceDependencies) {
           if (detectedUrls.length > 0) {
             contextLines.push(
               `[用户贴入的参考链接] ${detectedUrls.join(', ')}（可优先调用 fetch_webpage 抓取研读）`,
+            );
+          }
+          // 上下文治理：默认仅注入活教材精简目录大纲；仅当划词引用或显式提及章节时按需注入该章节全文
+          if (currentLesson && currentLesson.sections.length > 0) {
+            const outline = currentLesson.sections.map((sec, idx) => {
+              const firstLine =
+                sec.markdown
+                  .split('\n')
+                  .map((l) => l.trim())
+                  .find((l) => l.length > 0)
+                  ?.slice(0, 60) ?? '';
+              return `§${idx + 1} [${sec.sectionId}] ${sec.title} — ${firstLine}`;
+            });
+            contextLines.push(
+              `[当前活教材大纲 v${currentLesson.version}] 《${currentLesson.title}》\n${outline.join('\n')}`,
+            );
+
+            const targetSectionIds = new Set<string>();
+            if (input.selectionQuote?.sectionId) {
+              targetSectionIds.add(input.selectionQuote.sectionId);
+            }
+            const lowerUser = ctx.userContent.toLowerCase();
+            for (const sec of currentLesson.sections) {
+              if (
+                lowerUser.includes(sec.sectionId.toLowerCase()) ||
+                ctx.userContent.includes(sec.title)
+              ) {
+                targetSectionIds.add(sec.sectionId);
+              }
+            }
+            for (const targetId of targetSectionIds) {
+              const targetSec = currentLesson.sections.find((s) => s.sectionId === targetId);
+              if (targetSec) {
+                contextLines.push(
+                  `[按需注入章节全文 · ${targetSec.sectionId} ${targetSec.title}]\n${targetSec.markdown}`,
+                );
+              }
+            }
+          }
+          if (input.selectionQuote) {
+            contextLines.push(
+              `[用户划词引用 · ${input.selectionQuote.sectionTitle} (${input.selectionQuote.sectionId}) · 意图=${input.selectionQuote.intent}] "${input.selectionQuote.excerpt}"`,
             );
           }
 
@@ -761,17 +912,19 @@ export function createTutorService(deps: TutorServiceDependencies) {
               ? `已生成交互课件「${labState.current.title}」`
               : event.toolName === 'create_living_textbook' && lessonState.current
                 ? `已生成活教材《${lessonState.current.title}》（${lessonState.current.sections.length} 章）`
-                : event.toolName === 'web_search' && matchingStep
-                  ? matchingStep.status === 'done'
-                    ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
-                    : `检索已降级：${matchingStep.queryOrUrl}`
-                  : event.toolName === 'fetch_webpage' && matchingStep
+                : event.toolName === 'patch_living_textbook' && lessonState.current
+                  ? `已局部修订活教材（v${lessonState.current.version}）`
+                  : event.toolName === 'web_search' && matchingStep
                     ? matchingStep.status === 'done'
-                      ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
-                      : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
-                    : event.isError
-                      ? `工具 ${event.toolName} 执行失败`
-                      : `已完成 ${event.toolName}`;
+                      ? `检索完成：${matchingStep.queryOrUrl}（${matchingStep.resultCount ?? 0} 条）`
+                      : `检索已降级：${matchingStep.queryOrUrl}`
+                    : event.toolName === 'fetch_webpage' && matchingStep
+                      ? matchingStep.status === 'done'
+                        ? `已研读：${matchingStep.title ?? matchingStep.domain ?? matchingStep.queryOrUrl}`
+                        : `跳过来源：${matchingStep.domain ?? matchingStep.queryOrUrl}`
+                      : event.isError
+                        ? `工具 ${event.toolName} 执行失败`
+                        : `已完成 ${event.toolName}`;
           toolCalls.push({
             toolCallId: event.toolCallId,
             toolName: event.toolName,

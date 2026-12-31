@@ -11,6 +11,7 @@ import {
   PanelLeft,
   PanelLeftOpen,
   PanelRightClose,
+  Undo2,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { getDemoLesson } from '../demos/demo-lessons';
@@ -54,6 +55,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
     activeDemo,
     activeLab,
     sessionLesson,
+    undoLessonRevision,
     stageMode,
     setStageMode,
     lessonTocOpen,
@@ -257,6 +259,23 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                {!isMemoryRoute &&
+                activeSessionKind === 'live' &&
+                sessionLesson &&
+                sessionLesson.version > 1 &&
+                effectiveStageMode !== 'lab' ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-testid="lesson-undo-btn"
+                    onPress={() => void undoLessonRevision()}
+                    className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-[var(--ct-text-2)] hover:text-[var(--ct-text)]"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>撤销本次修改</span>
+                  </Button>
+                ) : null}
+
                 {!isMemoryRoute && effectiveStageMode !== 'lab' ? (
                   <Button
                     isIconOnly

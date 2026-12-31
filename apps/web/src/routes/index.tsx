@@ -46,6 +46,9 @@ function LivingTextbookStage() {
     sessionLabs,
     activeLab,
     sessionLesson,
+    recentLessonChange,
+    clearRecentLessonChange,
+    setPendingSelectionQuote,
     selectLab,
     healing,
     handleSandboxRuntimeError,
@@ -316,6 +319,9 @@ function LivingTextbookStage() {
             onSectionScrolled={clearScrollToSection}
             onOpenLab={handleOpenLab}
             onSplitLab={handleSplitLab}
+            recentChange={activeSessionKind === 'live' ? recentLessonChange : null}
+            onDismissRecentChange={clearRecentLessonChange}
+            onQuoteSelection={activeSessionKind === 'live' ? setPendingSelectionQuote : undefined}
           />
         ) : (
           renderLiveEmptyLesson()
@@ -341,6 +347,11 @@ function LivingTextbookStage() {
                 onSectionScrolled={clearScrollToSection}
                 onOpenLab={handleOpenLab}
                 onSplitLab={handleSplitLab}
+                recentChange={activeSessionKind === 'live' ? recentLessonChange : null}
+                onDismissRecentChange={clearRecentLessonChange}
+                onQuoteSelection={
+                  activeSessionKind === 'live' ? setPendingSelectionQuote : undefined
+                }
               />
             ) : (
               renderLiveEmptyLesson()

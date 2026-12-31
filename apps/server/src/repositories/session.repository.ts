@@ -5,6 +5,7 @@ import type {
   InteractiveLabStatus,
   LearningSession,
   LessonChangeCard,
+  LessonSelectionQuote,
   MilestoneKind,
   ModelProvider,
   ResearchStepRecord,
@@ -110,6 +111,7 @@ function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
     toolCalls: row.toolCalls ?? [],
     researchSteps: row.researchSteps ?? [],
     changeCards: row.changeCards ?? [],
+    selectionQuote: row.selectionQuote ?? null,
     labId: row.labId ?? null,
     milestoneKind: toMilestoneKind(row.milestoneKind),
     snapshot: row.snapshot ?? null,
@@ -321,6 +323,7 @@ export function createSessionRepository(database: DatabaseClient) {
       labId?: string | null;
       milestoneKind?: MilestoneKind | null;
       snapshot?: BridgeSnapshot | null;
+      selectionQuote?: LessonSelectionQuote | null;
     }): Promise<TurnRecord> {
       const [inserted] = await db
         .insert(learningTurns)
@@ -333,6 +336,7 @@ export function createSessionRepository(database: DatabaseClient) {
           labId: input.labId ?? null,
           milestoneKind: input.milestoneKind ?? null,
           snapshot: input.snapshot ?? null,
+          selectionQuote: input.selectionQuote ?? null,
         })
         .returning();
       if (!inserted) throw new Error('Failed to insert learning turn');

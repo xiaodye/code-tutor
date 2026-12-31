@@ -226,6 +226,132 @@ export function createLessonRepository(database: DatabaseClient) {
     },
 
     /**
+     * 对活教材执行原子化章节局部 Patch（严禁覆写未涉及章节），并自动保存修订快照。
+     * @param input 局部编辑操作、目标章节与可选增量来源引用
+     * @returns 更新后的活教材文档、新修订摘要与受影响章节 ID 列表
+     */
+    async patchLesson(input: {
+      sessionId: string;
+      turnId?: string | null;
+      operation: 'update_section' | 'insert_section' | 'append_to_section' | 'remove_section';
+      sectionId: string;
+      afterSectionId?: string;
+      title?: string;
+      level?: 1 | 2 | 3;
+      markdown?: string;
+      citations?: LessonCitation[];
+      summary: string;
+    }): Promise<{
+      lesson: LessonDocument;
+      revision: LessonRevisionSummary;
+      affectedSectionIds: string[];
+      changeKind: LessonChangeKind;
+    }> {
+      const existing = await this.getBySessionId(input.sessionId);
+      if (!existing) {
+        throw new LessonNotFoundError(`会话 ${input.sessionId} 尚无活教材文档，请先创建初版教材`);
+      }
+
+      const nextSections: LessonSection[] = [...existing.sections];
+      let changeKind: LessonChangeKind = 'updated';
+      let affectedSectionIds: string[] = [input.sectionId];
+
+      if (input.operation === 'update_section') {
+        const idx = nextSections.findIndex((s) => s.sectionId === input.sectionId);
+        if (idx < 0) {
+          throw new LessonNotFoundError(`未找到目标章节：${input.sectionId}`);
+        }
+        const target = nextSections[idx]!;
+        nextSections[idx] = {
+          ...target,
+          ...(input.title ? { title: input.title } : {}),
+          ...(input.level ? { level: input.level } : {}),
+          markdown: input.markdown ?? target.markdown,
+        };
+        changeKind = 'updated';
+      } else if (input.operation === 'append_to_section') {
+        const idx = nextSections.findIndex((s) => s.sectionId === input.sectionId);
+        if (idx < 0) {
+          throw new LessonNotFoundError(`未找到目标章节：${input.sectionId}`);
+        }
+        const target = nextSections[idx]!;
+        const addition = (input.markdown ?? '').trim();
+        nextSections[idx] = {
+          ...target,
+          markdown: addition ? `${target.markdown.trimEnd()}\n\n${addition}` : target.markdown,
+        };
+        changeKind = 'appended';
+      } else if (input.operation === 'insert_section') {
+        const newSection: LessonSection = {
+          sectionId: input.sectionId,
+          title: input.title ?? input.sectionId,
+          level: input.level ?? 2,
+          markdown: input.markdown ?? '',
+        };
+        if (input.afterSectionId) {
+          const afterIdx = nextSections.findIndex((s) => s.sectionId === input.afterSectionId);
+          if (afterIdx >= 0) {
+            nextSections.splice(afterIdx + 1, 0, newSection);
+          } else {
+            nextSections.push(newSection);
+          }
+        } else {
+          nextSections.push(newSection);
+        }
+        changeKind = 'inserted';
+      } else if (input.operation === 'remove_section') {
+        const idx = nextSections.findIndex((s) => s.sectionId === input.sectionId);
+        if (idx < 0) {
+          throw new LessonNotFoundError(`未找到待删除章节：${input.sectionId}`);
+        }
+        if (nextSections.length <= 1) {
+          throw new Error('活教材至少需保留 1 个章节');
+        }
+        nextSections.splice(idx, 1);
+        changeKind = 'removed';
+        affectedSectionIds = [];
+      }
+
+      // 增量合并新增参考来源（按 URL 去重）
+      const nextCitations: LessonCitation[] = [...existing.citations];
+      const existingUrls = new Set(nextCitations.map((c) => c.url));
+      let nextIndex = nextCitations.reduce((max, item) => Math.max(max, item.index), 0) + 1;
+      for (const cit of input.citations ?? []) {
+        if (!existingUrls.has(cit.url)) {
+          existingUrls.add(cit.url);
+          nextCitations.push({
+            index: cit.index >= nextIndex ? cit.index : nextIndex,
+            title: cit.title,
+            url: cit.url,
+            domain: cit.domain,
+            ...(cit.snippet ? { snippet: cit.snippet } : {}),
+          });
+          nextIndex = Math.max(nextIndex, cit.index) + 1;
+        }
+      }
+
+      const saved = await this.saveLessonWithRevision({
+        sessionId: input.sessionId,
+        turnId: input.turnId ?? null,
+        title: existing.title,
+        subtitle: existing.subtitle ?? null,
+        discipline: existing.discipline ?? null,
+        sections: nextSections,
+        citations: nextCitations,
+        summary: input.summary,
+        affectedSectionIds,
+        changeKind,
+        status: 'ready',
+      });
+
+      return {
+        ...saved,
+        affectedSectionIds,
+        changeKind,
+      };
+    },
+
+    /**
      * 恢复活教材至指定历史版本号（若未传目标版本号则默认回退到上一版本），并写入新的 `undone` 快照保证历史可审计。
      * @param sessionId 会话 UUID
      * @param targetVersion 可选目标历史版本号

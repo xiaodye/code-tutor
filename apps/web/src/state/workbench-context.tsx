@@ -7,12 +7,15 @@ import {
   type LearningSession,
   LearningSessionSchema,
   type LessonChangeCard,
+  type LessonChangeKind,
   type LessonDocument,
   type LessonRevisionSummary,
+  type LessonSelectionQuote,
   type LessonStageMode,
   type ModelConfig,
   ModelConfigSchema,
   type ResearchStepRecord,
+  RestoreLessonRevisionResponseSchema,
   type SandboxEmitMilestoneMessage,
   type SandboxRuntimeErrorMessage,
   type SandboxSyncStateMessage,
@@ -85,6 +88,8 @@ export interface ChatMessage {
   researchSteps?: ResearchStepRecord[];
   /** 本回合产生的活教材或实验变更定位卡列表 */
   changeCards?: LessonChangeCard[];
+  /** 发起本回合时附带的活教材划词引用上下文 */
+  selectionQuote?: LessonSelectionQuote | null;
   /** 本回合关联或生成的交互课件 UUID */
   labId?: string | null;
   /** 是否处于流式输出或被手动中断态 */
@@ -171,7 +176,8 @@ interface WorkbenchContextValue {
   hasUnreadChat: boolean;
   messages: ChatMessage[];
   appendMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
-  sendMessage: (text: string) => Promise<void>;
+  sendMessage: (text: string, options?: { selectionQuote?: LessonSelectionQuote }) => Promise<void>;
+  distillMessageToLesson: (text: string) => Promise<void>;
   isStreaming: boolean;
   stopStreaming: () => Promise<void>;
   totalTokens: number;
@@ -179,6 +185,15 @@ interface WorkbenchContextValue {
   activeLab: InteractiveLab | null;
   sessionLesson: LessonDocument | null;
   lessonRevisions: LessonRevisionSummary[];
+  recentLessonChange: {
+    sectionIds: string[];
+    changeKind: LessonChangeKind;
+    summary: string;
+  } | null;
+  clearRecentLessonChange: () => void;
+  undoLessonRevision: (targetVersion?: number) => Promise<void>;
+  pendingSelectionQuote: LessonSelectionQuote | null;
+  setPendingSelectionQuote: (quote: LessonSelectionQuote | null) => void;
   selectLab: (labId: string | null) => void;
   lastAutoSwitchedLabId: string | null;
   clearAutoSwitchSignal: () => void;
@@ -373,6 +388,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [activeLabId, setActiveLabId] = useState<string | null>(null);
   const [sessionLesson, setSessionLesson] = useState<LessonDocument | null>(null);
   const [lessonRevisions, setLessonRevisions] = useState<LessonRevisionSummary[]>([]);
+  const [recentLessonChange, setRecentLessonChange] = useState<{
+    sectionIds: string[];
+    changeKind: LessonChangeKind;
+    summary: string;
+  } | null>(null);
+  const [pendingSelectionQuote, setPendingSelectionQuoteState] =
+    useState<LessonSelectionQuote | null>(null);
   const [lastAutoSwitchedLabId, setLastAutoSwitchedLabId] = useState<string | null>(null);
   const [healing, setHealing] = useState<LabHealingState>(INITIAL_HEALING);
   const [bridge, setBridge] = useState<BridgeTelemetry>(INITIAL_BRIDGE);
@@ -541,6 +563,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setSessionLabs(detail.labs);
     setSessionLesson(detail.lesson ?? null);
     setLessonRevisions(detail.lessonRevisions ?? []);
+    setRecentLessonChange(null);
+    setPendingSelectionQuoteState(null);
     const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
     setActiveLabId(nextLabId);
     setStageModeState(detail.lesson ? 'reading' : nextLabId ? 'lab' : 'reading');
@@ -563,6 +587,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       toolCalls: turn.toolCalls,
       researchSteps: turn.researchSteps ?? [],
       changeCards: turn.changeCards ?? [],
+      selectionQuote: turn.selectionQuote ?? null,
       labId: turn.labId,
       status: turn.status,
       timestamp: new Date(turn.createdAt).toLocaleTimeString('zh-CN', {
@@ -760,6 +785,23 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         });
       } else if (payload.type === 'lesson_updated') {
         setSessionLesson(payload.lesson);
+        setRecentLessonChange({
+          sectionIds: payload.affectedSectionIds,
+          changeKind: payload.changeKind,
+          summary: payload.summary,
+        });
+        setLessonRevisions((prev) => [
+          {
+            id: `rev-${Date.now()}-${payload.lesson.version}`,
+            version: payload.lesson.version,
+            summary: payload.summary,
+            affectedSectionIds: payload.affectedSectionIds,
+            changeKind: payload.changeKind,
+            turnId: envelope.turnId,
+            createdAt: envelope.timestamp,
+          },
+          ...prev.filter((r) => r.version !== payload.lesson.version),
+        ]);
         openStagePanel();
         setStageModeState((prev) => (prev === 'lab' ? 'reading' : prev));
       } else if (payload.type === 'lesson_change_card') {
@@ -963,6 +1005,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setActiveLabId(null);
     setSessionLesson(null);
     setLessonRevisions([]);
+    setRecentLessonChange(null);
+    setPendingSelectionQuoteState(null);
     setStageModeState('reading');
     setHealing(INITIAL_HEALING);
     setBridge(INITIAL_BRIDGE);
@@ -1184,6 +1228,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       userDisplayText: string;
       message?: string;
       milestone?: SandboxEmitMilestoneMessage;
+      selectionQuote?: LessonSelectionQuote;
     }) => {
       if (!modelConfig) return;
       const sessionId = await ensureLiveSession(modelConfig);
@@ -1201,6 +1246,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           role: options.milestone ? 'milestone' : 'user',
           tag: options.milestone ? `里程碑唤醒 · ${options.milestone.kind}` : undefined,
           text: options.userDisplayText,
+          selectionQuote: options.selectionQuote ?? null,
           timestamp: '刚刚',
         },
         {
@@ -1230,6 +1276,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             modelConfig,
             ...(bridge.snapshot ? { snapshot: bridge.snapshot } : {}),
             ...(activeLabId ? { labId: activeLabId } : {}),
+            ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
             ...(options.milestone
               ? {
                   milestone: {
@@ -1295,12 +1342,62 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  const setPendingSelectionQuote = useCallback(
+    (quote: LessonSelectionQuote | null) => {
+      setPendingSelectionQuoteState(quote);
+      if (quote && !chatOpenRef.current) {
+        updateLayout((prev) => ({ ...prev, chatOpen: true }));
+        setHasUnreadChat(false);
+      }
+    },
+    [updateLayout],
+  );
+
+  const clearRecentLessonChange = useCallback(() => {
+    setRecentLessonChange(null);
+  }, []);
+
+  const undoLessonRevision = useCallback(
+    async (targetVersion?: number) => {
+      if (!activeSessionId || activeSessionKind !== 'live') return;
+      const res = await fetch(`/api/sessions/${activeSessionId}/lesson/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(targetVersion !== undefined ? { version: targetVersion } : {}),
+      });
+      if (!res.ok) return;
+      const restored = RestoreLessonRevisionResponseSchema.parse(await res.json());
+      setSessionLesson(restored.lesson);
+      setLessonRevisions(restored.revisions);
+      setRecentLessonChange({
+        sectionIds: restored.affectedSectionIds,
+        changeKind: 'undone',
+        summary: restored.revision.summary,
+      });
+    },
+    [activeSessionId, activeSessionKind],
+  );
+
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, options?: { selectionQuote?: LessonSelectionQuote }) => {
       const trimmed = text.trim();
       if (!trimmed) return;
       if (activeSessionKind !== 'live' || !modelConfig) return;
-      await runLiveTurn({ userDisplayText: trimmed, message: trimmed });
+      const quote = options?.selectionQuote ?? pendingSelectionQuote ?? undefined;
+      setPendingSelectionQuoteState(null);
+      await runLiveTurn({ userDisplayText: trimmed, message: trimmed, selectionQuote: quote });
+    },
+    [activeSessionKind, modelConfig, pendingSelectionQuote, runLiveTurn],
+  );
+
+  const distillMessageToLesson = useCallback(
+    async (text: string) => {
+      const excerpt = text.trim().slice(0, 600);
+      if (!excerpt || activeSessionKind !== 'live' || !modelConfig) return;
+      await runLiveTurn({
+        userDisplayText: `请将刚才这条洞察沉淀到右侧活教材的合适章节：${excerpt.slice(0, 80)}${excerpt.length > 80 ? '…' : ''}`,
+        message: `请调用 patch_living_textbook 将以下对话洞察整理并局部沉淀到右侧活教材最合适的章节（保留未改动章节）：\n\n${excerpt}`,
+      });
     },
     [activeSessionKind, modelConfig, runLiveTurn],
   );
@@ -1595,6 +1692,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         messages,
         appendMessage,
         sendMessage,
+        distillMessageToLesson,
         isStreaming,
         stopStreaming,
         totalTokens,
@@ -1602,6 +1700,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         activeLab,
         sessionLesson,
         lessonRevisions,
+        recentLessonChange,
+        clearRecentLessonChange,
+        undoLessonRevision,
+        pendingSelectionQuote,
+        setPendingSelectionQuote,
         selectLab,
         lastAutoSwitchedLabId,
         clearAutoSwitchSignal,
