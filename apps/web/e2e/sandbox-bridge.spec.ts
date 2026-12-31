@@ -103,15 +103,21 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
 
     // 5. High-frequency burst of 20 syncState calls coalesces via debounce and never spams chat
     await frame.locator('#btn-burst-sync').click();
-    await expect(page.getByTestId('bridge-sync-summary')).toContainText('syncState ×1');
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-status').click();
+    await expect(page.getByTestId('bridge-sync-summary')).toContainText('同步 1 次');
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('burst_sync_20');
+    await page.getByTestId('close-settings-btn').click();
     expect(await page.locator('[data-testid^="chat-message-"]').count()).toBe(initialMessages);
 
     // 6. emitMilestone delivers structured feedback directly to Socratic chat stream
     await frame.locator('#btn-milestone-stuck').click();
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
     await expect(page.getByTestId('chat-message-milestone')).toBeVisible();
     await expect(page.getByTestId('chat-message-milestone')).toContainText('卡壳求助');
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-status').click();
+    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 次');
+    await page.getByTestId('close-settings-btn').click();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

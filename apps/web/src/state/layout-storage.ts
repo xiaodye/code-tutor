@@ -17,12 +17,12 @@ export const LAYOUT_STORAGE_KEY = 'codetutor.layoutState';
 export const DEFAULT_CHAT_WIDTH_RATIO = 0.4;
 
 /** 桌面端双栏拖拽时对话区的最小像素宽度硬边界 */
-export const MIN_CHAT_WIDTH_PX = 300;
+export const MIN_CHAT_WIDTH_PX = 360;
 
 /** 桌面端双栏拖拽时右侧学习舞台的最小像素宽度硬边界 */
 export const MIN_STAGE_WIDTH_PX = 360;
 
-/** 持久化层允许保存的宽屏安全比例下限（避免超宽屏 300px 下限在松手时被回弹裁切） */
+/** 持久化层允许保存的宽屏安全比例下限（避免超宽屏 360px 下限在松手时被回弹裁切） */
 const STORED_MIN_RATIO = 0.05;
 
 /** 持久化层允许保存的宽屏安全比例上限（避免超宽屏 360px 下限在松手时被回弹裁切） */
@@ -44,7 +44,7 @@ export const DEFAULT_PANEL_LAYOUT: PanelLayoutState = {
 export const COMPACT_VIEWPORT_BREAKPOINT_PX = 768;
 
 /**
- * 依据当前主工作区容器实际像素宽度，将对话区宽度比例夹紧在硬边界（对话 ≥ 300px、舞台 ≥ 360px）内；
+ * 依据当前主工作区容器实际像素宽度，将对话区宽度比例夹紧在硬边界（对话 ≥ 360px、舞台 ≥ 360px）内；
  * 当容器过窄无法同时满足两个硬下限时，按最小宽度比例安全兜底以防横向溢出。
  * @param ratio 目标对话区宽度比例
  * @param containerWidthPx 主工作区容器实际像素宽度

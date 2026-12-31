@@ -40,7 +40,7 @@ export interface UseSplitResizerResult {
 
 /**
  * 管理桌面端对话栏与学习舞台之间的可拖拽垂直分隔线状态机：
- * 追踪容器宽度、执行 300px/360px 最小宽度硬边界夹紧、通过 Pointer Capture 防止跨 iframe 断触，并在松手时持久化比例。
+ * 追踪容器宽度、执行 360px/360px 最小宽度硬边界夹紧、通过 Pointer Capture 防止跨 iframe 断触，并在松手时持久化比例。
  * @param options
  * @returns
  */

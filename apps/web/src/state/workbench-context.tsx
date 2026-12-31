@@ -12,6 +12,7 @@ import {
   type LessonDocument,
   type LessonSelectionQuote,
   type LessonStageMode,
+  type MilestoneKind,
   ModelConfigResponseSchema,
   type PublicModelConfig,
   type ResearchStepRecord,
@@ -71,13 +72,29 @@ export type SettingsTab = 'model' | 'appearance' | 'status';
 /** 当前激活会话的来源分类（内置只读示例或个人可写会话） */
 export type ActiveSessionKind = 'demo' | 'live';
 
+const MILESTONE_KIND_LABELS: Record<MilestoneKind, string> = {
+  lab_complete: '实验通关',
+  stuck: '卡壳求助',
+  repeated_mistake: '错因诊断',
+  checkpoint: '检查点',
+};
+
+/**
+ * 将 TutorBridge 里程碑类型转换为面向学习者的短标签。
+ * @param kind
+ * @returns
+ */
+function formatMilestoneLabel(kind: MilestoneKind | null): string {
+  return kind ? MILESTONE_KIND_LABELS[kind] : '事件';
+}
+
 /** 左侧私教对话流中的单条消息记录 */
 export interface ChatMessage {
   /** 消息在当前会话中的唯一标识 */
   id: string;
   /** 消息角色：私教回复、学习者提问或课件里程碑点拨 */
   role: 'tutor' | 'user' | 'milestone';
-  /** 消息卡片顶部的语义标签（如“苏格拉底引导”“里程碑点拨”） */
+  /** 消息顶部的语义标签（如“苏格拉底引导”“里程碑点拨”） */
   tag?: string;
   /** 展示给学习者的正文内容 */
   text: string;
@@ -592,7 +609,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         role: turn.role === 'assistant' ? 'tutor' : turn.role,
         tag:
           turn.role === 'milestone'
-            ? `里程碑唤醒 · ${turn.milestoneKind ?? 'event'}`
+            ? `里程碑唤醒 · ${formatMilestoneLabel(turn.milestoneKind)}`
             : turn.role === 'assistant'
               ? turn.status === 'aborted'
                 ? 'Pi 私教 · 已中止'
@@ -1333,7 +1350,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         {
           id: userMsgId,
           role: options.milestone ? 'milestone' : 'user',
-          tag: options.milestone ? `里程碑唤醒 · ${options.milestone.kind}` : undefined,
+          tag: options.milestone
+            ? `里程碑唤醒 · ${formatMilestoneLabel(options.milestone.kind)}`
+            : undefined,
           text: options.userDisplayText,
           selectionQuote: options.selectionQuote ?? null,
           timestamp: '刚刚',

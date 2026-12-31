@@ -300,7 +300,7 @@ test.describe('Workbench shell redesign', () => {
       .poll(async () => ((await chatPanel.boundingBox())?.width ?? 0) / wsWidth)
       .toBeCloseTo(0.6, 1);
 
-    // 3. Drag far left past minimum -> clamps cleanly at >= 300px without collapsing chat
+    // 3. Drag far left past minimum -> clamps cleanly at >= 360px without collapsing chat
     const rBox2 = (await resizer.boundingBox())!;
     await page.mouse.move(rBox2.x + rBox2.width / 2, rBox2.y + rBox2.height / 2);
     await page.mouse.down();
@@ -309,8 +309,8 @@ test.describe('Workbench shell redesign', () => {
 
     await expect(chatPanel).toBeVisible();
     const minChatBox = (await chatPanel.boundingBox())!;
-    expect(minChatBox.width).toBeGreaterThanOrEqual(299);
-    expect(minChatBox.width).toBeLessThanOrEqual(305);
+    expect(minChatBox.width).toBeGreaterThanOrEqual(359);
+    expect(minChatBox.width).toBeLessThanOrEqual(365);
 
     // 4. Drag far right past minimum -> stage clamps cleanly at >= 360px without collapsing stage
     const rBox3 = (await resizer.boundingBox())!;

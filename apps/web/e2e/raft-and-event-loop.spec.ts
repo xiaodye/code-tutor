@@ -66,7 +66,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
       'title',
       'Raft 选主与网络分区模拟器',
     );
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('0 milestones');
+    await expect(page.getByTestId('chat-message-milestone')).toHaveCount(0);
 
     const raftFrame = page.frameLocator('[data-testid="sandbox-iframe"]');
     await expect(raftFrame.locator('#node-cards .node-card')).toHaveCount(5);
@@ -90,7 +90,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
 
     await raftFrame.locator('#btn-elect').click();
     await expect(raftFrame.locator('#term-pill')).toContainText('Term 2');
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
+    await expect(page.getByTestId('chat-message-milestone')).toHaveCount(1);
     await expect(page.getByTestId('chat-message-milestone')).toContainText('多数派选主');
 
     // 2. Switch to JS Event Loop Scheduler (no state bleed from Raft)
@@ -102,7 +102,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
       'title',
       'JS Event Loop 宏微任务调度台',
     );
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('0 milestones');
+    await expect(page.getByTestId('chat-message-milestone')).toHaveCount(0);
 
     const elFrame = page.frameLocator('[data-testid="sandbox-iframe"]');
     await expect(elFrame.locator('[data-snippet]')).toHaveCount(3);
@@ -120,7 +120,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
     await elFrame.locator('[data-choice-index="1"]').click();
     await elFrame.locator('[data-choice-index="2"]').click();
     await expect(elFrame.locator('#wrong-count')).toHaveText('错误次数：2');
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 milestones');
+    await expect(page.getByTestId('chat-message-milestone')).toHaveCount(1);
     await expect(page.getByTestId('chat-message-milestone')).toContainText('错因诊断');
 
     // Theme switch syncs cleanly into Event Loop iframe
@@ -141,7 +141,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
       'title',
       'Dijkstra / A* 寻路步进实验',
     );
-    await expect(page.getByTestId('bridge-milestone-count')).toHaveText('0 milestones');
+    await expect(page.getByTestId('chat-message-milestone')).toHaveCount(0);
 
     expect(blockedExternalRequests).toEqual([]);
     expect(pageErrors).toEqual([]);

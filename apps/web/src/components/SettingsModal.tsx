@@ -571,17 +571,24 @@ function SystemStatusTab() {
     isResearchDegraded,
     refreshHealth,
     totalTokens,
+    bridge,
   } = useWorkbench();
-  const [ledger, setLedger] = useState<TokenLedgerResponse | null>(null);
+  const { user } = useAuth();
+  const [ledgerState, setLedgerState] = useState<{
+    userId: string;
+    data: TokenLedgerResponse;
+  } | null>(null);
+  const ledger = user && ledgerState?.userId === user.id ? ledgerState.data : null;
 
   useEffect(() => {
+    if (!user || !health) return;
     let active = true;
     void fetch('/api/observability/ledger', { headers: { Accept: 'application/json' } })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: unknown) => {
         if (!active || !json) return;
         const parsed = TokenLedgerResponseSchema.safeParse(json);
-        if (parsed.success) setLedger(parsed.data);
+        if (parsed.success) setLedgerState({ userId: user.id, data: parsed.data });
       })
       .catch(() => {
         // 离线免 Key 模式降级展示前端本地累计 Token
@@ -589,7 +596,7 @@ function SystemStatusTab() {
     return () => {
       active = false;
     };
-  }, [health]);
+  }, [health, user]);
 
   const searxngHealth = health?.services.searxng;
 
@@ -714,6 +721,38 @@ function SystemStatusTab() {
             ))}
           </div>
         ) : null}
+      </div>
+
+      <div
+        data-testid="bridge-telemetry-panel"
+        className="rounded-xl border border-[var(--ct-border)] bg-[var(--ct-bg)]/60 px-4 py-3"
+      >
+        <div>
+          <p className="text-xs font-medium text-[var(--ct-text)]">课件交互桥接</p>
+          <p className="mt-0.5 text-[11px] text-[var(--ct-text-3)]">
+            记录画布状态同步与学习里程碑唤醒次数，仅用于排查问题
+          </p>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[var(--ct-border)] pt-2.5 sm:grid-cols-2">
+          <div className="rounded-lg bg-[var(--ct-surface)] px-3 py-2">
+            <p className="text-[11px] text-[var(--ct-text-3)]">最近一次同步</p>
+            <p
+              data-testid="bridge-sync-summary"
+              className="mt-0.5 break-all font-mono text-xs text-[var(--ct-text)] tabular-nums"
+            >
+              同步 {bridge.syncCount} 次 · {bridge.lastReason}
+            </p>
+          </div>
+          <div className="rounded-lg bg-[var(--ct-surface)] px-3 py-2">
+            <p className="text-[11px] text-[var(--ct-text-3)]">里程碑唤醒</p>
+            <p
+              data-testid="bridge-milestone-count"
+              className="mt-0.5 font-mono text-xs text-[var(--ct-text)] tabular-nums"
+            >
+              {bridge.milestoneCount} 次
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   );
