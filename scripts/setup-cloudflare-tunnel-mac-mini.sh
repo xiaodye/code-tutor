@@ -11,13 +11,19 @@ TUNNEL_HOSTNAME="${TUNNEL_HOSTNAME:-tutor.x-pages.cc.cd}"
 ORIGIN_URL="${ORIGIN_URL:-http://127.0.0.1:7303}"
 CLOUDFLARED="${CLOUDFLARED:-/opt/homebrew/bin/cloudflared}"
 CERT_PATH="${HOME}/.cloudflared/cert.pem"
+# 优先使用 macOS 自带 Python（证书链完整）；Homebrew 的 python3 可能缺少本地根证书。
+if [ -x /usr/bin/python3 ]; then
+  PYTHON_BIN="${PYTHON_BIN:-/usr/bin/python3}"
+else
+  PYTHON_BIN="${PYTHON_BIN:-python3}"
+fi
 
 if [ ! -f "${CERT_PATH}" ]; then
   echo "::error::缺少 ${CERT_PATH}，请先执行 cloudflared tunnel login 完成域名授权。" >&2
   exit 1
 fi
 
-TUNNEL_ID="$("${CLOUDFLARED}" tunnel list --output json | python3 -c '
+TUNNEL_ID="$("${CLOUDFLARED}" tunnel list --output json | "${PYTHON_BIN}" -c '
 import json, sys
 name = sys.argv[1]
 for tunnel in json.load(sys.stdin) or []:
@@ -31,7 +37,7 @@ if [ -z "${TUNNEL_ID}" ]; then
 fi
 
 echo "==> Upserting ingress ${TUNNEL_HOSTNAME} -> ${ORIGIN_URL} on tunnel ${TUNNEL_NAME} (${TUNNEL_ID})"
-python3 - "${CERT_PATH}" "${TUNNEL_ID}" "${TUNNEL_HOSTNAME}" "${ORIGIN_URL}" <<'PY'
+"${PYTHON_BIN}" - "${CERT_PATH}" "${TUNNEL_ID}" "${TUNNEL_HOSTNAME}" "${ORIGIN_URL}" <<'PY'
 import base64
 import datetime
 import json
