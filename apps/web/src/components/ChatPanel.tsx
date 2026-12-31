@@ -19,8 +19,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { getDemoDefinition } from '../demos/registry';
-import { useWorkbench } from '../state/workbench-context';
+import { useModelConfigState, useSessionListState } from '../query/use-server-state';
+import { useLayoutStore } from '../state/layout-store';
+import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
 import { ResearchTraceCard } from './ResearchTraceCard';
 
 interface ChatPanelProps {
@@ -30,23 +33,19 @@ interface ChatPanelProps {
 }
 
 export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanelProps) {
+  const { hasModelConfig } = useModelConfigState();
+  const { sessions } = useSessionListState();
+  const { stageOpen, toggleStagePanel } = useLayoutStore(
+    useShallow((state) => ({
+      stageOpen: state.stageOpen,
+      toggleStagePanel: state.toggleStagePanel,
+    })),
+  );
   const {
-    hasModelConfig,
     activeSessionKind,
-    sessions,
     activeSessionId,
-    createNewSession,
-    openSettings,
-    setCompactDrawerOpen,
-    layout,
-    toggleChatPanel,
-    toggleStagePanel,
-    canCollapseChat,
     messages,
-    sendMessage,
-    distillMessageToLesson,
     isStreaming,
-    stopStreaming,
     activeDemo,
     sessionLesson,
     pendingSelectionQuote,
@@ -54,7 +53,29 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
     selectLab,
     setStageMode,
     requestScrollToSection,
-  } = useWorkbench();
+    openSettings,
+    setCompactDrawerOpen,
+    toggleChatPanel,
+  } = useWorkbenchState(
+    useShallow((state) => ({
+      activeSessionKind: state.activeSessionKind,
+      activeSessionId: state.activeSessionId,
+      messages: state.messages,
+      isStreaming: state.isStreaming,
+      activeDemo: state.activeDemo,
+      sessionLesson: state.sessionLesson,
+      pendingSelectionQuote: state.pendingSelectionQuote,
+      setPendingSelectionQuote: state.setPendingSelectionQuote,
+      selectLab: state.selectLab,
+      setStageMode: state.setStageMode,
+      requestScrollToSection: state.requestScrollToSection,
+      openSettings: state.openSettings,
+      setCompactDrawerOpen: state.setCompactDrawerOpen,
+      toggleChatPanel: state.toggleChatPanel,
+    })),
+  );
+  const { createNewSession, sendMessage, distillMessageToLesson, stopStreaming } =
+    useWorkbenchActions();
   const [draft, setDraft] = useState('');
   const chatInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
@@ -69,7 +90,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
   const currentDemo = getDemoDefinition(activeDemo);
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? null;
   const isReadOnlyDemo = activeSessionKind === 'demo';
-  const isSoloExpanded = !layout.stageOpen;
+  const isSoloExpanded = !stageOpen;
   const latestTutorMessageId = messages.reduce<string | null>(
     (latest, message) => (message.role === 'tutor' ? message.id : latest),
     null,
@@ -106,8 +127,8 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
       data-solo={isSoloExpanded ? 'true' : 'false'}
       style={widthStyle ? { width: widthStyle } : undefined}
       className={`flex min-h-0 min-w-0 flex-col bg-(--ct-surface) ${
-        isCompact && layout.stageOpen ? 'h-[60%] flex-none' : widthStyle ? 'shrink-0' : 'flex-1'
-      } ${isCompact && layout.stageOpen ? 'border-b border-(--ct-border)' : ''}`}
+        isCompact && stageOpen ? 'h-[60%] flex-none' : widthStyle ? 'shrink-0' : 'flex-1'
+      } ${isCompact && stageOpen ? 'border-b border-(--ct-border)' : ''}`}
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) px-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -135,7 +156,7 @@ export function ChatPanel({ activeStageLabel, widthStyle, isCompact }: ChatPanel
           </h2>
         </div>
 
-        {canCollapseChat ? (
+        {stageOpen ? (
           <Button
             isIconOnly
             size="sm"

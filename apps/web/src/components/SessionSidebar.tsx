@@ -17,10 +17,18 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAuth } from '../auth/auth-context';
 import { DEMO_LIST } from '../demos/registry';
+import { useDueReviewCount } from '../memory/use-due-review-count';
+import {
+  useHealthStatusView,
+  useModelConfigState,
+  useSessionListState,
+} from '../query/use-server-state';
+import { useIsCompact, useLayoutStore } from '../state/layout-store';
 import { formatRelativeSessionTime, groupSessionsByTime } from '../state/session-grouping';
-import { useWorkbench } from '../state/workbench-context';
+import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
 import { BrandMark } from './BrandMark';
 import { DeleteSessionModal } from './DeleteSessionModal';
 
@@ -54,31 +62,47 @@ function SettingsTriggerButton({
 }
 
 export function SessionSidebar() {
+  const { hasModelConfig, modelConfig } = useModelConfigState();
+  const { isHealthDegraded } = useHealthStatusView();
+  const { sessions, sessionsLoaded } = useSessionListState();
+  const { sidebarOpen, setSidebarOpen, openStagePanel } = useLayoutStore(
+    useShallow((state) => ({
+      sidebarOpen: state.sidebarOpen,
+      setSidebarOpen: state.setSidebarOpen,
+      openStagePanel: state.openStagePanel,
+    })),
+  );
+  const isCompact = useIsCompact();
+  const dueReviewCount = useDueReviewCount();
   const {
-    hasModelConfig,
-    modelConfig,
-    isHealthDegraded,
     openSettings,
     activeSessionKind,
     activeDemo,
     isDemoViewConfirmed,
     selectDemoSession,
-    sessions,
-    sessionsLoaded,
     activeSessionId,
+    compactDrawerOpen: compactDrawerOpenState,
+    setCompactDrawerOpen,
+  } = useWorkbenchState(
+    useShallow((state) => ({
+      openSettings: state.openSettings,
+      activeSessionKind: state.activeSessionKind,
+      activeDemo: state.activeDemo,
+      isDemoViewConfirmed: state.isDemoViewConfirmed,
+      selectDemoSession: state.selectDemoSession,
+      activeSessionId: state.activeSessionId,
+      compactDrawerOpen: state.compactDrawerOpen,
+      setCompactDrawerOpen: state.setCompactDrawerOpen,
+    })),
+  );
+  const {
     createNewSession,
     selectSession,
     renameSession,
     deleteSession,
     suppressNextAutoRedirect,
-    layout,
-    isCompact,
-    compactDrawerOpen,
-    setCompactDrawerOpen,
-    setSidebarOpen,
-    dueReviewCount,
-    openStagePanel,
-  } = useWorkbench();
+  } = useWorkbenchActions();
+  const compactDrawerOpen = isCompact && compactDrawerOpenState;
   const { user, openAuthModal, logout } = useAuth();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
@@ -148,7 +172,7 @@ export function SessionSidebar() {
   }
 
   // 桌面端收起态：原地折叠为 52px 固定极窄图标条
-  if (!isCompact && !layout.sidebarOpen) {
+  if (!isCompact && !sidebarOpen) {
     return (
       <aside
         aria-label="学习会话图标条"

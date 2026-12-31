@@ -130,11 +130,7 @@ export function subscribeCompactViewport(listener: () => void): () => void {
  * @returns 是否处于窄屏视口
  */
 export function useIsCompact(): boolean {
-  return useSyncExternalStore<boolean>(
-    subscribeCompactViewport,
-    isCompactViewport,
-    () => false,
-  );
+  return useSyncExternalStore<boolean>(subscribeCompactViewport, isCompactViewport, () => false);
 }
 
 /** 布局偏好 store 暴露的状态与同步动作 */
@@ -228,8 +224,10 @@ export const useLayoutStore = create<LayoutStoreState>()(
       openStagePanel: () => set((state) => (state.stageOpen ? state : { stageOpen: true })),
       setChatWidthRatio: (ratio) =>
         set((state) => {
-          const nextRatio = sanitizePanelLayout({ ...state, chatWidthRatio: ratio }, false)
-            .chatWidthRatio;
+          const nextRatio = sanitizePanelLayout(
+            { ...state, chatWidthRatio: ratio },
+            false,
+          ).chatWidthRatio;
           return nextRatio === state.chatWidthRatio ? state : { chatWidthRatio: nextRatio };
         }),
       resetChatWidthRatio: () =>

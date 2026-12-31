@@ -142,9 +142,7 @@ export const useThemeStore = create<ThemeStoreState>()(
       themePreference: 'system',
       setThemePreference: (next) =>
         set((state) =>
-          state.themePreference === next
-            ? state
-            : { themePreference: parseThemePreference(next) },
+          state.themePreference === next ? state : { themePreference: parseThemePreference(next) },
         ),
     }),
     {

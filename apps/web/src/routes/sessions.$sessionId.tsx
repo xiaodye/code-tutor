@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useEffect } from 'react';
 import { useAuth } from '../auth/auth-context';
 import { LearningStage } from '../components/LearningStage';
-import { useWorkbench } from '../state/workbench-context';
+import { useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
 
 export const Route = createFileRoute('/sessions/$sessionId')({
   component: SessionStageRoute,
@@ -13,8 +13,9 @@ export const Route = createFileRoute('/sessions/$sessionId')({
 function SessionStageRoute() {
   const { sessionId } = Route.useParams();
   const { user, authReady } = useAuth();
-  const { activeSessionId, sessionLoadError, selectSession, suppressNextAutoRedirect } =
-    useWorkbench();
+  const activeSessionId = useWorkbenchState((state) => state.activeSessionId);
+  const sessionLoadError = useWorkbenchState((state) => state.sessionLoadError);
+  const { selectSession, suppressNextAutoRedirect } = useWorkbenchActions();
   const navigate = useNavigate();
 
   // 未登录直访 /sessions/$sessionId 时跳转至 /login 并携带站内回跳路径

@@ -12,9 +12,11 @@ import {
   PanelRightClose,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { getDemoLesson } from '../demos/demo-lessons';
+import { useIsCompact, useLayoutStore } from '../state/layout-store';
 import { useSplitResizer } from '../state/use-split-resizer';
-import { useWorkbench } from '../state/workbench-context';
+import { useActiveLab, useWorkbenchState } from '../state/workbench-provider';
 import { ChatPanel } from './ChatPanel';
 import { SessionSidebar } from './SessionSidebar';
 import { SettingsModal } from './SettingsModal';
@@ -36,30 +38,63 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
   const isMemoryRoute = pathname.startsWith('/memory');
   const navigate = useNavigate();
   const {
-    layout,
-    isCompact,
-    setCompactDrawerOpen,
-    toggleChatPanel,
-    toggleStagePanel,
+    chatOpen,
+    stageOpen,
+    chatWidthRatio,
     setChatWidthRatio,
     resetChatWidthRatio,
-    canCollapseStage,
-    hasUnreadChat,
-    lastAutoSwitchedLabId,
+    toggleStagePanel,
+  } = useLayoutStore(
+    useShallow((state) => ({
+      chatOpen: state.chatOpen,
+      stageOpen: state.stageOpen,
+      chatWidthRatio: state.chatWidthRatio,
+      setChatWidthRatio: state.setChatWidthRatio,
+      resetChatWidthRatio: state.resetChatWidthRatio,
+      toggleStagePanel: state.toggleStagePanel,
+    })),
+  );
+  const {
+    setCompactDrawerOpen,
+    toggleChatPanel,
     clearAutoSwitchSignal,
     isSettingsOpen,
     closeSettings,
     activeSessionKind,
     activeSessionId,
     activeDemo,
-    activeLab,
     sessionLesson,
     stageMode,
     setStageMode,
     lessonTocOpen,
     setLessonTocOpen,
     requestScrollToSection,
-  } = useWorkbench();
+    lastAutoSwitchedLabId,
+    hasUnreadChat: hasUnreadChatState,
+  } = useWorkbenchState(
+    useShallow((state) => ({
+      setCompactDrawerOpen: state.setCompactDrawerOpen,
+      toggleChatPanel: state.toggleChatPanel,
+      clearAutoSwitchSignal: state.clearAutoSwitchSignal,
+      isSettingsOpen: state.isSettingsOpen,
+      closeSettings: state.closeSettings,
+      activeSessionKind: state.activeSessionKind,
+      activeSessionId: state.activeSessionId,
+      activeDemo: state.activeDemo,
+      sessionLesson: state.sessionLesson,
+      stageMode: state.stageMode,
+      setStageMode: state.setStageMode,
+      lessonTocOpen: state.lessonTocOpen,
+      setLessonTocOpen: state.setLessonTocOpen,
+      requestScrollToSection: state.requestScrollToSection,
+      lastAutoSwitchedLabId: state.lastAutoSwitchedLabId,
+      hasUnreadChat: state.hasUnreadChat,
+    })),
+  );
+  const activeLab = useActiveLab();
+  const isCompact = useIsCompact();
+  const hasUnreadChat = !chatOpen && hasUnreadChatState;
+  const canCollapseStage = chatOpen;
 
   // 收到后端 SSE lab_generated 事件时，自动将右侧舞台切换回对应会话路由
   useEffect(() => {
@@ -87,10 +122,10 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
       ? activeLesson.sections.findIndex((s) => s.sectionId === activeLabSectionId)
       : -1;
 
-  const isDesktopDualSplit = !isCompact && layout.chatOpen && layout.stageOpen;
+  const isDesktopDualSplit = !isCompact && chatOpen && stageOpen;
   const { containerRef, clampedChatRatio, isDragging, resizerHandlers } = useSplitResizer({
     enabled: isDesktopDualSplit,
-    ratio: layout.chatWidthRatio,
+    ratio: chatWidthRatio,
     onCommitRatio: setChatWidthRatio,
     onResetRatio: resetChatWidthRatio,
   });
@@ -123,7 +158,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
           isCompact ? 'flex-col' : 'flex-row'
         } ${isDragging ? 'select-none' : ''}`}
       >
-        {layout.chatOpen ? (
+        {chatOpen ? (
           <ChatPanel
             activeStageLabel={activeStageLabel}
             widthStyle={isDesktopDualSplit ? `${clampedChatRatio * 100}%` : undefined}
@@ -152,7 +187,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
-        {layout.stageOpen ? (
+        {stageOpen ? (
           <section
             aria-label={isMemoryRoute ? '全局记忆图谱视图' : '活教材学习舞台'}
             data-testid="stage-panel"
@@ -160,7 +195,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
           >
             <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) bg-(--ct-surface) px-3">
               <div className="flex min-w-0 items-center gap-2">
-                {isCompact && !layout.chatOpen ? (
+                {isCompact && !chatOpen ? (
                   <Button
                     isIconOnly
                     size="sm"
@@ -174,7 +209,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                   </Button>
                 ) : null}
 
-                {!layout.chatOpen ? (
+                {!chatOpen ? (
                   <>
                     <Button
                       size="sm"

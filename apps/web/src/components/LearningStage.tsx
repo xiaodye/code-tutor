@@ -12,12 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { getDemoLesson } from '../demos/demo-lessons';
 import { getDemoDefinition } from '../demos/registry';
 import { LivingTextbookReader } from '../lesson/LivingTextbookReader';
 import { SandboxFrame } from '../sandbox/SandboxFrame';
 import { SANDBOX_DIAGNOSTICS_HTML } from '../sandbox/diagnostics-lab';
-import { useWorkbench } from '../state/workbench-context';
+import { useResolvedTheme } from '../state/theme-store';
+import { useActiveLab, useWorkbenchActions, useWorkbenchState } from '../state/workbench-provider';
 
 export interface LearningStageProps {
   demo?: string;
@@ -41,10 +43,11 @@ function LiveEmptyLesson() {
 }
 
 export function LearningStage({ demo }: LearningStageProps) {
+  const theme = useResolvedTheme();
+  const activeLab = useActiveLab();
   const {
     activeSessionKind,
     activeDemo,
-    theme,
     stageMode,
     setStageMode,
     lessonTocOpen,
@@ -52,20 +55,40 @@ export function LearningStage({ demo }: LearningStageProps) {
     pendingScrollSectionId,
     clearScrollToSection,
     sessionLabs,
-    activeLab,
     sessionLesson,
     recentLessonChange,
     clearRecentLessonChange,
     setPendingSelectionQuote,
     selectLab,
     healing,
+    regeneratingLabId,
+  } = useWorkbenchState(
+    useShallow((state) => ({
+      activeSessionKind: state.activeSessionKind,
+      activeDemo: state.activeDemo,
+      stageMode: state.stageMode,
+      setStageMode: state.setStageMode,
+      lessonTocOpen: state.lessonTocOpen,
+      setLessonTocOpen: state.setLessonTocOpen,
+      pendingScrollSectionId: state.pendingScrollSectionId,
+      clearScrollToSection: state.clearScrollToSection,
+      sessionLabs: state.sessionLabs,
+      sessionLesson: state.sessionLesson,
+      recentLessonChange: state.recentLessonChange,
+      clearRecentLessonChange: state.clearRecentLessonChange,
+      setPendingSelectionQuote: state.setPendingSelectionQuote,
+      selectLab: state.selectLab,
+      healing: state.healing,
+      regeneratingLabId: state.regeneratingLabId,
+    })),
+  );
+  const {
     handleSandboxRuntimeError,
     manualRetryLabHeal,
-    regeneratingLabId,
     regenerateLab,
     recordSyncState,
     recordMilestone,
-  } = useWorkbench();
+  } = useWorkbenchActions();
   const [showSourceModal, setShowSourceModal] = useState(false);
 
   const isDiagnostics = demo === 'diagnostics';
