@@ -1,6 +1,8 @@
 import { HeadContent, Link, Scripts, createRootRoute, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { RouterProvider } from 'react-aria-components';
+import { AuthProvider } from '../auth/auth-context';
+import { AuthModal } from '../components/AuthModal';
 import { WorkbenchLayout } from '../components/WorkbenchLayout';
 import { THEME_INIT_SCRIPT } from '../state/theme-storage';
 import { WorkbenchProvider } from '../state/workbench-context';
@@ -62,9 +64,12 @@ function RootDocument({ children }: { children: ReactNode }) {
           }}
           useHref={(to) => (to ? router.buildLocation({ to }).href : '')}
         >
-          <WorkbenchProvider>
-            <WorkbenchLayout>{children}</WorkbenchLayout>
-          </WorkbenchProvider>
+          <AuthProvider>
+            <WorkbenchProvider>
+              <WorkbenchLayout>{children}</WorkbenchLayout>
+              <AuthModal />
+            </WorkbenchProvider>
+          </AuthProvider>
         </RouterProvider>
         <Scripts />
       </body>

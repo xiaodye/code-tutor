@@ -29,6 +29,38 @@ export const systemSettings = pgTable('system_settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
+/** 轻量邮箱 + 密码用户账号表 */
+export const users = pgTable('users', {
+  /** 用户主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 规范化用户邮箱地址（小写 trim，全局唯一） */
+  email: text('email').notNull().unique(),
+  /** 随机盐 `scrypt` 哈希后的密码字符串 */
+  passwordHash: text('password_hash').notNull(),
+  /** 账号创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** 账号最近更新时间 */
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** 服务端 Session 登录凭证表（仅存储随机 Token 的 SHA-256 哈希） */
+export const userSessions = pgTable('user_sessions', {
+  /** Session 记录主键（UUID） */
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** 所属用户外键（级联删除） */
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** 随机 Session Token 的 SHA-256 hex 摘要（全局唯一） */
+  tokenHash: text('token_hash').notNull().unique(),
+  /** 会话过期时间戳（默认创建后 30 天） */
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** 会话创建时间 */
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  /** 最近一次活跃时间戳 */
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 /** 知识掌握度图谱概念节点表（存储 ts-fsrs 记忆参数与手动覆盖状态） */
 export const conceptNodes = pgTable('concept_nodes', {
   /** 概念节点主键（UUID） */

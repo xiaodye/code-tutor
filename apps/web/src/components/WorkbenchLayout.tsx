@@ -32,6 +32,7 @@ const STAGE_MODE_OPTIONS: StageModeOption[] = [
 
 export function WorkbenchLayout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isLoginRoute = pathname === '/login';
   const isMemoryRoute = pathname.startsWith('/memory');
   const navigate = useNavigate();
   const {
@@ -87,6 +88,17 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
   });
 
   const activeStageLabel = isMemoryRoute ? '记忆图谱' : '活教材';
+
+  if (isLoginRoute) {
+    return (
+      <div
+        data-testid="login-layout-root"
+        className="flex h-screen w-full overflow-hidden bg-[var(--ct-bg)] text-[var(--ct-text)]"
+      >
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div
