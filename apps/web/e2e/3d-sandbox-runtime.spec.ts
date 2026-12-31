@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installE2eApiFixture } from './support/api-fixtures';
 import { collectBrowserErrors } from './support/browser-errors';
+import { installOfflineNetworkGuard, stubHealthEndpoint } from './support/offline-network';
 
 const SESSION_ID = '33333333-3333-4333-8333-333333333333';
 const LAB_ID = '77777777-7777-4777-8777-777777777777';
@@ -121,42 +122,27 @@ const THREE_TEST_LAB_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-/** 注册一个仅含单个 3D 课件的真实会话网络桩，供沙箱运行时 E2E 使用。 */
-async function installThreeLabSession(
+const TWO_D_WITH_THREE_TEXT_HTML = `<!DOCTYPE html>
+<html lang="zh-CN">
+<body style="padding: 16px;">
+  <div id="two-d">这是一份纯 2D 课件，只在正文中提到 window.THREE 作为名词说明。</div>
+  <script>
+    document.getElementById('two-d').dataset.ready = 'true';
+  </script>
+</body>
+</html>`;
+
+/** 注册一个仅含单个课件的真实会话网络桩，供沙箱运行时 E2E 使用。 */
+async function installLabSession(
   page: Page,
   html: string,
   baseURL: string | undefined,
 ): Promise<{ healCalls: number }> {
   const counters = { healCalls: 0 };
 
-  await page.route('**/*', async (route) => {
-    const url = route.request().url();
-    if (
-      url.includes('/api/') ||
-      (baseURL !== undefined && url.startsWith(baseURL)) ||
-      url.startsWith('data:') ||
-      url.startsWith('blob:') ||
-      url.startsWith('about:')
-    ) {
-      await route.continue();
-      return;
-    }
-    await route.abort();
-  });
-
+  await installOfflineNetworkGuard(page, baseURL);
   await installE2eApiFixture(page, { modelConfig: { provider: 'openai', model: 'gpt-4.1' } });
-
-  await page.route('**/api/health', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        status: 'ok',
-        timestamp: '2026-12-31T00:00:00.000Z',
-        services: { postgres: { ok: true, latencyMs: 2 }, redis: { ok: true, latencyMs: 1 } },
-      }),
-    });
-  });
+  await stubHealthEndpoint(page);
 
   await page.route('**/api/sessions', async (route) => {
     await route.fulfill({
@@ -237,12 +223,12 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
     baseURL,
   }) => {
     const { consoleErrors, pageErrors } = collectBrowserErrors(page);
-    await installThreeLabSession(page, THREE_TEST_LAB_HTML, baseURL);
+    await installLabSession(page, THREE_TEST_LAB_HTML, baseURL);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/app');
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
-    await expect(frame.locator('#three-state')).toHaveText('three-ready');
+    await expect(frame.locator('#three-state')).toHaveText('three-ready', { timeout: 15_000 });
 
     const capabilities = await frame.locator('#three-state').evaluate(() => {
       const hostWindow = window as unknown as {
@@ -289,38 +275,39 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
   });
 
   test('does not inject or request Three.js for an ordinary 2D lab', async ({ page, baseURL }) => {
-    await page.route('**/*', async (route) => {
-      const url = route.request().url();
-      if (
-        url.includes('/api/') ||
-        (baseURL !== undefined && url.startsWith(baseURL)) ||
-        url.startsWith('data:') ||
-        url.startsWith('blob:') ||
-        url.startsWith('about:')
-      ) {
-        await route.continue();
-        return;
-      }
-      await route.abort();
-    });
+    await installOfflineNetworkGuard(page, baseURL);
     await installE2eApiFixture(page);
-    await page.route('**/api/health', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          status: 'ok',
-          timestamp: '2026-12-31T00:00:00.000Z',
-          services: { postgres: { ok: true, latencyMs: 2 }, redis: { ok: true, latencyMs: 1 } },
-        }),
-      });
-    });
+    await stubHealthEndpoint(page);
 
     await page.goto('/app?demo=diagnostics');
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
-    await expect(frame.locator('#isolation-badge')).toHaveText('isolation: strict');
+    await expect(frame.locator('#isolation-badge')).toHaveText('isolation: strict', {
+      timeout: 15_000,
+    });
     const sandboxState = await frame.locator('body').evaluate(() => ({
+      hasThree: 'THREE' in window,
+      threeResources: performance
+        .getEntriesByType('resource')
+        .map((entry) => entry.name)
+        .filter((name) => name.includes('/vendor/three/')),
+    }));
+    expect(sandboxState.hasThree).toBe(false);
+    expect(sandboxState.threeResources).toEqual([]);
+  });
+
+  test('does not inject Three.js when the identifier only appears in visible 2D prose', async ({
+    page,
+    baseURL,
+  }) => {
+    await installLabSession(page, TWO_D_WITH_THREE_TEXT_HTML, baseURL);
+    await page.goto('/app');
+
+    const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
+    await expect(frame.locator('#two-d')).toHaveAttribute('data-ready', 'true', {
+      timeout: 15_000,
+    });
+    const sandboxState = await frame.locator('#two-d').evaluate(() => ({
       hasThree: 'THREE' in window,
       threeResources: performance
         .getEntriesByType('resource')
@@ -349,13 +336,13 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
       } as typeof HTMLCanvasElement.prototype.getContext;
     });
 
-    const counters = await installThreeLabSession(page, THREE_TEST_LAB_HTML, baseURL);
+    const counters = await installLabSession(page, THREE_TEST_LAB_HTML, baseURL);
     await page.goto('/app');
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
-    await expect(frame.locator('#three-fallback')).toBeVisible();
+    await expect(frame.locator('#three-fallback')).toBeVisible({ timeout: 15_000 });
     await expect(frame.locator('#three-fallback')).toContainText('不支持 WebGL');
-    await expect(frame.locator('#three-state')).toHaveText('fallback-ready');
+    await expect(frame.locator('#three-state')).toHaveText('fallback-ready', { timeout: 15_000 });
 
     const webglAvailable = await frame.locator('#three-state').evaluate(() => {
       const hostWindow = window as unknown as { TutorBridge?: { supportsWebGL?: () => boolean } };

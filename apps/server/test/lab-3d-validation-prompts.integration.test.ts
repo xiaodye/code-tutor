@@ -62,10 +62,19 @@ const INVALID_EXTERNAL_ESM_HTML = `<!DOCTYPE html>
   <div id="app">External ESM Lab</div>
   <script type="module">
     import * as THREE from "https://cdn.example.com/three.module.js";
+    import{a}from"https://cdn.example.com/compact-named.js";
+    import*as T from"https://cdn.example.com/compact-star.js";
+    export{a}from"https://cdn.example.com/compact-export.js";
     const scene = new THREE.Scene();
   </script>
   <script>
     import("https://cdn.example.com/extra-three.js").then(function () {});
+    import('//cdn.example.com/protocol-relative.js').then(function () {});
+  </script>
+  <script>
+    // 示例说明，不应被误判：import x from "https://cdn.example.com/comment-example.js"
+    var example = 'import x from "https://cdn.example.com/string-example.js"';
+    console.log(example);
   </script>
 </body>
 </html>`;
@@ -160,6 +169,12 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
       const retryPrompt = JSON.stringify(labCalls[1]?.context.messages ?? []);
       expect(retryPrompt).toContain('https://cdn.example.com/three.module.js');
       expect(retryPrompt).toContain('https://cdn.example.com/extra-three.js');
+      expect(retryPrompt).toContain('https://cdn.example.com/compact-named.js');
+      expect(retryPrompt).toContain('https://cdn.example.com/compact-star.js');
+      expect(retryPrompt).toContain('https://cdn.example.com/compact-export.js');
+      expect(retryPrompt).toContain('//cdn.example.com/protocol-relative.js');
+      expect(retryPrompt).not.toContain('comment-example.js');
+      expect(retryPrompt).not.toContain('string-example.js');
       expect(retryPrompt).toContain('window.THREE');
       expect(retryPrompt).toContain('OrbitControls');
       expect(retryPrompt).toContain('CSS2DRenderer');
