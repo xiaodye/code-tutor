@@ -1,6 +1,17 @@
 import type { LessonCitation, ThemeMode } from '@code-tutor/shared';
-import { Children, cloneElement, Fragment, isValidElement, type ReactNode } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import {
+  Children,
+  cloneElement,
+  createContext,
+  Fragment,
+  isValidElement,
+  memo,
+  useContext,
+  useMemo,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
@@ -87,81 +98,123 @@ function decorateCitations(
   });
 }
 
-export function MarkdownContent({
+interface MarkdownRenderContextValue {
+  citationMap: Map<number, LessonCitation>;
+  onCitationClick?: (index: number) => void;
+  theme: ThemeMode;
+}
+
+const MarkdownRenderContext = createContext<MarkdownRenderContextValue>({
+  citationMap: new Map(),
+  theme: 'dark',
+});
+
+function MarkdownParagraph({ children, ...props }: ComponentProps<'p'> & ExtraProps) {
+  const { citationMap, onCitationClick } = useContext(MarkdownRenderContext);
+  return <p {...props}>{decorateCitations(children, citationMap, onCitationClick)}</p>;
+}
+
+function MarkdownListItem({ children, ...props }: ComponentProps<'li'> & ExtraProps) {
+  const { citationMap, onCitationClick } = useContext(MarkdownRenderContext);
+  return <li {...props}>{decorateCitations(children, citationMap, onCitationClick)}</li>;
+}
+
+function MarkdownTableCell({ children, ...props }: ComponentProps<'td'> & ExtraProps) {
+  const { citationMap, onCitationClick } = useContext(MarkdownRenderContext);
+  return <td {...props}>{decorateCitations(children, citationMap, onCitationClick)}</td>;
+}
+
+function MarkdownBlockquote({ children, ...props }: ComponentProps<'blockquote'> & ExtraProps) {
+  const { citationMap, onCitationClick } = useContext(MarkdownRenderContext);
+  return (
+    <blockquote {...props}>{decorateCitations(children, citationMap, onCitationClick)}</blockquote>
+  );
+}
+
+function MarkdownLink({ href, children, ...props }: ComponentProps<'a'> & ExtraProps) {
+  return (
+    <a
+      {...props}
+      href={href}
+      target={href?.startsWith('#') ? undefined : '_blank'}
+      rel={href?.startsWith('#') ? undefined : 'noopener noreferrer'}
+    >
+      {children}
+    </a>
+  );
+}
+
+function MarkdownPre({ children }: ComponentProps<'pre'> & ExtraProps) {
+  const { theme } = useContext(MarkdownRenderContext);
+  // 若子元素为 mermaid 代码块，直接解包交由 MermaidBlock 渲染
+  const firstChild = Children.toArray(children)[0];
+  if (
+    isValidElement<{ className?: string; children?: ReactNode }>(firstChild) &&
+    typeof firstChild.props.className === 'string' &&
+    firstChild.props.className.includes('language-mermaid')
+  ) {
+    const rawCode = String(firstChild.props.children ?? '');
+    return <MermaidBlock code={rawCode} theme={theme} />;
+  }
+  return <pre className="ct-code-block">{children}</pre>;
+}
+
+function MarkdownCode({ className, children, ...props }: ComponentProps<'code'> & ExtraProps) {
+  const isBlock = Boolean(className);
+  if (!isBlock) {
+    return (
+      <code className="ct-inline-code" {...props}>
+        {children}
+      </code>
+    );
+  }
+  return (
+    <code className={className} {...props}>
+      {children}
+    </code>
+  );
+}
+
+const MARKDOWN_COMPONENTS: Components = {
+  p: MarkdownParagraph,
+  li: MarkdownListItem,
+  td: MarkdownTableCell,
+  blockquote: MarkdownBlockquote,
+  a: MarkdownLink,
+  pre: MarkdownPre,
+  code: MarkdownCode,
+};
+
+export const MarkdownContent = memo(function MarkdownContent({
   markdown,
   theme,
   citations,
   onCitationClick,
 }: MarkdownContentProps) {
-  const citationMap = new Map<number, LessonCitation>();
-  for (const citation of citations) {
-    citationMap.set(citation.index, citation);
-  }
+  const citationMap = useMemo(() => {
+    const map = new Map<number, LessonCitation>();
+    for (const citation of citations) {
+      map.set(citation.index, citation);
+    }
+    return map;
+  }, [citations]);
 
-  const components: Components = {
-    p: ({ children, ...props }) => (
-      <p {...props}>{decorateCitations(children, citationMap, onCitationClick)}</p>
-    ),
-    li: ({ children, ...props }) => (
-      <li {...props}>{decorateCitations(children, citationMap, onCitationClick)}</li>
-    ),
-    td: ({ children, ...props }) => (
-      <td {...props}>{decorateCitations(children, citationMap, onCitationClick)}</td>
-    ),
-    blockquote: ({ children, ...props }) => (
-      <blockquote {...props}>
-        {decorateCitations(children, citationMap, onCitationClick)}
-      </blockquote>
-    ),
-    a: ({ href, children, ...props }) => (
-      <a
-        {...props}
-        href={href}
-        target={href?.startsWith('#') ? undefined : '_blank'}
-        rel={href?.startsWith('#') ? undefined : 'noopener noreferrer'}
-      >
-        {children}
-      </a>
-    ),
-    pre: ({ children }) => {
-      // 若子元素为 mermaid 代码块，直接解包交由 MermaidBlock 渲染
-      const firstChild = Children.toArray(children)[0];
-      if (
-        isValidElement<{ className?: string; children?: ReactNode }>(firstChild) &&
-        typeof firstChild.props.className === 'string' &&
-        firstChild.props.className.includes('language-mermaid')
-      ) {
-        const rawCode = String(firstChild.props.children ?? '');
-        return <MermaidBlock code={rawCode} theme={theme} />;
-      }
-      return <pre className="ct-code-block">{children}</pre>;
-    },
-    code: ({ className, children, ...props }) => {
-      const isBlock = Boolean(className);
-      if (!isBlock) {
-        return (
-          <code className="ct-inline-code" {...props}>
-            {children}
-          </code>
-        );
-      }
-      return (
-        <code className={className} {...props}>
-          {children}
-        </code>
-      );
-    },
-  };
+  const renderContext = useMemo(
+    () => ({ citationMap, onCitationClick, theme }),
+    [citationMap, onCitationClick, theme],
+  );
 
   return (
     <div className="ct-prose">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex, [rehypeHighlight, { detect: true, ignoreMissing: true }]]}
-        components={components}
-      >
-        {markdown}
-      </ReactMarkdown>
+      <MarkdownRenderContext.Provider value={renderContext}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkMath]}
+          rehypePlugins={[rehypeKatex, [rehypeHighlight, { detect: true, ignoreMissing: true }]]}
+          components={MARKDOWN_COMPONENTS}
+        >
+          {markdown}
+        </ReactMarkdown>
+      </MarkdownRenderContext.Provider>
     </div>
   );
-}
+});

@@ -1,5 +1,5 @@
 import type { ThemeMode } from '@code-tutor/shared';
-import { useEffect, useId, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import { useIsClient } from '../state/use-is-client';
 
 interface MermaidBlockProps {
@@ -7,7 +7,7 @@ interface MermaidBlockProps {
   theme: ThemeMode;
 }
 
-export function MermaidBlock({ code, theme }: MermaidBlockProps) {
+export const MermaidBlock = memo(function MermaidBlock({ code, theme }: MermaidBlockProps) {
   const isClient = useIsClient();
   const rawId = useId();
   const [svg, setSvg] = useState<string>('');
@@ -87,4 +87,4 @@ export function MermaidBlock({ code, theme }: MermaidBlockProps) {
       )}
     </div>
   );
-}
+});
