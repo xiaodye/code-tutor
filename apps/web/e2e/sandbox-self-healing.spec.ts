@@ -174,7 +174,7 @@ test.describe('Issue 07: Sandbox runtime error capture & Self-Healing circuit br
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
 
     await expect.poll(() => healCallCount).toBe(1);
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
@@ -332,7 +332,7 @@ test.describe('Issue 07: Sandbox runtime error capture & Self-Healing circuit br
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
 
     await expect(page.getByTestId('lab-heal-failed-card')).toBeVisible();
     await expect(page.getByTestId('lab-heal-failed-card')).toContainText('熔断降级');

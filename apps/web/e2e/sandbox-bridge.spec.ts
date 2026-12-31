@@ -46,7 +46,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
     // 认证路由最后注册，优先于上面的同源 catch-all，避免访客探测 401 污染控制台断言
     await installE2eApiFixture(page);
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.goto('/?demo=diagnostics');
+    await page.goto('/app?demo=diagnostics');
 
     const iframeEl = page.getByTestId('sandbox-iframe');
     await expect(iframeEl).toBeVisible();

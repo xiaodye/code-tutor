@@ -2,11 +2,11 @@ import { Button } from '@heroui/react';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useEffect } from 'react';
-import { useAuth } from '../auth/auth-context';
-import { LearningStage } from '../components/LearningStage';
-import { useSessionViewState, useWorkbenchActions } from '../state/workbench-provider';
+import { useAuth } from '../../auth/auth-context';
+import { LearningStage } from '../../components/LearningStage';
+import { useSessionViewState, useWorkbenchActions } from '../../state/workbench-provider';
 
-export const Route = createFileRoute('/sessions/$sessionId')({
+export const Route = createFileRoute('/_workbench/sessions/$sessionId')({
   component: SessionStageRoute,
 });
 
@@ -60,7 +60,7 @@ function SessionStageRoute() {
           data-testid="session-not-found-home-btn"
           onPress={() => {
             suppressNextAutoRedirect();
-            void navigate({ to: '/', replace: true });
+            void navigate({ to: '/app', replace: true });
           }}
           className="mt-5 h-8 gap-2 rounded-lg px-4 text-xs font-medium"
         >

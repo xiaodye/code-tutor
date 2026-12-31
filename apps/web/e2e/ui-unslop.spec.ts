@@ -24,7 +24,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
   test('keeps internal layout codenames out of chrome and memory navigation in the global sidebar', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/app');
     await expectMermaidRendered(page);
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
 
@@ -42,7 +42,7 @@ test.describe('UI Unslop visual craft and layout invariants', () => {
   test('renders Event Loop code pane without horizontal clipping at desktop viewport', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/app');
     await expectMermaidRendered(page);
     await page.getByTestId('session-demo-event-loop').click();
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();

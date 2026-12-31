@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { WorkbenchEntry, validateWorkbenchSearch } from '../components/WorkbenchEntry';
+import { WorkbenchEntry, validateWorkbenchSearch } from '../../components/WorkbenchEntry';
 
-export const Route = createFileRoute('/app')({
+export const Route = createFileRoute('/_workbench/app')({
   validateSearch: validateWorkbenchSearch,
   component: AppStageRoute,
 });

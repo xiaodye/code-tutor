@@ -169,7 +169,7 @@ test.describe('SearXNG research trace & system status panel', () => {
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
 
     // 1. Core PG/Redis healthy means NO red error dot on settings button even though SearXNG is degraded

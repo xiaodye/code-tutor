@@ -344,3 +344,67 @@
     font-style: italic;
   }
 }
+
+/*
+ * 公开落地页：细线网格背景、路径流动与单步高亮动效。
+ * 动效仅用于强调，不承载叙事；prefers-reduced-motion 下全部停用。
+ */
+@layer components {
+  .landing-grid-backdrop {
+    background-image:
+      linear-gradient(to right, var(--ct-border) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--ct-border) 1px, transparent 1px);
+    background-size: 32px 32px;
+    -webkit-mask-image: radial-gradient(ellipse 75% 75% at 50% 40%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 75% 75% at 50% 40%, #000 35%, transparent 100%);
+  }
+
+  .landing-flow-line {
+    stroke-dasharray: 3 7;
+    animation: landing-flow 2.8s linear infinite;
+  }
+
+  .landing-step-pulse {
+    animation: landing-step 4s ease-in-out infinite;
+  }
+
+  /* 无脚本或首帧默认深色时展示月亮，浅色主题下切换为太阳；DOM 在服务端与客户端保持一致 */
+  .landing-theme-icon-sun {
+    display: none;
+  }
+
+  .landing-theme-icon-moon {
+    display: block;
+  }
+
+  :where(.light, [data-theme='light']) .landing-theme-icon-sun {
+    display: block;
+  }
+
+  :where(.light, [data-theme='light']) .landing-theme-icon-moon {
+    display: none;
+  }
+}
+
+@keyframes landing-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@keyframes landing-step {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-flow-line,
+  .landing-step-pulse {
+    animation: none;
+  }
+}

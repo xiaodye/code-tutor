@@ -61,7 +61,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
   test('renders unified sidebar with read-only built-in demos, removes topbar demo pills, and opens model modal on new session when unconfigured', async ({
     page,
   }) => {
-    await page.goto('/');
+    await page.goto('/app');
     await expectMermaidRendered(page);
 
     // Desktop defaults to expanded unified sidebar; topbar has no duplicate demo pills
@@ -96,7 +96,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
 
   test('keeps the chat panel quiet and readable on compact viewports', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await page.goto('/app');
 
     const chatPanel = page.getByTestId('chat-panel');
     await expect(chatPanel).toBeVisible();
@@ -316,7 +316,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
       await route.continue();
     });
 
-    await page.goto('/');
+    await page.goto('/app');
 
     // 1. Time grouping renders Today / Last 7 Days / Older
     await expect(page.getByTestId('session-group-today')).toContainText('新学习会话');
@@ -377,7 +377,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await page.getByTestId(`delete-session-btn-${SESSION_A_ID}`).click();
     await page.getByTestId('confirm-delete-session-btn').click();
     await expect(page.getByTestId(`session-item-${SESSION_A_ID}`)).toHaveCount(0);
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/app$/);
     await expect(page.getByTestId('chat-panel-title')).toHaveText('新学习会话');
     await expect(page.getByTestId(`session-item-${SESSION_B_ID}`)).toBeVisible();
 
@@ -488,7 +488,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByTestId(`session-item-${SESSION_A_ID}`)).toBeVisible();
     // 1. Collapse stage first so the next model response must auto-expand it
     await page.getByTestId('collapse-stage-btn').click();

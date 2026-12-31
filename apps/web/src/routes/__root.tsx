@@ -2,12 +2,8 @@ import { HeadContent, Link, Scripts, createRootRoute, useRouter } from '@tanstac
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { RouterProvider } from 'react-aria-components';
-import { AuthProvider } from '../auth/auth-context';
-import { AuthModal } from '../components/AuthModal';
-import { WorkbenchLayout } from '../components/WorkbenchLayout';
 import { createQueryClient } from '../query/query-client';
 import { THEME_INIT_SCRIPT } from '../state/theme-store';
-import { WorkbenchProvider } from '../state/workbench-provider';
 import appCss from '../styles.css?url';
 
 export const Route = createRootRoute({
@@ -39,10 +35,10 @@ function RootNotFound() {
       <h1 className="mt-2 text-base font-medium text-(--ct-text)">未找到目标页面</h1>
       <p className="mt-2 text-xs text-(--ct-text-2)">该路由不存在，请返回 CodeTutor 学习工作台</p>
       <Link
-        to="/"
+        to="/app"
         className="mt-4 inline-flex h-8 items-center rounded-lg bg-(--ct-accent) px-4 text-xs font-medium text-white transition-colors hover:bg-(--ct-accent-hover)"
       >
-        返回交互课件舞台
+        返回学习工作台
       </Link>
     </div>
   );
@@ -66,14 +62,8 @@ function RootDocument({ children }: { children: ReactNode }) {
           }}
           useHref={(to) => (to ? router.buildLocation({ to }).href : '')}
         >
-          <QueryClientProvider client={queryClient}>
-            <AuthProvider>
-              <WorkbenchProvider>
-                <WorkbenchLayout>{children}</WorkbenchLayout>
-                <AuthModal />
-              </WorkbenchProvider>
-            </AuthProvider>
-          </QueryClientProvider>
+          {/* 公开落地页不挂载认证与工作台上下文，仅共享查询客户端宿主 */}
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
         </RouterProvider>
         <Scripts />
       </body>

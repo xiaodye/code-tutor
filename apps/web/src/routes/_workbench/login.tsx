@@ -1,15 +1,15 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { useAuth } from '../auth/auth-context';
-import { sanitizeRedirectPath } from '../auth/auth-redirect';
-import { AuthForm } from '../components/AuthForm';
-import { BrandMark } from '../components/BrandMark';
+import { useAuth } from '../../auth/auth-context';
+import { sanitizeRedirectPath } from '../../auth/auth-redirect';
+import { AuthForm } from '../../components/AuthForm';
+import { BrandMark } from '../../components/BrandMark';
 
 interface LoginRouteSearch {
   redirect?: string;
 }
 
-export const Route = createFileRoute('/login')({
+export const Route = createFileRoute('/_workbench/login')({
   validateSearch: (search: Record<string, unknown>): LoginRouteSearch => ({
     redirect: typeof search.redirect === 'string' ? search.redirect : undefined,
   }),
@@ -20,7 +20,7 @@ function LoginPage() {
   const { redirect } = Route.useSearch();
   const { user, authReady } = useAuth();
   const navigate = useNavigate();
-  const safeTarget = sanitizeRedirectPath(redirect, '/');
+  const safeTarget = sanitizeRedirectPath(redirect, '/app');
 
   useEffect(() => {
     if (authReady && user) {
@@ -52,7 +52,11 @@ function LoginPage() {
 
         <div className="mt-4 flex items-center justify-between border-t border-(--ct-border) pt-3 text-xs text-(--ct-text-3)">
           <span>免邮箱验证，即刻开始</span>
-          <Link to="/" className="text-(--ct-accent-ink) hover:underline">
+          <Link
+            to="/app"
+            search={{ demo: 'dijkstra' }}
+            className="text-(--ct-accent-ink) hover:underline"
+          >
             先看内置示例
           </Link>
         </div>

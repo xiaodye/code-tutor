@@ -858,7 +858,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     const demoId = wasLive ? 'dijkstra' : s.activeDemo;
     // 先切走会话路由再复位 activeSessionId；否则路由同步 effect 会在同一轮渲染中把会话重新选回
     if (window.location.pathname.startsWith('/sessions/')) {
-      await navigate({ to: '/', search: { demo: demoId }, replace: true });
+      await navigate({ to: '/app', search: { demo: demoId }, replace: true });
     }
     s.resetSessionRuntime({ mode: 'demo', demoId });
     if (wasLive) {

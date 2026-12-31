@@ -116,7 +116,7 @@ test('model config saves encrypted via API, shows masked last4, preserves key on
     await route.continue();
   });
 
-  await page.goto('/');
+  await page.goto('/app');
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('sidebar-user-email')).toHaveText('alice@example.com');
 

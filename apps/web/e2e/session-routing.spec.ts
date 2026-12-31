@@ -197,13 +197,13 @@ async function installRoutingApiStub(page: Page, initialAuthed = true) {
   });
 }
 
-test('authenticated / redirects to latest session, supports switching/reload/back/forward/new/delete to /', async ({
+test('authenticated /app redirects to latest session, supports switching/reload/back/forward/new/delete to /app', async ({
   page,
 }) => {
   await installRoutingApiStub(page, true);
 
-  // 已登录直访 / 自动跳转到最近一条会话 A
-  await page.goto('/');
+  // 已登录直访 /app 自动跳转到最近一条会话 A
+  await page.goto('/app');
   await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_A}$`));
   await expect(page.getByText('当前会话内容：红黑树旋转原理')).toBeVisible();
 
@@ -229,29 +229,29 @@ test('authenticated / redirects to latest session, supports switching/reload/bac
   await page.getByTestId('new-session-btn').click();
   await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_C}$`));
 
-  // 删除当前激活会话后一律回 / 且不会立刻再跳去其他历史会话
+  // 删除当前激活会话后一律回 /app 且不会立刻再跳去其他历史会话
   await page.getByTestId(`delete-session-btn-${SESSION_C}`).click();
   await page.getByTestId('confirm-delete-session-btn').click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app$/);
   await page.waitForTimeout(300);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app$/);
 });
 
-test('authenticated /?demo=raft skips redirect; unauthenticated /sessions/:id redirects to /login; 404 shows fallback', async ({
+test('authenticated /app?demo=raft skips redirect; unauthenticated /sessions/:id redirects to /login; 404 shows fallback', async ({
   page,
 }) => {
-  // 1) 已登录显式访问 /?demo=raft 豁免自动跳转
+  // 1) 已登录显式访问 /app?demo=raft 豁免自动跳转
   await installRoutingApiStub(page, true);
-  await page.goto('/?demo=raft');
+  await page.goto('/app?demo=raft');
   await page.waitForLoadState('networkidle');
-  await expect(page).toHaveURL(/\/\?demo=raft$/);
+  await expect(page).toHaveURL(/\/app\?demo=raft$/);
 
   // 2) 访问不存在/越权会话展示友好 404 兜底
   await page.goto('/sessions/99999999-9999-4999-8999-999999999999');
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('session-not-found')).toBeVisible();
   await page.getByTestId('session-not-found-home-btn').click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/app$/);
 
   // 3) 未登录直访 /sessions/$sessionId 重定向至 /login?redirect=/sessions/<id> 并在登录后回跳
   await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -269,7 +269,7 @@ test('refreshing a session route never marks the default demo active while sessi
 }) => {
   await installRoutingApiStub(page, true);
 
-  await page.goto('/');
+  await page.goto('/app');
   await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_A}$`));
   await page.getByTestId(`session-item-${SESSION_B}`).locator('button').first().click();
   await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_B}$`));

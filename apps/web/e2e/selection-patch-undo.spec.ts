@@ -180,7 +180,7 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
     await expect(page.getByTestId('lesson-title')).toHaveText('牛顿力学三大定律', {
       timeout: 15_000,
     });

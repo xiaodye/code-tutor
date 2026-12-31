@@ -112,10 +112,7 @@ export function SessionSidebar() {
   const navigate = useNavigate();
   const isMemoryActive = pathname.startsWith('/memory');
   const isDemoFallbackAtRoot =
-    Boolean(user) &&
-    (pathname === '/' || pathname === '/app') &&
-    sessionsLoaded &&
-    sessions.length === 0;
+    Boolean(user) && pathname === '/app' && sessionsLoaded && sessions.length === 0;
 
   const [demosExpanded, setDemosExpanded] = useState(true);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -557,7 +554,7 @@ export function SessionSidebar() {
                       data-active={isActive ? 'true' : 'false'}
                       onClick={() => {
                         selectDemoSession(item.id);
-                        void navigate({ to: '/', search: { demo: item.id } });
+                        void navigate({ to: '/app', search: { demo: item.id } });
                         closeCompactDrawer();
                       }}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-2 text-left text-xs transition-colors ${
@@ -675,7 +672,7 @@ export function SessionSidebar() {
           const result = await deleteSession(sessionId);
           if (result.deletedActive || isCurrentRoute) {
             suppressNextAutoRedirect();
-            void navigate({ to: '/', replace: true });
+            void navigate({ to: '/app', replace: true });
           }
         }}
       />

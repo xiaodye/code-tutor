@@ -117,8 +117,8 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
       }
       return;
     }
-    if (pathname !== '/' && pathname !== '/app') {
-      void navigate({ to: '/' });
+    if (pathname !== '/app') {
+      void navigate({ to: '/app' });
     }
   }, [activeSessionId, clearAutoSwitchSignal, lastAutoSwitchedLabId, navigate, pathname]);
 
@@ -256,7 +256,7 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
                       size="sm"
                       variant="ghost"
                       data-testid="back-to-lesson-btn"
-                      onPress={() => void navigate({ to: '/' })}
+                      onPress={() => void navigate({ to: '/app' })}
                       className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-(--ct-text-2) hover:text-(--ct-text)"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />

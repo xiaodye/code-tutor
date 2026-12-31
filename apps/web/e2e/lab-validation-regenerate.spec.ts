@@ -115,7 +115,7 @@ test.describe('Issue 04: Failed lab guard & one-click regenerate recovery', () =
       });
     });
 
-    await page.goto('/');
+    await page.goto('/app');
 
     // 1. In reading mode, anchor card shows failed status, error reason, and "重新生成" button (no broken iframe)
     await expect(page.getByTestId(`lab-anchor-card-${LAB_ID}`)).toHaveAttribute(

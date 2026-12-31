@@ -29,7 +29,7 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/app');
     // Wait for client hydration (Mermaid renders SVG only on client)
     await expectMermaidRendered(page);
     await page.evaluate(() => {
@@ -102,7 +102,7 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/app');
     // Wait for client hydration (Mermaid renders SVG only on client)
     await expectMermaidRendered(page);
 

@@ -4,7 +4,7 @@
  * @param fallback 校验失败或缺失时的默认回跳路径
  * @returns
  */
-export function sanitizeRedirectPath(raw: string | undefined | null, fallback = '/'): string {
+export function sanitizeRedirectPath(raw: string | undefined | null, fallback = '/app'): string {
   if (!raw || typeof raw !== 'string') return fallback;
   const trimmed = raw.trim();
   if (!trimmed.startsWith('/')) return fallback;
