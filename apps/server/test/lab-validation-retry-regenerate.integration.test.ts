@@ -433,4 +433,124 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       await ctx.cleanup();
     }
   });
+
+  it('injects complete --ct-* palette, Design Kit classes, visual red lines & Canvas theme redraw spec into all three lab prompts while never rejecting custom CSS colors', async () => {
+    const RICH_COLOR_LAB_HTML = `<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { background: #000000; color: #ffffff; }
+    .viz-series-a { color: #ff4757; background: linear-gradient(135deg, #6366f1, #ec4899); }
+    .viz-series-b { stroke: #2ed573; }
+  </style>
+</head>
+<body>
+  <div class="ct-app">
+    <div class="ct-card viz-series-a">Multi-series visualization</div>
+  </div>
+</body>
+</html>`;
+
+    const ctx = createIntegrationTestContext([
+      // 1. Generate
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-gen-visual',
+            name: 'generate_interactive_lab',
+            arguments: {
+              title: '视觉提示词契约测试',
+              objective: '验证三条链路提示词与兜底不拦截边界',
+              prompt: 'canvas chart',
+            },
+          },
+          { type: 'done' },
+        ],
+      },
+      { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
+      { chunks: [{ type: 'text_delta', text: '已生成课件。' }, { type: 'done' }] },
+      // 2. Iterate
+      {
+        chunks: [
+          {
+            type: 'tool_call',
+            id: 'tc-iter-visual',
+            name: 'update_interactive_lab',
+            arguments: {
+              instruction: '加图例',
+              summary: '补充图例',
+            },
+          },
+          { type: 'done' },
+        ],
+      },
+      { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
+      { chunks: [{ type: 'text_delta', text: '已更新课件。' }, { type: 'done' }] },
+      // 3. Heal
+      { chunks: [{ type: 'text_delta', text: RICH_COLOR_LAB_HTML }, { type: 'done' }] },
+    ]);
+
+    try {
+      const session = await createSession(ctx, '视觉规范与不拦截测试');
+
+      const genRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '做一个可视化课件', modelConfig: MODEL_CONFIG }),
+      });
+      await genRes.text();
+
+      const detail = SessionDetailResponseSchema.parse(
+        await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      const labId = detail.labs[0]!.id;
+      expect(detail.labs[0]?.status).toBe('ready');
+
+      const iterRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '加图例', labId, modelConfig: MODEL_CONFIG }),
+      });
+      await iterRes.text();
+
+      const healRes = await ctx.app.request(`/api/labs/${labId}/heal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ errorMessage: 'ReferenceError: foo', modelConfig: MODEL_CONFIG }),
+      });
+      expect(healRes.status).toBe(200);
+
+      // Custom CSS colors & gradients must NEVER trigger validation retries (1 call per chain)
+      const genCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_generate');
+      const iterCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_iterate');
+      const healCalls = ctx.fakeLlm.requests.filter((r) => r.purpose === 'lab_heal');
+      expect(genCalls).toHaveLength(1);
+      expect(iterCalls).toHaveLength(1);
+      expect(healCalls).toHaveLength(1);
+
+      // All 3 chains must carry full --ct-* semantic tokens, Design Kit classes, visual red lines & Canvas theme redraw spec
+      for (const req of [genCalls[0], iterCalls[0], healCalls[0]]) {
+        const sp = req?.systemPrompt ?? '';
+        expect(sp).toContain('--ct-canvas-bg');
+        expect(sp).toContain('--ct-surface-2');
+        expect(sp).toContain('--ct-text-3');
+        expect(sp).toContain('--ct-accent-soft');
+        expect(sp).toContain('--ct-teal');
+        expect(sp).toContain('--ct-green');
+        expect(sp).toContain('--ct-amber');
+        expect(sp).toContain('--ct-red');
+        expect(sp).toContain('.ct-card');
+        expect(sp).toContain('.ct-toolbar');
+        expect(sp).toContain('.ct-btn-primary');
+        expect(sp).toContain('.ct-badge');
+        expect(sp).toContain('#000');
+        expect(sp).toContain('#fff');
+        expect(sp).toContain('getComputedStyle');
+        expect(sp).toContain('onThemeChange');
+      }
+    } finally {
+      await ctx.cleanup();
+    }
+  });
 });
