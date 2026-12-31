@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectMermaidRendered } from './support/waits';
 
 interface MockSession {
   id: string;
@@ -730,7 +731,7 @@ test('未登录的只读示例不请求会话与模型配置', async ({ page }) 
 
   await page.goto('/');
   await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
-  await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+  await expectMermaidRendered(page);
   await page.waitForTimeout(500);
   expect(sessionRequests).toBe(0);
   expect(modelConfigRequests).toBe(0);

@@ -1,15 +1,14 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
+import { expectMermaidRendered } from './support/waits';
 
 test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-scene token ledger', () => {
   test('renders 5 multidisciplinary demos offline, jumps from non-CS memory node to lesson section, and displays per-scene ledger breakdown', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => pageErrors.push(err.message));
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
 
     await page.route('**/api/memory/graph**', async (route) => {
       await route.fulfill({
@@ -106,9 +105,7 @@ test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-sc
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible({
-      timeout: 15_000,
-    });
+    await expectMermaidRendered(page);
 
     // 1. All 5 multidisciplinary demos visible in left sidebar
     const demoSection = page.getByTestId('demo-sessions-section');
@@ -125,6 +122,8 @@ test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-sc
     await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
     const physicsFrame = page.frameLocator('[data-testid="sandbox-iframe"]');
+    // 等待 iframe 内联脚本完成初始化并注册点击监听，避免点击落在脚本执行之前
+    await expect(physicsFrame.locator('#m-regime')).toHaveText('欠阻尼振荡');
     await physicsFrame.locator('#btn-critical').click();
     await expect(physicsFrame.locator('#m-regime')).toHaveText('临界阻尼');
 

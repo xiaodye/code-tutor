@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { expectMermaidRendered } from './support/waits';
 
 const SESSION_A_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SESSION_B_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -60,7 +62,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     page,
   }) => {
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
 
     // Desktop defaults to expanded unified sidebar; topbar has no duplicate demo pills
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
@@ -122,6 +124,9 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
   test('supports time-grouped sessions, first-turn auto-title sync, inline rename, read-only demo switching without losing model config, and modal-confirmed deletion edge cases', async ({
     page,
   }) => {
+    await installE2eApiFixture(page, {
+      modelConfig: { provider: 'deepseek', model: 'deepseek-reasoner' },
+    });
     const now = Date.now();
     const todayIso = new Date(now - 5 * 60_000).toISOString();
     const threeDaysAgoIso = new Date(now - 3 * 24 * 60 * 60_000).toISOString();
@@ -311,18 +316,6 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
       await route.continue();
     });
 
-    // Seed model config before loading to enter configured state directly
-    await page.addInitScript(() => {
-      window.localStorage.setItem(
-        'codetutor.modelConfig',
-        JSON.stringify({
-          provider: 'deepseek',
-          model: 'deepseek-reasoner',
-          apiKey: 'sk-test-unified',
-        }),
-      );
-    });
-
     await page.goto('/');
 
     // 1. Time grouping renders Today / Last 7 Days / Older
@@ -380,12 +373,13 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId(`session-item-${SESSION_C_ID}`)).toHaveCount(0);
     await expect(page.getByTestId('chat-panel-title')).toHaveText('建堆线性时间证明');
 
-    // 6. Delete active session A -> automatically switches to adjacent session B
+    // 6. Delete active session A -> returns to / empty state without auto-switching to B
     await page.getByTestId(`delete-session-btn-${SESSION_A_ID}`).click();
     await page.getByTestId('confirm-delete-session-btn').click();
     await expect(page.getByTestId(`session-item-${SESSION_A_ID}`)).toHaveCount(0);
-    await expect(page.getByTestId('chat-panel-title')).toHaveText('红黑树旋转不变量');
-    await expect(page.getByTestId('chat-messages')).toContainText('黑高不变量');
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId('chat-panel-title')).toHaveText('新学习会话');
+    await expect(page.getByTestId(`session-item-${SESSION_B_ID}`)).toBeVisible();
 
     // 7. Delete last remaining session B -> enters clean empty ready state; sending a message lazily creates a new session
     await page.getByTestId(`delete-session-btn-${SESSION_B_ID}`).click();
@@ -402,6 +396,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
   test('auto-expands a collapsed stage on model generation, reopens a lab from history, and omits retired source citations', async ({
     page,
   }) => {
+    await installE2eApiFixture(page);
     const sessions: MockSession[] = [
       {
         id: SESSION_A_ID,
@@ -494,7 +489,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     });
 
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expect(page.getByTestId(`session-item-${SESSION_A_ID}`)).toBeVisible();
     // 1. Collapse stage first so the next model response must auto-expand it
     await page.getByTestId('collapse-stage-btn').click();
     await expect(page.getByTestId('stage-panel')).toHaveCount(0);
@@ -518,7 +513,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
 
     await page.getByTestId('reopen-message-lab-btn').click();
     await expect(page.getByTestId('stage-panel')).toBeVisible();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_A_ID}$`));
 
     // 4. Bracketed [path:line] text renders as plain text without source-citation-link button
     await expect(page.getByTestId('chat-messages')).toContainText('[src/dijkstra.ts:12-20]');

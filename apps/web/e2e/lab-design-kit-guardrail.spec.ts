@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = '88881111-1111-4111-8111-111111111111';
 const LAB_DARK_HARDCODED_ID = '88882222-2222-4222-8222-222222222222';
@@ -65,12 +67,10 @@ test.describe('Issue 05: Sandbox Design Kit & trailing theme guardrail', () => {
   test('overrides hardcoded black/white/gradient body backgrounds with host theme tokens, keeps Design Kit controls matched, and live-syncs Canvas via onThemeChange', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page, {
+      modelConfig: { provider: 'deepseek', model: 'deepseek-chat' },
     });
-    page.on('pageerror', (err) => pageErrors.push(err.message));
 
     const now = new Date().toISOString();
     const session = {
@@ -152,20 +152,15 @@ test.describe('Issue 05: Sandbox Design Kit & trailing theme guardrail', () => {
       });
     });
 
-    await page.addInitScript(() => {
-      if (window.self === window.top) {
-        window.localStorage.setItem(
-          'codetutor.modelConfig',
-          JSON.stringify({ provider: 'deepseek', model: 'deepseek-chat', apiKey: 'sk-kit-test' }),
-        );
-      }
-    });
-
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
 
+    await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
+      'title',
+      '硬编码纯黑与渐变背景课件',
+    );
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
-    await expect(frame.locator('#kit-card')).toBeVisible();
+    await expect(frame.locator('#kit-card')).toBeVisible({ timeout: 10_000 });
 
     // 1. Dark theme: trailing guardrail overrides hardcoded #000 + gradient to host --ct-canvas-bg (#131417)
     const darkBodyStyle = await frame.locator('body').evaluate((el) => {

@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
+import { expectMermaidRendered } from './support/waits';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 const TURN_ID = '22222222-2222-4222-8222-222222222222';
@@ -23,15 +26,8 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
   test('switches from no-key demo to live Pi tutor, streams thinking + text + token usage, and switches back to demo', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
+    await installE2eApiFixture(page);
 
     await page.route('**/api/health', async (route) => {
       await route.fulfill({
@@ -48,27 +44,39 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
       });
     });
 
+    const createdSession = {
+      id: SESSION_ID,
+      title: '新学习会话',
+      activeLabId: null,
+      modelProvider: 'deepseek',
+      modelName: 'deepseek-reasoner',
+      createdAt: '2026-12-31T00:00:00.000Z',
+      updatedAt: '2026-12-31T00:00:00.000Z',
+    };
+    let sessionCreated = false;
+
     await page.route('**/api/sessions', async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ sessions: [] }),
+          body: JSON.stringify({ sessions: sessionCreated ? [createdSession] : [] }),
         });
         return;
       }
+      sessionCreated = true;
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({
-          id: SESSION_ID,
-          title: '新学习会话',
-          activeLabId: null,
-          modelProvider: 'deepseek',
-          modelName: 'deepseek-reasoner',
-          createdAt: '2026-12-31T00:00:00.000Z',
-          updatedAt: '2026-12-31T00:00:00.000Z',
-        }),
+        body: JSON.stringify(createdSession),
+      });
+    });
+
+    await page.route(`**/api/sessions/${SESSION_ID}`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ session: createdSession, lesson: null, turns: [], labs: [] }),
       });
     });
 
@@ -119,8 +127,30 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
       });
     });
 
+    // 登录后 Token 用量以服务端账本为准；真实后端会包含刚完成的这一回合
+    await page.route('**/api/observability/ledger', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          totalTokens: 200,
+          totalDurationMs: 300,
+          byScene: [
+            {
+              scene: 'tutor',
+              calls: 1,
+              inputTokens: 150,
+              outputTokens: 50,
+              totalTokens: 200,
+              totalDurationMs: 300,
+            },
+          ],
+        }),
+      });
+    });
+
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
 
     // Open unified settings, choose DeepSeek + API Key -> activate live mode
     await page.getByTestId('sidebar-model-btn').click();

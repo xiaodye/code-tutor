@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 const LAB_ID_CRASH = '66666666-6666-4666-8666-666666666666';
@@ -41,15 +43,10 @@ test.describe('Issue 07: Sandbox runtime error capture & Self-Healing circuit br
   test('captures sandbox window.onerror, sends heal request, and hot-replaces iframe srcDoc via SSE', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
     let healCallCount = 0;
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
+    await installE2eApiFixture(page, {
+      modelConfig: { provider: 'openai', model: 'gpt-4.1' },
     });
 
     await page.route('**/api/health', async (route) => {
@@ -177,15 +174,6 @@ test.describe('Issue 07: Sandbox runtime error capture & Self-Healing circuit br
       });
     });
 
-    await page.addInitScript(() => {
-      if (window.self === window.top) {
-        window.localStorage.setItem(
-          'codetutor.modelConfig',
-          JSON.stringify({ provider: 'openai', model: 'gpt-4.1', apiKey: 'sk-heal-test' }),
-        );
-      }
-    });
-
     await page.goto('/');
 
     await expect.poll(() => healCallCount).toBe(1);
@@ -204,6 +192,9 @@ test.describe('Issue 07: Sandbox runtime error capture & Self-Healing circuit br
     page,
   }) => {
     let manualRetries = 0;
+    await installE2eApiFixture(page, {
+      modelConfig: { provider: 'openai', model: 'gpt-4.1' },
+    });
 
     await page.route('**/api/health', async (route) => {
       await route.fulfill({
@@ -339,15 +330,6 @@ test.describe('Issue 07: Sandbox runtime error capture & Self-Healing circuit br
           },
         ]),
       });
-    });
-
-    await page.addInitScript(() => {
-      if (window.self === window.top) {
-        window.localStorage.setItem(
-          'codetutor.modelConfig',
-          JSON.stringify({ provider: 'openai', model: 'gpt-4.1', apiKey: 'sk-breaker-test' }),
-        );
-      }
     });
 
     await page.goto('/');

@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
 
 const SESSION_ID = '77771111-1111-4111-8111-111111111111';
 const LESSON_ID = '77772222-2222-4222-8222-222222222222';
@@ -8,14 +10,11 @@ test.describe('Issue 04: Failed lab guard & one-click regenerate recovery', () =
   test('never mounts sandbox iframe for a failed lab, shows error + regenerate button on both anchor card and lab stage, and recovers on regenerate', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
     let regenerateCalls = 0;
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    await installE2eApiFixture(page, {
+      modelConfig: { provider: 'deepseek', model: 'deepseek-chat' },
     });
-    page.on('pageerror', (err) => pageErrors.push(err.message));
 
     const now = new Date().toISOString();
     const session = {
@@ -107,22 +106,13 @@ test.describe('Issue 04: Failed lab guard & one-click regenerate recovery', () =
 
     await page.route(`**/api/labs/${LAB_ID}/regenerate`, async (route) => {
       regenerateCalls += 1;
-      const body = route.request().postDataJSON() as { modelConfig?: { provider?: string } };
-      expect(body.modelConfig?.provider).toBe('deepseek');
+      // 模型配置由服务端按当前登录用户读取，请求体不再携带客户端草稿
+      expect(route.request().postDataJSON()).toEqual({});
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(readyLab),
       });
-    });
-
-    await page.addInitScript(() => {
-      if (window.self === window.top) {
-        window.localStorage.setItem(
-          'codetutor.modelConfig',
-          JSON.stringify({ provider: 'deepseek', model: 'deepseek-chat', apiKey: 'sk-regen-test' }),
-        );
-      }
     });
 
     await page.goto('/');

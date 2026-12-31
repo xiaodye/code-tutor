@@ -1,20 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { installE2eApiFixture } from './support/api-fixtures';
+import { collectBrowserErrors } from './support/browser-errors';
+import { expectMermaidRendered } from './support/waits';
 
 test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () => {
   test('switches smoothly across all 3 CS demos without state bleed and verifies Raft + Event Loop interactions', async ({
     page,
     baseURL,
   }) => {
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
+    const { consoleErrors, pageErrors } = collectBrowserErrors(page);
     const blockedExternalRequests: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
 
     await page.route('**/*', async (route) => {
       const url = route.request().url();
@@ -48,9 +43,11 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
       await route.abort();
     });
 
+    // 认证路由最后注册，优先于上面的同源 catch-all，避免访客探测 401 污染控制台断言
+    await installE2eApiFixture(page);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/');
-    await expect(page.getByTestId('lesson-mermaid-block').locator('svg')).toBeVisible();
+    await expectMermaidRendered(page);
     await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute(
       'title',
