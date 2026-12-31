@@ -83,12 +83,55 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
       'href',
       '/app?demo=dijkstra',
     );
+    await expect(page.getByTestId('landing-live-open-dijkstra')).toHaveAttribute(
+      'href',
+      '/app?demo=dijkstra',
+    );
     await expect(page.getByText('MIT License').first()).toBeVisible();
 
     await page.goto('/?demo=raft');
     await expect(page).toHaveURL(/\/app\?demo=raft$/);
 
     await context.close();
+  });
+
+  test('落地页内嵌真实交互课件可直接操作，并可切换到其他示例后进入对应 demo 会话', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('landing-live')).toBeVisible();
+    await expect(page.getByTestId('landing-live-open-dijkstra')).toHaveAttribute(
+      'href',
+      '/app?demo=dijkstra',
+    );
+
+    await expect(page.getByTestId('landing-live-iframe')).toBeVisible({ timeout: 15_000 });
+    const dijkstraFrame = page.frameLocator('[data-testid="landing-live-iframe"]');
+    await dijkstraFrame.locator('#btn-step').click();
+    await expect(dijkstraFrame.locator('#m-steps')).toHaveText('1');
+
+    await page.getByTestId('landing-live-tab-compound-interest').click();
+    await expect(page.getByTestId('landing-live-open-compound-interest')).toHaveAttribute(
+      'href',
+      '/app?demo=compound-interest',
+    );
+    await expect(page.getByTestId('landing-live-iframe')).toHaveAttribute(
+      'title',
+      '交互课件预览：复利增长与 72 法则动态图',
+    );
+
+    const compoundFrame = page.frameLocator('[data-testid="landing-live-iframe"]');
+    const before = await compoundFrame.locator('#m-compound').textContent();
+    await compoundFrame.locator('#slider-rate').evaluate((element) => {
+      const input = element as HTMLInputElement;
+      input.value = '12';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await expect.poll(() => compoundFrame.locator('#m-compound').textContent()).not.toBe(before);
+
+    await page.getByTestId('landing-live-open-compound-interest').click();
+    await expect(page).toHaveURL(/\/app\?demo=compound-interest$/);
+    await expect(page.getByTestId('workbench-root')).toBeVisible();
   });
 
   test('无存储偏好时落地页默认深色，主题切换写入共享存储并被工作台延续', async ({ page }) => {

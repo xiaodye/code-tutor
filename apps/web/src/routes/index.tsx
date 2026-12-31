@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { LandingHeroVisual } from '../components/LandingHeroVisual';
+import { LandingLiveDemos } from '../components/LandingLiveDemos';
 import { DEMO_CATALOG_LIST } from '../demos/catalog';
 import { useLandingTheme } from '../state/landing-theme';
 import { useIsClient } from '../state/use-is-client';
@@ -220,6 +221,9 @@ function LandingPage() {
             aria-label="页面区块导航"
             className="ml-4 hidden items-center gap-5 text-xs text-(--ct-text-2) lg:flex"
           >
+            <a href="#live" className="transition-colors hover:text-(--ct-text)">
+              亲手试试
+            </a>
             <a href="#demos" className="transition-colors hover:text-(--ct-text)">
               内置示例
             </a>
@@ -328,6 +332,16 @@ function LandingPage() {
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-(--ct-text-3)">
+                <a
+                  href="#live"
+                  className="inline-flex items-center gap-1 text-(--ct-accent-ink) hover:underline"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  亲手试一试
+                </a>
+                <span aria-hidden="true" className="text-(--ct-border-strong)">
+                  /
+                </span>
                 <Link
                   to="/app"
                   className="inline-flex items-center gap-1 text-(--ct-accent-ink) hover:underline"
@@ -351,10 +365,29 @@ function LandingPage() {
         </section>
 
         <section
+          id="live"
+          data-testid="landing-live"
+          aria-labelledby="live-heading"
+          className="scroll-mt-14 border-b border-(--ct-border)"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+            <SectionHeading
+              eyebrow="亲手试试 / LIVE LABS"
+              titleId="live-heading"
+              title="不用登录，直接在上面动手"
+              description="下面运行的是应用内置的真实交互课件，不是录屏或静态图：点单步推演、拖滑块、改参数，立刻看到状态变化。选中一套示例后，还可以进入完整工作台查看对应活教材与私教引导。"
+            />
+            <div className="mt-10">
+              <LandingLiveDemos theme={resolved} />
+            </div>
+          </div>
+        </section>
+
+        <section
           id="demos"
           data-testid="landing-demos"
           aria-labelledby="demos-heading"
-          className="border-b border-(--ct-border)"
+          className="scroll-mt-14 border-b border-(--ct-border)"
         >
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
             <SectionHeading
@@ -386,7 +419,7 @@ function LandingPage() {
           id="capabilities"
           data-testid="landing-capabilities"
           aria-labelledby="capabilities-heading"
-          className="border-b border-(--ct-border)"
+          className="scroll-mt-14 border-b border-(--ct-border)"
         >
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
             <SectionHeading
@@ -432,7 +465,7 @@ function LandingPage() {
           id="loop"
           data-testid="landing-loop"
           aria-labelledby="loop-heading"
-          className="border-b border-(--ct-border)"
+          className="scroll-mt-14 border-b border-(--ct-border)"
         >
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
             <SectionHeading
@@ -466,7 +499,7 @@ function LandingPage() {
           id="open-source"
           data-testid="landing-open-source"
           aria-labelledby="open-source-heading"
-          className="border-b border-(--ct-border)"
+          className="scroll-mt-14 border-b border-(--ct-border)"
         >
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
             <div className="grid gap-8 rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface) p-6 sm:p-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
@@ -528,7 +561,7 @@ function LandingPage() {
         <section
           data-testid="landing-final-cta"
           aria-labelledby="start-heading"
-          className="border-b border-(--ct-border)"
+          className="scroll-mt-14 border-b border-(--ct-border)"
         >
           <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 sm:py-20">
             <p className="font-mono text-[11px] tracking-[0.18em] text-(--ct-accent-ink) uppercase">
