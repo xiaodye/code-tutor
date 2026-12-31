@@ -203,7 +203,6 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       expect(detail.lesson?.title).toBe('复利与 72 法则');
       expect(detail.lesson?.sections).toHaveLength(2);
       expect(detail.lesson?.citations).toHaveLength(1);
-      expect(detail.lessonRevisions).toHaveLength(1);
       expect(detail.labs).toHaveLength(1);
       expect(detail.labs[0]?.sectionId).toBe('rule-of-72');
       expect(detail.labs[0]?.status).toBe('ready');

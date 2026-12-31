@@ -1,6 +1,5 @@
 import {
   InteractiveLabSchema,
-  LabVersionsResponseSchema,
   SessionDetailResponseSchema,
   type TutorSseEnvelope,
 } from '@code-tutor/shared';
@@ -17,15 +16,15 @@ function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
     .map((line) => JSON.parse(line.slice('data: '.length)) as TutorSseEnvelope);
 }
 
-const LAB_V1_HTML = '<!doctype html><html><body><div>Lab HTML v1</div></body></html>';
-const LAB_V2_HTML =
-  '<!doctype html><html><body><div>Lab HTML v2 with inflation slider</div></body></html>';
+const LAB_INITIAL_HTML = '<!doctype html><html><body><div>Lab HTML initial</div></body></html>';
+const LAB_UPDATED_HTML =
+  '<!doctype html><html><body><div>Lab HTML updated with inflation slider</div></body></html>';
 const SECOND_LAB_HTML =
   '<!doctype html><html><body><div>Second Section Quiz Lab</div></body></html>';
 
-describe('Interactive lab incremental iteration, version rollback, and multi-section labs', () => {
+describe('Interactive lab in-place iteration, retired version routes, and multi-section labs', () => {
   const ctx = createIntegrationTestContext([
-    // Turn 1: create textbook + first core lab v1
+    // Turn 1: create textbook + first core lab
     {
       chunks: [
         {
@@ -37,7 +36,7 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
             discipline: '经济学',
             sections: [
               { sectionId: 'real-rate', title: '名义利率与实际利率', markdown: '费雪方程式。' },
-              { sectionId: 'quiz-check', title: '理解自测', markdown: '检验理解。' },
+              { sectionId: 'quiz-check', title: '理解自测', markdown: '检验学习成果。' },
             ],
             lab: {
               sectionId: 'real-rate',
@@ -50,10 +49,10 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
         { type: 'done' },
       ],
     },
-    { chunks: [{ type: 'text_delta', text: LAB_V1_HTML }, { type: 'done' }] },
-    { chunks: [{ type: 'text_delta', text: '已创建初版活教材和实验。' }, { type: 'done' }] },
+    { chunks: [{ type: 'text_delta', text: LAB_INITIAL_HTML }, { type: 'done' }] },
+    { chunks: [{ type: 'text_delta', text: '已创建初版活教材和交互式课件。' }, { type: 'done' }] },
 
-    // Turn 2: iterate lab v1 -> v2 (isolated subcall)
+    // Turn 2: iterate lab in-place (isolated subcall)
     {
       chunks: [
         {
@@ -68,8 +67,8 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
         { type: 'done' },
       ],
     },
-    { chunks: [{ type: 'text_delta', text: LAB_V2_HTML }, { type: 'done' }] },
-    { chunks: [{ type: 'text_delta', text: '已为实验加上通胀率滑块。' }, { type: 'done' }] },
+    { chunks: [{ type: 'text_delta', text: LAB_UPDATED_HTML }, { type: 'done' }] },
+    { chunks: [{ type: 'text_delta', text: '已为交互式课件加上通胀率滑块。' }, { type: 'done' }] },
 
     // Turn 3: add second lab anchored in another section
     {
@@ -80,7 +79,7 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
           name: 'create_interactive_lab',
           arguments: {
             sectionId: 'quiz-check',
-            title: '随堂测验小实验',
+            title: '随堂测验小课件',
             objective: '巩固费雪效应计算',
             prompt: 'interactive quiz',
           },
@@ -89,7 +88,12 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
       ],
     },
     { chunks: [{ type: 'text_delta', text: SECOND_LAB_HTML }, { type: 'done' }] },
-    { chunks: [{ type: 'text_delta', text: '已在自测章节添加第二个实验。' }, { type: 'done' }] },
+    {
+      chunks: [
+        { type: 'text_delta', text: '已在自测章节添加第二个交互式课件。' },
+        { type: 'done' },
+      ],
+    },
   ]);
 
   let sessionId = '';
@@ -105,7 +109,7 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
     await ctx.cleanup();
   });
 
-  it('iterates lab v1->v2 without leaking HTML into tutor history, resets repair count, restores v1, and adds a second lab in another section', async () => {
+  it('updates lab in-place without leaking HTML, resets repair count, returns 404 on retired version routes, and supports multi-section labs', async () => {
     const session = (await (
       await ctx.app.request('/api/sessions', {
         method: 'POST',
@@ -130,19 +134,20 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
       await (await ctx.app.request(`/api/sessions/${sessionId}`)).json(),
     );
     const labId = afterTurn1.labs[0]!.id;
-    expect(afterTurn1.labs[0]?.version).toBe(1);
+    expect('version' in afterTurn1.labs[0]!).toBe(false);
+    expect('versions' in afterTurn1.labs[0]!).toBe(false);
 
-    // Simulate 2 prior auto-repairs so we verify iteration resets repairCount to 0!
+    // Simulate 2 prior auto-repairs so we verify in-place update resets repairCount to 0!
     await ctx.database.pool.query('UPDATE interactive_labs SET repair_count = 2 WHERE id = $1', [
       labId,
     ]);
 
-    // Turn 2: iterate v1 -> v2
+    // Turn 2: iterate lab in-place
     const turn2 = await ctx.app.request(`/api/sessions/${sessionId}/turns`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        message: '给实验增加一个通胀率滑块',
+        message: '给课件增加一个通胀率滑块',
         labId,
         sectionId: 'real-rate',
         modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
@@ -157,33 +162,27 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
     );
     for (const req of tutorReqs) {
       const text = JSON.stringify(req.messages);
-      expect(text).not.toContain('Lab HTML v1');
-      expect(text).not.toContain('Lab HTML v2 with inflation slider');
+      expect(text).not.toContain('Lab HTML initial');
+      expect(text).not.toContain('Lab HTML updated with inflation slider');
     }
 
-    // Verify version list & reset repairCount
-    const versionsRes = await ctx.app.request(`/api/labs/${labId}/versions`);
-    expect(versionsRes.status).toBe(200);
-    const versions = LabVersionsResponseSchema.parse(await versionsRes.json());
-    expect(versions.currentVersion).toBe(2);
-    expect(versions.versions.map((v) => v.version)).toEqual([2, 1]);
-
+    // Verify in-place update overwrote HTML & reset repairCount
     const labAfterIter = InteractiveLabSchema.parse(
       await (await ctx.app.request(`/api/labs/${labId}`)).json(),
     );
     expect(labAfterIter.repairCount).toBe(0);
     expect(labAfterIter.html).toContain('inflation slider');
 
-    // Restore v1
+    // Retired lab version listing & restore routes must return 404
+    const versionsRes = await ctx.app.request(`/api/labs/${labId}/versions`);
+    expect(versionsRes.status).toBe(404);
+
     const restoreRes = await ctx.app.request(`/api/labs/${labId}/versions/restore`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
-    expect(restoreRes.status).toBe(200);
-    const restored = InteractiveLabSchema.parse(await restoreRes.json());
-    expect(restored.version).toBe(1);
-    expect(restored.html).toContain('Lab HTML v1');
+    expect(restoreRes.status).toBe(404);
 
     // Turn 3: create second lab anchored in quiz-check section
     const turn3 = await ctx.app.request(`/api/sessions/${sessionId}/turns`, {
@@ -200,6 +199,8 @@ describe('Interactive lab incremental iteration, version rollback, and multi-sec
       await (await ctx.app.request(`/api/sessions/${sessionId}`)).json(),
     );
     expect(finalDetail.labs).toHaveLength(2);
-    expect(finalDetail.labs.map((l) => l.sectionId).sort()).toEqual(['quiz-check', 'real-rate']);
+    expect(new Set(finalDetail.labs.map((l) => l.sectionId))).toEqual(
+      new Set(['quiz-check', 'real-rate']),
+    );
   });
 });

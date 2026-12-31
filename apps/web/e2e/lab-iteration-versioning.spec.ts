@@ -18,8 +18,8 @@ function sseChunk(turnId: string, id: string, payload: unknown): string {
   })}\n\n`;
 }
 
-test.describe('Lab incremental iteration, version rollback & multi-section labs', () => {
-  test('hot-replaces lab v1->v2, rolls back to v1 from toolbar, and mounts a second anchored lab while keeping at most one iframe', async ({
+test.describe('Lab in-place iteration & multi-section labs (versionless)', () => {
+  test('hot-replaces lab in-place with zero version UI, preserves source inspection, and switches across multiple anchored labs', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -45,7 +45,6 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
       sessionId: SESSION_ID,
       title: '宏观通胀与利率',
       discipline: '经济学',
-      version: 1,
       status: 'ready',
       updatedAt: now,
       sections: [
@@ -60,16 +59,15 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
       citations: [],
     };
 
-    const labV1 = {
+    const labInitial = {
       id: LAB_1_ID,
       sessionId: SESSION_ID,
       turnId: TURN_1_ID,
       title: '费雪方程交互器',
       sectionId: 'real-rate',
-      version: 1,
       objective: '观察名义利率变化',
       prompt: 'nominal slider',
-      html: '<!doctype html><html><body><h1 id="ver-heading">费雪实验 v1</h1></body></html>',
+      html: '<!doctype html><html><body><h1 id="ver-heading">费雪交互式课件初始版</h1></body></html>',
       snapshot: null,
       repairCount: 0,
       maxRepairs: 2,
@@ -77,33 +75,11 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
       lastError: null,
       createdAt: now,
       updatedAt: now,
-      versions: [
-        {
-          id: '10000000-0000-4000-8000-000000000001',
-          labId: LAB_1_ID,
-          version: 1,
-          summary: '初版交互实验',
-          turnId: TURN_1_ID,
-          createdAt: now,
-        },
-      ],
     };
 
-    const labV2 = {
-      ...labV1,
-      version: 2,
-      html: '<!doctype html><html><body><h1 id="ver-heading">费雪实验 v2（含通胀率滑块）</h1></body></html>',
-      versions: [
-        {
-          id: '10000000-0000-4000-8000-000000000002',
-          labId: LAB_1_ID,
-          version: 2,
-          summary: '新增通胀率滑块',
-          turnId: TURN_2_ID,
-          createdAt: now,
-        },
-        ...labV1.versions,
-      ],
+    const labUpdated = {
+      ...labInitial,
+      html: '<!doctype html><html><body><h1 id="ver-heading">费雪交互式课件（含通胀率滑块）</h1></body></html>',
     };
 
     const lab2 = {
@@ -112,10 +88,9 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
       turnId: TURN_2_ID,
       title: '费雪效应随堂测验',
       sectionId: 'quiz-check',
-      version: 1,
       objective: '巩固实际利率计算',
       prompt: 'quiz',
-      html: '<!doctype html><html><body><h1 id="ver-heading">随堂测验实验</h1></body></html>',
+      html: '<!doctype html><html><body><h1 id="ver-heading">随堂测验交互式课件</h1></body></html>',
       snapshot: null,
       repairCount: 0,
       maxRepairs: 2,
@@ -123,7 +98,6 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
       lastError: null,
       createdAt: now,
       updatedAt: now,
-      versions: [],
     };
 
     await page.route('**/api/health', async (route) => {
@@ -154,7 +128,7 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ session, lesson, lessonRevisions: [], turns: [], labs: [labV1] }),
+        body: JSON.stringify({ session, lesson, turns: [], labs: [labInitial] }),
       });
     });
 
@@ -168,7 +142,7 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
         }),
         sseChunk(TURN_2_ID, '2-0', {
           type: 'lab_updated',
-          lab: labV2,
+          lab: labUpdated,
           summary: '新增通胀率滑块',
         }),
         sseChunk(TURN_2_ID, '3-0', {
@@ -181,12 +155,12 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
         }),
         sseChunk(TURN_2_ID, '5-0', {
           type: 'text_delta',
-          delta: '已升级为 v2 并新增随堂测验实验。',
+          delta: '已原地更新课件并新增随堂测验交互式课件。',
         }),
         sseChunk(TURN_2_ID, '6-0', {
           type: 'turn_completed',
           turnId: TURN_2_ID,
-          text: '已升级为 v2 并新增随堂测验实验。',
+          text: '已原地更新课件并新增随堂测验交互式课件。',
           thinking: '',
           labId: LAB_1_ID,
         }),
@@ -196,14 +170,6 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
         status: 200,
         headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Turn-Id': TURN_2_ID },
         body: sse,
-      });
-    });
-
-    await page.route(`**/api/labs/${LAB_1_ID}/versions/restore`, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ...labV1, versions: labV2.versions }),
       });
     });
 
@@ -219,32 +185,37 @@ test.describe('Lab incremental iteration, version rollback & multi-section labs'
 
     await expect(page.getByTestId('lesson-title')).toHaveText('宏观通胀与利率');
 
-    // Trigger lab iteration + second lab creation
+    // Trigger in-place lab update + second lab creation
     await page.getByTestId('chat-input').fill('加通胀率滑块并在自测章节加一个测验');
     await page.getByTestId('chat-send-btn').click();
 
-    // Verify both section-anchored lab cards appear in reading mode with ZERO iframes
+    // Verify both section-anchored lab cards appear in reading mode with ZERO iframes and ZERO version badges
     await expect(page.getByTestId(`lab-anchor-card-${LAB_1_ID}`)).toBeVisible();
     await expect(page.getByTestId(`lab-anchor-card-${LAB_2_ID}`)).toBeVisible();
+    await expect(page.getByTestId(`lab-anchor-card-${LAB_1_ID}`)).not.toContainText('v1');
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
 
-    // Open first lab -> shows v2 hot-replaced content & single iframe
+    // Open first lab -> shows in-place updated content & single iframe, NO version dropdown/rollback controls
     await page.getByTestId(`lab-card-open-${LAB_1_ID}`).click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
-    await expect(page.getByTestId('lab-version-badge')).toHaveText('v2');
+    await expect(page.getByTestId('lab-version-badge')).toHaveCount(0);
+    await expect(page.getByTestId('lab-version-select')).toHaveCount(0);
+    await expect(page.getByTestId('lab-undo-version-btn')).toHaveCount(0);
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
-    await expect(frame.locator('#ver-heading')).toHaveText('费雪实验 v2（含通胀率滑块）');
+    await expect(frame.locator('#ver-heading')).toHaveText('费雪交互式课件（含通胀率滑块）');
 
-    // Roll back to v1 via toolbar button
-    await page.getByTestId('lab-undo-version-btn').click();
-    await expect(page.getByTestId('lab-version-badge')).toHaveText('v1');
-    await expect(frame.locator('#ver-heading')).toHaveText('费雪实验 v1');
+    // Source inspection modal still works cleanly
+    await page.getByTestId('lab-inspect-source-btn').click();
+    await expect(page.getByTestId('lab-source-modal')).toBeVisible();
+    await expect(page.getByTestId('lab-source-modal')).toContainText('含通胀率滑块');
+    await page.getByRole('button', { name: '关闭源码弹窗' }).click();
+    await expect(page.getByTestId('lab-source-modal')).toHaveCount(0);
 
     // Switch to second lab in interactive lab view -> STILL strictly at most one iframe and no split mode!
     await expect(page.getByTestId('stage-mode-split')).toHaveCount(0);
     await page.getByTestId(`history-lab-btn-${LAB_2_ID}`).click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
-    await expect(frame.locator('#ver-heading')).toHaveText('随堂测验实验');
+    await expect(frame.locator('#ver-heading')).toHaveText('随堂测验交互式课件');
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

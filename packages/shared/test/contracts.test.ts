@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   HealthResponseSchema,
+  LessonChangeKindSchema,
   LessonDocumentSchema,
   LessonStageModeSchema,
   LlmStreamChunkSchema,
@@ -54,13 +55,13 @@ describe('shared contracts', () => {
           domain: 'mitpress.mit.edu',
         },
       ],
-      version: 1,
       status: 'ready',
       updatedAt: '2026-12-31T00:00:00.000Z',
     });
 
     expect(parsed.sections[0]?.sectionId).toBe('relaxation');
     expect(parsed.citations[0]?.index).toBe(1);
+    expect(LessonChangeKindSchema.safeParse('undone').success).toBe(false);
   });
 
   it('validates LLM stream chunks at the outermost seam', () => {

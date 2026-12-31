@@ -1,8 +1,4 @@
-import {
-  RestoreLessonRevisionResponseSchema,
-  SessionDetailResponseSchema,
-  type TutorSseEnvelope,
-} from '@code-tutor/shared';
+import { SessionDetailResponseSchema, type TutorSseEnvelope } from '@code-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ensureSchema } from '../src/db/bootstrap.js';
 import { createIntegrationTestContext } from './harness.js';
@@ -16,9 +12,9 @@ function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
     .map((line) => JSON.parse(line.slice('data: '.length)) as TutorSseEnvelope);
 }
 
-describe('Living textbook partial patch, on-demand context injection, and one-click undo', () => {
+describe('Living textbook partial patch, on-demand context injection, and de-versioning cleanup', () => {
   const ctx = createIntegrationTestContext([
-    // Turn 1: create v1 lesson with 2 sections
+    // Turn 1: create lesson with 2 sections
     {
       chunks: [
         {
@@ -56,7 +52,7 @@ describe('Living textbook partial patch, on-demand context injection, and one-cl
     {
       chunks: [{ type: 'text_delta', text: '已生成初版力学活教材。' }, { type: 'done' }],
     },
-    // Turn 2: patch only second-law and merge citation #2
+    // Turn 2: patch only second-law in-place and merge citation #2
     {
       chunks: [
         {
@@ -99,7 +95,7 @@ describe('Living textbook partial patch, on-demand context injection, and one-cl
     await ctx.cleanup();
   });
 
-  it('injects outline only for unquoted sections, patches only targeted section, merges citations, and undoes to v1', async () => {
+  it('injects outline only for unquoted sections, patches targeted section in-place, and returns 404 on retired lesson version routes', async () => {
     const createSessionRes = await ctx.app.request('/api/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -108,7 +104,7 @@ describe('Living textbook partial patch, on-demand context injection, and one-cl
     const session = (await createSessionRes.json()) as { id: string };
     sessionId = session.id;
 
-    // Turn 1: create v1 lesson
+    // Turn 1: create lesson
     const turn1Res = await ctx.app.request(`/api/sessions/${sessionId}/turns`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -120,7 +116,7 @@ describe('Living textbook partial patch, on-demand context injection, and one-cl
     expect(turn1Res.status).toBe(200);
     await turn1Res.text();
 
-    // Turn 2: quote second-law -> convertToLlm injects full text for second-law ONLY (not UNTOUCHED_MARKER from first-law)
+    // Turn 2: quote second-law -> convertToLlm injects full text for second-law ONLY
     const turn2Res = await ctx.app.request(`/api/sessions/${sessionId}/turns`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -140,54 +136,63 @@ describe('Living textbook partial patch, on-demand context injection, and one-cl
     expect(turn2Events.some((e) => e.payload.type === 'lesson_updated')).toBe(true);
     expect(turn2Events.some((e) => e.payload.type === 'lesson_change_card')).toBe(true);
 
-    // Check context governance in convertToLlm
+    // Check context governance in convertToLlm (no version suffix)
     const turn2Req = ctx.fakeLlm.requests[2];
     const injectedText = turn2Req?.messages.map((m) => m.content).join('\n') ?? '';
-    expect(injectedText).toContain('[当前活教材大纲 v1]');
+    expect(injectedText).toContain('[当前活教材大纲]');
     expect(injectedText).toContain('[按需注入章节全文 · second-law 加速度定律]');
     expect(injectedText).not.toContain('[按需注入章节全文 · first-law');
     expect(injectedText).toContain('合外力满足 F = ma');
 
-    // Verify partial patch preserved first-law untouched and merged citation #2
-    const afterPatch = SessionDetailResponseSchema.parse(
-      await (await ctx.app.request(`/api/sessions/${sessionId}`)).json(),
-    );
-    expect(afterPatch.lesson?.version).toBe(2);
+    // Verify in-place partial patch preserved first-law untouched and merged citation #2
+    const rawDetail = (await (
+      await ctx.app.request(`/api/sessions/${sessionId}`)
+    ).json()) as Record<string, unknown>;
+    expect('lessonRevisions' in rawDetail).toBe(false);
+    const afterPatch = SessionDetailResponseSchema.parse(rawDetail);
     expect(afterPatch.lesson?.sections[0]?.markdown).toContain('UNTOUCHED_MARKER');
     expect(afterPatch.lesson?.sections[1]?.markdown).toContain('变质量系统');
     expect(afterPatch.lesson?.citations).toHaveLength(2);
-    expect(afterPatch.lessonRevisions).toHaveLength(2);
+    expect('version' in (afterPatch.lesson ?? {})).toBe(false);
 
-    // One-click undo restores v1 content & citations
+    // Retired lesson revision & restore routes must return 404
+    const revisionsRes = await ctx.app.request(`/api/sessions/${sessionId}/lesson/revisions`);
+    expect(revisionsRes.status).toBe(404);
+
     const restoreRes = await ctx.app.request(`/api/sessions/${sessionId}/lesson/restore`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
-    expect(restoreRes.status).toBe(200);
-    const restored = RestoreLessonRevisionResponseSchema.parse(await restoreRes.json());
-    expect(restored.lesson.version).toBe(3);
-    expect(restored.lesson.sections[1]?.markdown).not.toContain('变质量系统');
-    expect(restored.lesson.citations).toHaveLength(1);
-    expect(restored.revisions[0]?.changeKind).toBe('undone');
+    expect(restoreRes.status).toBe(404);
+  });
 
-    // Repeated one-click undo must NOT re-apply v2 (no flip-flopping)
-    const secondUndo = await ctx.app.request(`/api/sessions/${sessionId}/lesson/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    expect(secondUndo.status).toBe(404);
+  it('idempotently drops legacy revision/version tables and version columns during ensureSchema', async () => {
+    // Simulate a legacy database upgraded from the pre-deversioning release
+    await ctx.database.pool.query(`
+      ALTER TABLE lesson_documents ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE interactive_labs ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+      CREATE TABLE IF NOT EXISTS lesson_revisions (id UUID PRIMARY KEY DEFAULT gen_random_uuid());
+      CREATE TABLE IF NOT EXISTS interactive_lab_versions (id UUID PRIMARY KEY DEFAULT gen_random_uuid());
+    `);
 
-    // Explicit history restore to v2 still works via revision history
-    const restoreV2 = await ctx.app.request(`/api/sessions/${sessionId}/lesson/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ version: 2 }),
-    });
-    expect(restoreV2.status).toBe(200);
-    const v2 = RestoreLessonRevisionResponseSchema.parse(await restoreV2.json());
-    expect(v2.lesson.version).toBe(4);
-    expect(v2.lesson.sections[1]?.markdown).toContain('变质量系统');
+    await ensureSchema(ctx.database.pool);
+
+    const tablesRes = await ctx.database.pool.query<{ table_name: string }>(`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name IN ('lesson_revisions', 'interactive_lab_versions')
+    `);
+    expect(tablesRes.rows).toHaveLength(0);
+
+    const colsRes = await ctx.database.pool.query<{ table_name: string; column_name: string }>(`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name IN ('lesson_documents', 'interactive_labs')
+        AND column_name = 'version'
+    `);
+    expect(colsRes.rows).toHaveLength(0);
   });
 });

@@ -55,7 +55,7 @@ const TOOL_LABELS: Record<string, string> = {
 export interface TutorServiceDependencies {
   /** 会话与回合 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
-  /** 可选活教材文档与修订快照仓储 */
+  /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
   /** 可选细粒度 Token 观测账本服务 */
   ledgerService?: LedgerService;
@@ -123,11 +123,10 @@ function summarizeToolExecution(input: {
   const formatters: Record<string, () => string | null> = {
     generate_interactive_lab: () => (lab ? `已生成交互式课件「${lab.title}」` : null),
     create_interactive_lab: () => (lab ? `已新增交互式课件「${lab.title}」` : null),
-    update_interactive_lab: () =>
-      lab ? `已迭代交互式课件「${lab.title}」→ v${lab.version}` : null,
+    update_interactive_lab: () => (lab ? `已原地更新交互式课件「${lab.title}」` : null),
     create_living_textbook: () =>
       lesson ? `已生成活教材《${lesson.title}》（${lesson.sections.length} 章）` : null,
-    patch_living_textbook: () => (lesson ? `已局部修订活教材（v${lesson.version}）` : null),
+    patch_living_textbook: () => (lesson ? `已局部修订活教材《${lesson.title}》` : null),
     web_search: () =>
       researchStep
         ? researchStep.status === 'done'
@@ -268,7 +267,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       // 异步执行 Pi Agent，保证 HTTP 路由可立即挂接 SSE 流读取并支持随时中断与重连
       const historyLabsSummary = detail.labs.map(
         (lab) =>
-          `labId=${lab.id} sectionId=${lab.sectionId} title="${lab.title}" v${lab.version} status=${lab.status}`,
+          `labId=${lab.id} sectionId=${lab.sectionId} title="${lab.title}" status=${lab.status}`,
       );
       void this.executeAgentTurn({
         sessionId,
@@ -417,7 +416,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
               targetType: 'lab',
               sectionId: readyLab.sectionId,
               labId: readyLab.id,
-              version: readyLab.version,
               summary: labInput.readySummary(readyLab),
               changeKind: 'created',
             });
@@ -551,25 +549,26 @@ export function createTutorService(deps: TutorServiceDependencies) {
         instruction: Type.String({
           description: '对现有实验的具体增量改动要求（如新增滑块、对比模式、测验）',
         }),
-        summary: Type.String({ description: '面向学习者的简短版本变更说明' }),
+        summary: Type.String({ description: '面向学习者的简短修改摘要' }),
       });
 
       const updateInteractiveLabTool: AgentTool<typeof updateInteractiveLabParams> = {
         name: 'update_interactive_lab',
         label: '原地增量迭代交互式课件',
         description:
-          '通过独立模型子调用基于当前实验 HTML 与改动指令生成 v(N+1) 并热替换沙箱，保留历史快照供回退，严禁将 HTML 写入主对话。',
+          '通过独立模型子调用基于当前交互式课件 HTML 与改动指令原地更新并热替换沙箱，严禁将 HTML 写入主对话。',
         parameters: updateInteractiveLabParams,
         async execute(toolCallId, params, signal) {
           const targetLabId = params.labId ?? ctx.effectiveLabId ?? labState.current?.id;
           if (!targetLabId) {
-            throw new Error('当前会话尚无可迭代的交互课件，请先调用 create_interactive_lab 创建。');
+            throw new Error(
+              '当前会话尚无可迭代的交互式课件，请先调用 create_interactive_lab 创建。',
+            );
           }
           const updated = await deps.labService.iterateLab({
             labId: targetLabId,
             turnId,
             instruction: params.instruction,
-            summary: params.summary,
             modelConfig: input.modelConfig,
             signal,
           });
@@ -585,27 +584,25 @@ export function createTutorService(deps: TutorServiceDependencies) {
             targetType: 'lab',
             sectionId: updated.sectionId,
             labId: updated.id,
-            version: updated.version,
-            summary: `${params.summary}（v${updated.version}）`,
+            summary: params.summary,
             changeKind: 'updated',
           });
 
-          // 严禁把完整 HTML 回传主对话上下文，仅返回精简版本元数据
+          // 严禁把完整 HTML 回传主对话上下文，仅返回精简元数据
           return {
             content: [
               {
                 type: 'text',
                 text: JSON.stringify({
                   labId: updated.id,
-                  version: updated.version,
                   title: updated.title,
                   sectionId: updated.sectionId,
                   summary: params.summary,
-                  note: '交互实验已原地迭代并热替换，历史版本已保留可随时回退。请在对话中仅用 2 句引导体验改动。',
+                  note: '交互式课件已原地更新并热替换。请在对话中仅用 2 句引导体验改动。',
                 }),
               },
             ],
-            details: { labId: updated.id, version: updated.version },
+            details: { labId: updated.id },
           };
         },
       };
@@ -692,29 +689,26 @@ export function createTutorService(deps: TutorServiceDependencies) {
               });
             }
 
-            // 2. 持久化初版活教材与 v1 修订快照（即便后续实验被中止也完整保留已生成教材）
+            // 2. 持久化活教材主文档（即便后续课件被中止也完整保留已生成教材）
             const affectedSectionIds = normalizedSections.map((s) => s.sectionId);
-            const saved = await lessonRepo.saveLessonWithRevision({
+            const summary = `已生成初版活教材《${params.title}》（${normalizedSections.length} 个章节）`;
+            const savedLesson = await lessonRepo.saveLesson({
               sessionId,
-              turnId,
               title: params.title,
               subtitle: params.subtitle ?? null,
               discipline: params.discipline ?? null,
               sections: normalizedSections,
               citations: normalizedCitations,
-              summary: `已生成初版活教材《${params.title}》（${normalizedSections.length} 个章节）`,
-              affectedSectionIds,
-              changeKind: 'created',
               status: 'ready',
             });
-            lessonState.current = saved.lesson;
+            lessonState.current = savedLesson;
 
             await deps.sseBus.publish(turnId, sessionId, {
               type: 'lesson_updated',
-              lesson: saved.lesson,
+              lesson: savedLesson,
               affectedSectionIds,
               changeKind: 'created',
-              summary: saved.revision.summary,
+              summary,
             });
 
             await emitChangeCard({
@@ -722,12 +716,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
               targetType: 'lesson',
               sectionId: normalizedSections[0]?.sectionId,
               sectionTitle: normalizedSections[0]?.title,
-              version: saved.lesson.version,
-              summary: saved.revision.summary,
+              summary,
               changeKind: 'created',
             });
 
-            // 3. 若声明了核心交互实验，立即创建 generating 占位骨架卡并在后台启动独立 pi-ai 子调用
+            // 3. 若声明了核心交互式课件，立即创建 generating 占位骨架卡并在后台启动独立 pi-ai 子调用
             let placeholderLabId: string | null = null;
             if (params.lab && !signal?.aborted && !turnAbortController.signal.aborted) {
               const placeholder = await scheduleBackgroundLab({
@@ -749,17 +742,15 @@ export function createTutorService(deps: TutorServiceDependencies) {
                 {
                   type: 'text',
                   text: JSON.stringify({
-                    lessonId: saved.lesson.id,
-                    version: saved.lesson.version,
+                    lessonId: savedLesson.id,
                     sectionCount: normalizedSections.length,
                     labId: placeholderLabId,
-                    note: '已在右侧活教材完成初版写入（实验已在后台异步构建）。请在左侧对话正文仅输出 2~4 句口语化直觉点拨与启发问题，严禁复述教材大段正文！',
+                    note: '已在右侧活教材完成初版写入（交互式课件已在后台异步构建）。请在左侧对话正文仅输出 2~4 句口语化直觉点拨与启发问题，严禁复述教材大段正文！',
                   }),
                 },
               ],
               details: {
-                lessonId: saved.lesson.id,
-                version: saved.lesson.version,
+                lessonId: savedLesson.id,
                 labId: placeholderLabId,
               },
             };
@@ -802,12 +793,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
           name: 'patch_living_textbook',
           label: '局部修订活教材',
           description:
-            '按章节 sectionId 精准局部编辑现有活教材（严禁无故覆写未涉及章节），自动保存修订快照并增量合并引用。',
+            '按章节 sectionId 精准局部编辑现有活教材（严禁无故覆写未涉及章节），原地更新并增量合并引用。',
           parameters: patchLessonParams,
           async execute(toolCallId, params) {
             const patched = await lessonRepo.patchLesson({
               sessionId,
-              turnId,
               operation: params.operation,
               sectionId: params.sectionId,
               afterSectionId: params.afterSectionId,
@@ -821,7 +811,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
                 domain: c.domain,
                 ...(c.snippet ? { snippet: c.snippet } : {}),
               })),
-              summary: params.summary,
             });
             lessonState.current = patched.lesson;
 
@@ -841,7 +830,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
               targetType: 'lesson',
               sectionId: targetSection?.sectionId ?? patched.affectedSectionIds[0],
               sectionTitle: targetSection?.title,
-              version: patched.lesson.version,
               summary: params.summary,
               changeKind: patched.changeKind,
             });
@@ -852,16 +840,14 @@ export function createTutorService(deps: TutorServiceDependencies) {
                   type: 'text',
                   text: JSON.stringify({
                     lessonId: patched.lesson.id,
-                    version: patched.lesson.version,
                     operation: params.operation,
                     affectedSectionIds: patched.affectedSectionIds,
-                    note: '已在右侧活教材完成局部修订并保留撤销快照。请在左侧对话仅输出 2~3 句口语化解释，勿复述整段正文！',
+                    note: '已在右侧活教材完成原地局部修订。请在左侧对话仅输出 2~3 句口语化解释，勿复述整段正文！',
                   }),
                 },
               ],
               details: {
                 lessonId: patched.lesson.id,
-                version: patched.lesson.version,
                 operation: params.operation,
               },
             };
@@ -1030,9 +1016,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
                   ?.slice(0, 60) ?? '';
               return `§${idx + 1} [${sec.sectionId}] ${sec.title} — ${firstLine}`;
             });
-            contextLines.push(
-              `[当前活教材大纲 v${currentLesson.version}] 《${currentLesson.title}》\n${outline.join('\n')}`,
-            );
+            contextLines.push(`[当前活教材大纲] 《${currentLesson.title}》\n${outline.join('\n')}`);
 
             const targetSectionIds = new Set<string>();
             if (input.selectionQuote?.sectionId) {

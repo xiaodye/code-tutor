@@ -3,7 +3,6 @@ import type {
   CreateSessionInput,
   InteractiveLab,
   InteractiveLabStatus,
-  InteractiveLabVersionSummary,
   LearningSession,
   LessonChangeCard,
   LessonSelectionQuote,
@@ -17,15 +16,8 @@ import type {
 } from '@code-tutor/shared';
 import { asc, desc, eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
-import {
-  interactiveLabs,
-  interactiveLabVersions,
-  learningSessions,
-  learningTurns,
-  lessonDocuments,
-  lessonRevisions,
-} from '../db/schema.js';
-import { mapLessonRow, mapRevisionSummary } from './lesson.repository.js';
+import { interactiveLabs, learningSessions, learningTurns, lessonDocuments } from '../db/schema.js';
+import { mapLessonRow } from './lesson.repository.js';
 
 /** 当目标学习会话不存在时抛出的领域异常 */
 export class SessionNotFoundError extends Error {
@@ -159,40 +151,17 @@ function mapTurnRow(row: typeof learningTurns.$inferSelect): TurnRecord {
 }
 
 /**
- * 将 `interactive_lab_versions` 数据库行映射为精简的 `InteractiveLabVersionSummary` 摘要对象。
- * @param row Drizzle 查询返回的课件历史版本行记录
- * @returns
- */
-function mapLabVersionSummary(
-  row: typeof interactiveLabVersions.$inferSelect,
-): InteractiveLabVersionSummary {
-  return {
-    id: row.id,
-    labId: row.labId,
-    version: row.version,
-    summary: row.summary,
-    turnId: row.turnId ?? null,
-    createdAt: row.createdAt.toISOString(),
-  };
-}
-
-/**
- * 将 `interactive_labs` 数据库行及可选历史版本摘要映射为 `InteractiveLab` 领域对象。
+ * 将 `interactive_labs` 数据库行映射为 `InteractiveLab` 领域对象。
  * @param row Drizzle 查询返回的交互课件表行记录
- * @param versions 可选按版本号倒序排列的历史版本摘要列表
  * @returns
  */
-function mapLabRow(
-  row: typeof interactiveLabs.$inferSelect,
-  versions?: InteractiveLabVersionSummary[],
-): InteractiveLab {
+function mapLabRow(row: typeof interactiveLabs.$inferSelect): InteractiveLab {
   return {
     id: row.id,
     sessionId: row.sessionId,
     turnId: row.turnId ?? null,
     title: row.title,
     sectionId: row.sectionId || 'lab',
-    version: row.version || 1,
     objective: row.objective,
     prompt: row.prompt,
     html: row.html,
@@ -203,7 +172,6 @@ function mapLabRow(
     lastError: row.lastError ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-    ...(versions ? { versions } : {}),
   };
 }
 
@@ -270,7 +238,7 @@ export function createSessionRepository(database: DatabaseClient) {
       const session = await this.getSessionById(id);
       if (!session) throw new SessionNotFoundError(id);
 
-      const [turnRows, labRows, labVersionRows, lessonRows, revisionRows] = await Promise.all([
+      const [turnRows, labRows, lessonRows] = await Promise.all([
         db
           .select()
           .from(learningTurns)
@@ -281,33 +249,15 @@ export function createSessionRepository(database: DatabaseClient) {
           .from(interactiveLabs)
           .where(eq(interactiveLabs.sessionId, id))
           .orderBy(desc(interactiveLabs.createdAt)),
-        db
-          .select()
-          .from(interactiveLabVersions)
-          .where(eq(interactiveLabVersions.sessionId, id))
-          .orderBy(desc(interactiveLabVersions.version)),
         db.select().from(lessonDocuments).where(eq(lessonDocuments.sessionId, id)).limit(1),
-        db
-          .select()
-          .from(lessonRevisions)
-          .where(eq(lessonRevisions.sessionId, id))
-          .orderBy(desc(lessonRevisions.version)),
       ]);
-
-      const versionsByLab = new Map<string, InteractiveLabVersionSummary[]>();
-      for (const vr of labVersionRows) {
-        const list = versionsByLab.get(vr.labId) ?? [];
-        list.push(mapLabVersionSummary(vr));
-        versionsByLab.set(vr.labId, list);
-      }
 
       const lessonRow = lessonRows[0];
       return {
         session,
         turns: turnRows.map(mapTurnRow),
-        labs: labRows.map((row) => mapLabRow(row, versionsByLab.get(row.id) ?? [])),
+        labs: labRows.map(mapLabRow),
         lesson: lessonRow ? mapLessonRow(lessonRow) : null,
-        lessonRevisions: revisionRows.map(mapRevisionSummary),
       };
     },
 
@@ -443,7 +393,6 @@ export function createSessionRepository(database: DatabaseClient) {
       prompt: string;
       html: string;
       status?: InteractiveLabStatus;
-      version?: number;
       maxRepairs?: number;
     }): Promise<InteractiveLab> {
       return db.transaction(async (tx) => {
@@ -454,7 +403,6 @@ export function createSessionRepository(database: DatabaseClient) {
             turnId: input.turnId ?? null,
             title: input.title,
             sectionId: input.sectionId ?? 'lab',
-            version: input.version ?? 1,
             objective: input.objective,
             prompt: input.prompt,
             html: input.html,
@@ -469,37 +417,18 @@ export function createSessionRepository(database: DatabaseClient) {
           .set({ activeLabId: inserted.id, updatedAt: new Date() })
           .where(eq(learningSessions.id, input.sessionId));
 
-        let versions: InteractiveLabVersionSummary[] = [];
-        if (input.html && (input.status ?? 'ready') === 'ready') {
-          const [ver] = await tx
-            .insert(interactiveLabVersions)
-            .values({
-              labId: inserted.id,
-              sessionId: input.sessionId,
-              turnId: input.turnId ?? null,
-              version: input.version ?? 1,
-              html: input.html,
-              summary: '初版交互实验',
-            })
-            .returning();
-          if (ver) versions = [mapLabVersionSummary(ver)];
-        }
-
-        return mapLabRow(inserted, versions);
+        return mapLabRow(inserted);
       });
     },
 
     /**
-     * 为交互课件写入新版本快照（用于原地增量迭代或首次异步构建完成后落盘 v1）并重置自修复计数。
-     * @param input 课件 ID、新 HTML、变更说明与可选回合 ID
+     * 原地覆写交互式课件 HTML（用于首次异步构建完成或增量修改后热替换），同步重置自修复计数。
+     * @param input 目标课件 ID、新 HTML 源码与可选追加需求说明
      * @returns
      */
-    async appendLabVersion(input: {
+    async replaceLabHtml(input: {
       labId: string;
-      turnId?: string | null;
       html: string;
-      summary: string;
-      incrementVersion: boolean;
       promptAppend?: string;
     }): Promise<InteractiveLab> {
       return db.transaction(async (tx) => {
@@ -511,7 +440,6 @@ export function createSessionRepository(database: DatabaseClient) {
         const current = currentRows[0];
         if (!current) throw new LabNotFoundError(input.labId);
 
-        const nextVersion = input.incrementVersion ? current.version + 1 : current.version || 1;
         const nextPrompt = input.promptAppend
           ? `${current.prompt}\n[增量迭代] ${input.promptAppend}`.trim()
           : current.prompt;
@@ -520,7 +448,6 @@ export function createSessionRepository(database: DatabaseClient) {
           .update(interactiveLabs)
           .set({
             html: input.html,
-            version: nextVersion,
             prompt: nextPrompt,
             status: 'ready',
             repairCount: 0,
@@ -531,90 +458,7 @@ export function createSessionRepository(database: DatabaseClient) {
           .returning();
         if (!updated) throw new LabNotFoundError(input.labId);
 
-        await tx.insert(interactiveLabVersions).values({
-          labId: current.id,
-          sessionId: current.sessionId,
-          turnId: input.turnId ?? null,
-          version: nextVersion,
-          html: input.html,
-          summary: input.summary,
-        });
-
-        const versionRows = await tx
-          .select()
-          .from(interactiveLabVersions)
-          .where(eq(interactiveLabVersions.labId, current.id))
-          .orderBy(desc(interactiveLabVersions.version));
-
-        return mapLabRow(updated, versionRows.map(mapLabVersionSummary));
-      });
-    },
-
-    /**
-     * 按版本号倒序列出指定交互课件的全部历史版本摘要。
-     * @param labId 课件 UUID
-     * @returns
-     */
-    async listLabVersions(labId: string): Promise<InteractiveLabVersionSummary[]> {
-      const rows = await db
-        .select()
-        .from(interactiveLabVersions)
-        .where(eq(interactiveLabVersions.labId, labId))
-        .orderBy(desc(interactiveLabVersions.version));
-      return rows.map(mapLabVersionSummary);
-    },
-
-    /**
-     * 将交互课件回退或切换到指定的历史版本 HTML（未指定版本号时默认回退至上一版本）。
-     * @param labId 课件 UUID
-     * @param targetVersion 可选目标历史版本号
-     * @returns
-     */
-    async restoreLabVersion(labId: string, targetVersion?: number): Promise<InteractiveLab> {
-      return db.transaction(async (tx) => {
-        const currentRows = await tx
-          .select()
-          .from(interactiveLabs)
-          .where(eq(interactiveLabs.id, labId))
-          .limit(1);
-        const current = currentRows[0];
-        if (!current) throw new LabNotFoundError(labId);
-
-        const versionRows = await tx
-          .select()
-          .from(interactiveLabVersions)
-          .where(eq(interactiveLabVersions.labId, labId))
-          .orderBy(desc(interactiveLabVersions.version));
-
-        if (versionRows.length === 0) {
-          throw new LabNotFoundError(`课件 ${labId} 暂无历史版本快照`);
-        }
-
-        const resolvedTarget =
-          targetVersion ??
-          versionRows.find((v) => v.version < current.version)?.version ??
-          versionRows[0]!.version;
-
-        const targetRow = versionRows.find((v) => v.version === resolvedTarget);
-        if (!targetRow) {
-          throw new LabNotFoundError(`未找到课件版本 v${resolvedTarget}`);
-        }
-
-        const [updated] = await tx
-          .update(interactiveLabs)
-          .set({
-            html: targetRow.html,
-            version: targetRow.version,
-            status: 'ready',
-            repairCount: 0,
-            lastError: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(interactiveLabs.id, labId))
-          .returning();
-        if (!updated) throw new LabNotFoundError(labId);
-
-        return mapLabRow(updated, versionRows.map(mapLabVersionSummary));
+        return mapLabRow(updated);
       });
     },
 
@@ -644,7 +488,6 @@ export function createSessionRepository(database: DatabaseClient) {
       patch: {
         title?: string;
         sectionId?: string;
-        version?: number;
         objective?: string;
         prompt?: string;
         html?: string;

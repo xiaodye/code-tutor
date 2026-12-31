@@ -95,7 +95,6 @@ CREATE TABLE IF NOT EXISTS interactive_labs (
   turn_id UUID,
   title TEXT NOT NULL,
   section_id TEXT NOT NULL DEFAULT 'lab',
-  version INTEGER NOT NULL DEFAULT 1,
   objective TEXT NOT NULL DEFAULT '',
   prompt TEXT NOT NULL DEFAULT '',
   html TEXT NOT NULL,
@@ -109,24 +108,9 @@ CREATE TABLE IF NOT EXISTS interactive_labs (
 );
 
 ALTER TABLE interactive_labs ADD COLUMN IF NOT EXISTS section_id TEXT NOT NULL DEFAULT 'lab';
-ALTER TABLE interactive_labs ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
 CREATE INDEX IF NOT EXISTS interactive_labs_session_created_idx
   ON interactive_labs (session_id, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS interactive_lab_versions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  lab_id UUID NOT NULL REFERENCES interactive_labs(id) ON DELETE CASCADE,
-  session_id UUID NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
-  turn_id UUID,
-  version INTEGER NOT NULL,
-  html TEXT NOT NULL,
-  summary TEXT NOT NULL DEFAULT '',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS interactive_lab_versions_lab_version_idx
-  ON interactive_lab_versions (lab_id, version DESC);
 
 CREATE TABLE IF NOT EXISTS token_usage_ledger (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -151,31 +135,16 @@ CREATE TABLE IF NOT EXISTS lesson_documents (
   discipline TEXT,
   sections JSONB NOT NULL DEFAULT '[]'::jsonb,
   citations JSONB NOT NULL DEFAULT '[]'::jsonb,
-  version INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL DEFAULT 'ready',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS lesson_revisions (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  lesson_id UUID NOT NULL REFERENCES lesson_documents(id) ON DELETE CASCADE,
-  session_id UUID NOT NULL REFERENCES learning_sessions(id) ON DELETE CASCADE,
-  turn_id UUID,
-  version INTEGER NOT NULL,
-  title TEXT NOT NULL,
-  subtitle TEXT,
-  discipline TEXT,
-  sections JSONB NOT NULL DEFAULT '[]'::jsonb,
-  citations JSONB NOT NULL DEFAULT '[]'::jsonb,
-  summary TEXT NOT NULL DEFAULT '',
-  affected_section_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
-  change_kind TEXT NOT NULL DEFAULT 'created',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS lesson_revisions_lesson_version_idx
-  ON lesson_revisions (lesson_id, version DESC);
+-- 幂等清理一版去版本化前遗留的历史版本表与版本号列，保障既有本地/远程库平滑升级
+DROP TABLE IF EXISTS interactive_lab_versions;
+DROP TABLE IF EXISTS lesson_revisions;
+ALTER TABLE interactive_labs DROP COLUMN IF EXISTS version;
+ALTER TABLE lesson_documents DROP COLUMN IF EXISTS version;
 `;
 
 /**

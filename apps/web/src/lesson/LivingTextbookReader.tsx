@@ -46,7 +46,6 @@ const CHANGE_BADGE_LABELS: Record<LessonChangeKind, string> = {
   appended: '新补充',
   inserted: '新章节',
   removed: '已精简',
-  undone: '已撤销',
 };
 
 export function LivingTextbookReader({
@@ -191,10 +190,6 @@ export function LivingTextbookReader({
                 <BookOpen className="h-3.5 w-3.5 text-[var(--ct-accent-ink)]" strokeWidth={1.5} />
                 <span>{lesson.discipline ?? '活教材'}</span>
               </span>
-              <span data-testid="lesson-version-badge" className="font-mono tabular-nums">
-                v{lesson.version}
-              </span>
-              <span>·</span>
               <span>{lesson.sections.length} 个章节</span>
               {lesson.citations.length > 0 ? (
                 <>

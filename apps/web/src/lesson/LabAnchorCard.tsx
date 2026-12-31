@@ -63,11 +63,6 @@ export function LabAnchorCard({ lab, isActive, onOpenLab }: LabAnchorCardProps) 
               )}
             </span>
             <h4 className="truncate text-sm font-medium text-[var(--ct-text)]">{lab.title}</h4>
-            {lab.version !== undefined ? (
-              <span className="rounded border border-[var(--ct-border)] bg-[var(--ct-surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ct-text-3)]">
-                v{lab.version}
-              </span>
-            ) : null}
             <span
               data-testid={`lab-card-status-${lab.id}`}
               className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
