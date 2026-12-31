@@ -2,6 +2,7 @@ import type { DemoId, MilestoneKind } from '@warm-tutor/shared';
 import { DEMO_CATALOG, DEMO_CATALOG_LIST, type DemoCatalogEntry } from './catalog';
 import { COMPOUND_INTEREST_LAB_HTML } from './compound-interest-lab';
 import { DIJKSTRA_LAB_HTML } from './dijkstra-lab';
+import { EARTH_ORBIT_LAB_HTML } from './earth-orbit-lab';
 import { EVENT_LOOP_LAB_HTML } from './event-loop-lab';
 import { HARMONIC_MOTION_LAB_HTML } from './harmonic-motion-lab';
 import { RAFT_LAB_HTML } from './raft-lab';
@@ -16,7 +17,7 @@ export interface DemoDefinition extends DemoCatalogEntry {
   html: string;
 }
 
-/** 内置五套免 Key 跨学科（计算机、金融与物理）精品交互 Demo 注册表 */
+/** 内置六套免 Key 跨学科（计算机、金融、物理与天文）精品交互 Demo 注册表 */
 export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
   dijkstra: {
     ...DEMO_CATALOG.dijkstra,
@@ -77,6 +78,22 @@ export const DEMO_REGISTRY: Record<DemoId, DemoDefinition> = {
         '核心判据是**阻尼比 ζ = c / (2√km)**：当 ζ < 1 时系统会来回振荡并沿指数包络线衰减；当 ζ = 1 时恰能以最快速度无过冲回到平衡；当 ζ > 1 时阻力过大导致缓慢爬行归位。',
     },
     html: HARMONIC_MOTION_LAB_HTML,
+  },
+  'earth-orbit': {
+    ...DEMO_CATALOG['earth-orbit'],
+    initialTutorPrompt:
+      '先别急着背「地球公转一圈是一年」：把右侧切到 3D 实验，暂停公转后把地轴倾角拖到 0°，再对比 23.44° 与 45° 时北回归线正午太阳高度和昼夜长短有什么不同。你觉得四季的冷热主要取决于日地距离，还是太阳直射角度？',
+    milestoneReplies: {
+      stuck:
+        '把问题拆成两条独立的线：① 地球自转 → 昼夜交替与晨昏线；② 地轴倾斜 23.44° + 公转 → 太阳直射点在南北回归线之间往返。先在实验里把倾角改成 0°，观察太阳直射点是否还会移动；再恢复 23.44° 对比夏至与冬至的北回归线正午太阳高度。',
+      checkpoint:
+        '你已经完成了一次倾角对比实验。请用两句话总结：当地轴倾角从 0° 变为 23.44° 时，太阳直射点的纬度范围如何变化？为什么北半球夏至时太阳直射北回归线、而南半球却处于冬季？',
+      lab_complete:
+        '你已经走完一圈公转。试着比较 1 月初与 7 月初的日地距离与北半球季节：地球在 1 月初反而离太阳更近，但北半球仍是冬季——这说明四季由太阳直射角度与昼长决定，而不是由日地距离远近直接决定。',
+      repeated_mistake:
+        '这里最容易把「日地距离」和「太阳高度角」混为一谈。请回到实验里保持倾角 23.44° 不变，只拖动公转日期滑块：日地距离变化很小，但北回归线的正午太阳高度和北纬 40° 的昼长却发生了明显变化。',
+    },
+    html: EARTH_ORBIT_LAB_HTML,
   },
 };
 

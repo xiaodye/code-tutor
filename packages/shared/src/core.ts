@@ -10,13 +10,14 @@ export const LessonStageModeSchema = z.enum(['reading', 'lab']);
 /** 单会话右侧活教材舞台视图模式类型 */
 export type LessonStageMode = z.infer<typeof LessonStageModeSchema>;
 
-/** 免 Key 内置跨学科精品演示课件 ID 枚举校验（CS + 金融/经济 + 物理） */
+/** 免 Key 内置跨学科精品演示课件 ID 枚举校验（CS + 金融/经济 + 物理 + 天文） */
 export const DemoIdSchema = z.enum([
   'dijkstra',
   'raft',
   'event-loop',
   'compound-interest',
   'harmonic-motion',
+  'earth-orbit',
 ]);
 /** 免 Key 演示课件唯一标识 */
 export type DemoId = z.infer<typeof DemoIdSchema>;

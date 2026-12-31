@@ -16,7 +16,7 @@ export interface DemoCatalogEntry {
   summary: string;
 }
 
-/** 内置五套免 Key 跨学科（计算机、金融与物理）示例的元数据注册表 */
+/** 内置六套免 Key 跨学科（计算机、金融、物理与天文）示例的元数据注册表 */
 export const DEMO_CATALOG: Record<DemoId, DemoCatalogEntry> = {
   dijkstra: {
     id: 'dijkstra',
@@ -58,6 +58,15 @@ export const DEMO_CATALOG: Record<DemoId, DemoCatalogEntry> = {
     subject: '物理',
     summary: '实时调节弹簧刚度 k、质量 m 与阻尼系数 c，对比欠阻尼振荡、临界阻尼与过阻尼衰减曲线。',
   },
+  'earth-orbit': {
+    id: 'earth-orbit',
+    title: '地球自转、公转与四季成因',
+    shortLabel: '地球公转与四季',
+    category: '天文与地球科学',
+    subject: '天文',
+    summary:
+      '在 3D 太阳-地球系统中调节地轴倾角、公转日期与时间流速，观察太阳直射点、昼夜半球与二分二至的变化。',
+  },
 };
 
 /** 按展示顺序排列的内置跨学科示例元数据列表 */
@@ -67,4 +76,5 @@ export const DEMO_CATALOG_LIST: DemoCatalogEntry[] = [
   DEMO_CATALOG['event-loop'],
   DEMO_CATALOG['compound-interest'],
   DEMO_CATALOG['harmonic-motion'],
+  DEMO_CATALOG['earth-orbit'],
 ];

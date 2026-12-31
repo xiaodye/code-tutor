@@ -4,7 +4,7 @@ import { collectBrowserErrors } from './support/browser-errors';
 import { expectMermaidRendered } from './support/waits';
 
 test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-scene token ledger', () => {
-  test('renders 5 multidisciplinary demos offline, jumps from non-CS memory node to lesson section, and displays per-scene ledger breakdown', async ({
+  test('renders 6 multidisciplinary demos offline, jumps from non-CS memory node to lesson section, and displays per-scene ledger breakdown', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = collectBrowserErrors(page);
@@ -107,13 +107,14 @@ test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-sc
     await page.goto('/app');
     await expectMermaidRendered(page);
 
-    // 1. All 5 multidisciplinary demos visible in left sidebar
+    // 1. All 6 multidisciplinary demos visible in left sidebar
     const demoSection = page.getByTestId('demo-sessions-section');
     await expect(demoSection.getByTestId('session-demo-dijkstra')).toBeVisible();
     await expect(demoSection.getByTestId('session-demo-raft')).toBeVisible();
     await expect(demoSection.getByTestId('session-demo-event-loop')).toBeVisible();
     await expect(demoSection.getByTestId('session-demo-compound-interest')).toBeVisible();
     await expect(demoSection.getByTestId('session-demo-harmonic-motion')).toBeVisible();
+    await expect(demoSection.getByTestId('session-demo-earth-orbit')).toBeVisible();
 
     // 2. Open Physics demo in pure reading mode (no iframe), then open interactive simulator
     await demoSection.getByTestId('session-demo-harmonic-motion').click();
