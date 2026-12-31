@@ -103,7 +103,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     concurrency:
       group: deploy-mac-mini
       cancel-in-progress: false
@@ -175,7 +175,22 @@ jobs:
           tailscale status || true
           exit 1
 
-      - name: Pull latest main and rebuild containers on Mac Mini
+      - name: Pull latest main on Mac Mini
+        env:
+          MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
+          MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
+          MAC_MINI_DEPLOY_DIR: ${{ secrets.MAC_MINI_DEPLOY_DIR || 'apps/code-tutor' }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=20 \
+            "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
+            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && git fetch origin main && git checkout main && git pull --ff-only origin main"
+
+      - name: Start deployment on Mac Mini in background
         env:
           MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
           MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
@@ -187,5 +202,43 @@ jobs:
             -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=15 \
             -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=20 \
             "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
-            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && git fetch origin main && git checkout main && git pull --ff-only origin main && bash scripts/deploy-mac-mini.sh '${EXPECTED_SHA}'"
+            "export PATH=/usr/local/bin:/opt/homebrew/bin:\$PATH; cd '${MAC_MINI_DEPLOY_DIR}' && rm -f /tmp/code-tutor-deploy.exit && { nohup env EXPECTED_SHA='${EXPECTED_SHA}' bash scripts/deploy-mac-mini.sh > /tmp/code-tutor-deploy.log 2>&1 < /dev/null & echo 'Deployment started in background'; }"
+
+      - name: Wait for deployment to finish
+        env:
+          MAC_MINI_HOST: ${{ secrets.MAC_MINI_HOST }}
+          MAC_MINI_USER: ${{ secrets.MAC_MINI_USER }}
+        run: |
+          for attempt in $(seq 1 90); do
+            STATUS="$(ssh -i ~/.ssh/deploy_key \
+              -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o ConnectTimeout=10 \
+              "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
+              'cat /tmp/code-tutor-deploy.exit 2>/dev/null' 2>/dev/null || true)"
+            if [ -n "${STATUS}" ]; then
+              echo "Deployment finished with exit code ${STATUS}"
+              ssh -i ~/.ssh/deploy_key \
+                -o BatchMode=yes \
+                -o StrictHostKeyChecking=yes \
+                -o ConnectTimeout=10 \
+                "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
+                'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
+              if [ "${STATUS}" = "0" ]; then
+                exit 0
+              fi
+              exit 1
+            fi
+            echo "Deployment still running (${attempt}/90)..."
+            sleep 20
+          done
+          echo "::error::Deployment did not finish within 30 minutes"
+          ssh -i ~/.ssh/deploy_key \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=10 \
+            "${MAC_MINI_USER}@${MAC_MINI_HOST}" \
+            'tail -n 200 /tmp/code-tutor-deploy.log 2>/dev/null || true' || true
+          exit 1

@@ -6,7 +6,7 @@ export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-EXPECTED_SHA="${1:-}"
+EXPECTED_SHA="${1:-${EXPECTED_SHA:-}}"
 WEB_PORT="${WEB_PORT:-7303}"
 BASE_URL="${BASE_URL:-http://127.0.0.1:${WEB_PORT}}"
 HEALTH_URL="${BASE_URL}/api/health"
