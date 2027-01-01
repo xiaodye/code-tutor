@@ -208,6 +208,39 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
     }
   });
 
+  it('reports a terminal save error when the assistant turn disappears before the model finishes', async () => {
+    const missingTurnCtx = createIntegrationTestContext([{ text: '未保存的回答', delayMs: 350 }], {
+      defaultAuth: true,
+    });
+    try {
+      const session = await missingTurnCtx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '回合终态写入测试' }),
+      });
+      const { id } = LearningSessionSchema.parse(await session.json());
+      createdSessionIds.push(id);
+      const response = await missingTurnCtx.app.request('/api/sessions/' + id + '/turns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '开始回答' }),
+      });
+      const turnId = response.headers.get('x-turn-id');
+      expect(turnId).toBeTruthy();
+      await missingTurnCtx.database.pool.query('DELETE FROM learning_turns WHERE id = $1', [
+        turnId,
+      ]);
+      const events = parseSseFrames(await response.text());
+      expect(events.some(({ payload }) => payload.type === 'turn_completed')).toBe(false);
+      expect(events.at(-1)?.payload).toMatchObject({
+        type: 'error',
+        code: 'TURN_PERSISTENCE_ERROR',
+      });
+    } finally {
+      await missingTurnCtx.cleanup();
+    }
+  });
+
   it('maps a native model error event to a persisted error turn and SSE error payload', async () => {
     const errorCtx = createIntegrationTestContext([{ error: '上游模型连接失败' }], {
       defaultAuth: true,

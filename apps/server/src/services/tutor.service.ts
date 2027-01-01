@@ -6,6 +6,7 @@ import type {
   ResearchStepRecord,
   TurnRecord,
   TurnToolCallRecord,
+  TutorSsePayload,
 } from '@warm-tutor/shared';
 import { formatMilestonePrompt, runTutorAgent, type PiStreamFnFactory } from '../agent/index.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
@@ -85,29 +86,68 @@ export function createTutorService(deps: TutorServiceDependencies) {
     const toolCalls: TurnToolCallRecord[] = [];
     const researchSteps: ResearchStepRecord[] = [];
     const changeCards: LessonChangeCard[] = [];
-    let terminalPersisted = false;
 
     activeTurns.set(turnId, {
       sessionId,
       abort: () => turnAbortController.abort(),
     });
 
-    const persistTurnUpdate = (
-      status: 'completed' | 'aborted' | 'error',
-      labId: string | null = latestLabId,
-    ) =>
-      deps.sessionRepo
-        .updateTurn(turnId, {
+    /**
+     * 持久化已归并的回合内容，再发布对应终态或保存错误。
+     * @param terminal 回合最终事件
+     * @returns
+     */
+    const finish = async (
+      terminal: Extract<TutorSsePayload, { type: 'turn_completed' | 'turn_aborted' | 'error' }>,
+    ) => {
+      const status =
+        terminal.type === 'turn_completed'
+          ? 'completed'
+          : terminal.type === 'turn_aborted'
+            ? 'aborted'
+            : 'error';
+      let persisted: TurnRecord | null = null;
+      try {
+        persisted = await deps.sessionRepo.updateTurn(turnId, {
           content: accumulatedText,
           thinking: accumulatedThinking,
           status,
           toolCalls,
           researchSteps,
           changeCards,
-          labId,
-        })
-        .catch(() => null);
+          labId: latestLabId,
+        });
+      } catch (err) {
+        console.error('Failed to persist tutor turn', turnId, err);
+      }
+      await deps.sseBus.publish(
+        turnId,
+        sessionId,
+        persisted
+          ? terminal
+          : {
+              type: 'error',
+              code: 'TURN_PERSISTENCE_ERROR',
+              message: '未能保存本次对话，请刷新后重试。',
+            },
+      );
+    };
 
+    /**
+     * 将回合执行异常转换为终态，保留中止时已收到的文本。
+     * @param err 回合执行异常
+     * @returns
+     */
+    const failure = (err: unknown): Extract<TutorSsePayload, { type: 'turn_aborted' | 'error' }> =>
+      turnAbortController.signal.aborted
+        ? { type: 'turn_aborted', turnId, partialText: accumulatedText }
+        : {
+            type: 'error',
+            code: 'TUTOR_EXECUTION_ERROR',
+            message: err instanceof Error ? err.message : String(err),
+          };
+
+    let terminal: Parameters<typeof finish>[0] | undefined;
     try {
       const stream = runTutorAgent({
         sessionId,
@@ -158,38 +198,32 @@ export function createTutorService(deps: TutorServiceDependencies) {
         ) {
           latestLabId = payload.lab.id;
         } else if (payload.type === 'turn_completed') {
-          // 正常完成时以 Agent 终态事件为单一真相源，本地增量累加仅作为中止/异常时的回退副本
-          accumulatedText = payload.text;
-          accumulatedThinking = payload.thinking;
-          latestLabId = payload.labId;
-          terminalPersisted = true;
-          await persistTurnUpdate('completed', payload.labId);
+          terminal = {
+            type: payload.type,
+            turnId,
+            text: accumulatedText,
+            thinking: accumulatedThinking,
+            labId: latestLabId,
+          };
+          break;
         } else if (payload.type === 'turn_aborted') {
-          terminalPersisted = true;
-          await persistTurnUpdate('aborted', latestLabId);
+          terminal = { type: payload.type, turnId, partialText: accumulatedText };
+          break;
         } else if (payload.type === 'error') {
-          terminalPersisted = true;
-          await persistTurnUpdate('error', latestLabId);
+          terminal = payload;
+          break;
         }
 
         await deps.sseBus.publish(turnId, sessionId, payload);
       }
     } catch (err) {
-      if (!terminalPersisted) {
-        const aborted = turnAbortController.signal.aborted;
-        await persistTurnUpdate(aborted ? 'aborted' : 'error', latestLabId);
-        await deps.sseBus.publish(
-          turnId,
-          sessionId,
-          aborted
-            ? { type: 'turn_aborted', turnId, partialText: accumulatedText }
-            : {
-                type: 'error',
-                code: 'TUTOR_EXECUTION_ERROR',
-                message: err instanceof Error ? err.message : String(err),
-              },
-        );
-      }
+      terminal = failure(err);
+    }
+
+    try {
+      await finish(terminal ?? failure(new Error('模型事件流提前结束。')));
+    } catch (err) {
+      console.error('Failed to publish tutor turn terminal event', turnId, err);
     } finally {
       activeTurns.delete(turnId);
       deps.sseBus.markFinished(turnId);
@@ -314,7 +348,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
       }
 
       if (existing.status === 'streaming') {
-        await deps.sessionRepo.updateTurn(turnId, { status: 'aborted' });
+        const updated = await deps.sessionRepo.updateTurn(turnId, { status: 'aborted' });
+        if (!updated) return { aborted: false, status: 'not_found' };
         await deps.sseBus.publish(turnId, existing.sessionId, {
           type: 'turn_aborted',
           turnId,
