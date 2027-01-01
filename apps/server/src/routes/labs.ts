@@ -1,3 +1,4 @@
+import { validateLabId } from '../middleware/request-validation.js';
 import {
   HealLabInputSchema,
   RegenerateLabInputSchema,
@@ -8,13 +9,8 @@ import {
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { z } from 'zod';
 import { requireAuth, type AuthVariables } from '../middleware/auth.js';
-import { LabNotFoundError } from '../repositories/session.repository.js';
 import type { LabService } from '../services/lab.service.js';
-import { ModelConfigError } from '../services/model-config.service.js';
-
-const UuidParamSchema = z.string().uuid();
 
 /**
  * 创建交互课件查询、静默状态快照同步与 Self-Healing 自动修复路由组（强制登录与归属校验）。
@@ -26,47 +22,32 @@ export function createLabRoutes(labService: LabService) {
 
   router.use('/labs/*', requireAuth);
 
-  router.get('/labs/:id', async (c) => {
+  router.get('/labs/:id', validateLabId, async (c) => {
     const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
-    }
-    try {
-      const lab = await labService.getLab(id, user.id);
-      return c.json(lab, 200);
-    } catch (err) {
-      if (err instanceof LabNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
-      }
-      throw err;
-    }
+    const { id } = c.req.valid('param');
+    const lab = await labService.getLab(id, user.id);
+    return c.json(lab, 200);
   });
 
-  router.patch('/labs/:id/snapshot', zValidator('json', SyncLabSnapshotInputSchema), async (c) => {
-    const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
-    }
-    try {
+  router.patch(
+    '/labs/:id/snapshot',
+    zValidator('json', SyncLabSnapshotInputSchema),
+    validateLabId,
+    async (c) => {
+      const user = c.get('currentUser')!;
+      const { id } = c.req.valid('param');
       const updated = await labService.syncSnapshot(id, c.req.valid('json').snapshot, user.id);
       return c.json(updated, 200);
-    } catch (err) {
-      if (err instanceof LabNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
-      }
-      throw err;
-    }
-  });
+    },
+  );
 
-  router.post('/labs/:id/regenerate', zValidator('json', RegenerateLabInputSchema), async (c) => {
-    const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
-    }
-    try {
+  router.post(
+    '/labs/:id/regenerate',
+    zValidator('json', RegenerateLabInputSchema),
+    validateLabId,
+    async (c) => {
+      const user = c.get('currentUser')!;
+      const { id } = c.req.valid('param');
       const result = await labService.regenerateLab(id, user.id, c.req.raw.signal);
       if (!result.ok) {
         return c.json(
@@ -79,27 +60,19 @@ export function createLabRoutes(labService: LabService) {
         );
       }
       return c.json(result.lab, 200);
-    } catch (err) {
-      if (err instanceof LabNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
-      }
-      if (err instanceof ModelConfigError) {
-        return c.json({ code: err.code, message: err.message }, err.status);
-      }
-      throw err;
-    }
-  });
+    },
+  );
 
-  router.post('/labs/:id/heal', zValidator('json', HealLabInputSchema), async (c) => {
-    const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
-    }
+  router.post(
+    '/labs/:id/heal',
+    zValidator('json', HealLabInputSchema),
+    validateLabId,
+    async (c) => {
+      const user = c.get('currentUser')!;
+      const { id } = c.req.valid('param');
 
-    const signal = c.req.raw.signal;
-    const input = c.req.valid('json');
-    try {
+      const signal = c.req.raw.signal;
+      const input = c.req.valid('json');
       const repair = await labService.prepareHeal(id, user.id, input);
       if (!(c.req.header('Accept') ?? '').includes('text/event-stream')) {
         const result = await repair.run(signal);
@@ -146,16 +119,8 @@ export function createLabRoutes(labService: LabService) {
       c.header('Cache-Control', 'no-cache, no-transform');
       c.header('X-Accel-Buffering', 'no');
       return response;
-    } catch (err) {
-      if (err instanceof LabNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
-      }
-      if (err instanceof ModelConfigError) {
-        return c.json({ code: err.code, message: err.message }, err.status);
-      }
-      throw err;
-    }
-  });
+    },
+  );
 
   return router;
 }

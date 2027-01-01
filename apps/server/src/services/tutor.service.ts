@@ -17,16 +17,16 @@ import {
   type SessionRepository,
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
-import type { ModelConfigService } from './model-config.service.js';
+import { ModelConfigError, type ModelConfigService } from './model-config.service.js';
 import { extractUrlsFromText, type ResearchService } from './research.service.js';
 
-/** 发起回合时当前用户尚未配置模型。 */
-export class TurnModelConfigRequiredError extends Error {
+/** 当目标回合不存在或不属于当前用户时抛出。 */
+export class TurnNotFoundError extends Error {
   /** 机器可读错误码 */
-  readonly code = 'MODEL_CONFIG_REQUIRED';
+  readonly code = 'TURN_NOT_FOUND';
 
-  constructor() {
-    super('请先在设置中配置大模型后再发起对话');
+  constructor(turnId: string) {
+    super('未找到回合：' + turnId);
   }
 }
 
@@ -51,6 +51,7 @@ export interface TutorServiceDependencies {
 interface ActiveTurnHandle {
   abort: () => void;
   sessionId: string;
+  finished: Promise<void>;
 }
 
 /**
@@ -87,7 +88,12 @@ export function createTutorService(deps: TutorServiceDependencies) {
     const researchSteps: ResearchStepRecord[] = [];
     const changeCards: LessonChangeCard[] = [];
 
+    let resolveFinished!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve;
+    });
     activeTurns.set(turnId, {
+      finished,
       sessionId,
       abort: () => turnAbortController.abort(),
     });
@@ -227,6 +233,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
     } finally {
       activeTurns.delete(turnId);
       deps.sseBus.markFinished(turnId);
+      resolveFinished();
     }
   };
 
@@ -253,7 +260,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
       if (input.labId && !effectiveLabId) throw new LabNotFoundError(input.labId);
 
       const modelConfig = await deps.modelConfigService.getDecryptedConfig(userId);
-      if (!modelConfig) throw new TurnModelConfigRequiredError();
+      if (!modelConfig)
+        throw new ModelConfigError('MODEL_CONFIG_REQUIRED', '请先在设置中配置大模型后再发起对话');
 
       const historyTurns = await deps.sessionRepo.listSessionTurns(sessionId);
       let latestSnapshot = input.milestone?.snapshot ?? input.snapshot ?? null;
@@ -338,7 +346,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
     ): Promise<{ aborted: boolean; status: string }> {
       const existing = await deps.sessionRepo.getTurnById(turnId, userId);
       if (!existing) {
-        return { aborted: false, status: 'not_found' };
+        throw new TurnNotFoundError(turnId);
       }
 
       const handle = activeTurns.get(turnId);
@@ -349,7 +357,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       if (existing.status === 'streaming') {
         const updated = await deps.sessionRepo.updateTurn(turnId, { status: 'aborted' });
-        if (!updated) return { aborted: false, status: 'not_found' };
+        if (!updated) throw new TurnNotFoundError(turnId);
         await deps.sseBus.publish(turnId, existing.sessionId, {
           type: 'turn_aborted',
           turnId,
@@ -361,19 +369,14 @@ export function createTutorService(deps: TutorServiceDependencies) {
     },
 
     /**
-     * 优雅中止指定学习会话下全部正在流式执行的私教回合（用于删除会话前清理活跃任务）。
+     * 中止会话内的活跃回合，并等待终态写入和通知后允许删除会话。
      * @param sessionId 目标学习会话 UUID
-     * @returns 触发中止的活跃回合数量
+     * @returns
      */
-    abortSessionTurns(sessionId: string): number {
-      let abortedCount = 0;
-      for (const handle of activeTurns.values()) {
-        if (handle.sessionId === sessionId) {
-          handle.abort();
-          abortedCount += 1;
-        }
-      }
-      return abortedCount;
+    async abortSessionTurns(sessionId: string): Promise<void> {
+      const handles = [...activeTurns.values()].filter((handle) => handle.sessionId === sessionId);
+      for (const handle of handles) handle.abort();
+      await Promise.all(handles.map((handle) => handle.finished));
     },
   };
 }
