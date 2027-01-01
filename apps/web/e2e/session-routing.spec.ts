@@ -237,7 +237,7 @@ test('authenticated /app redirects to latest session, supports switching/reload/
   await expect(page).toHaveURL(/\/app$/);
 });
 
-test('authenticated /app?demo=raft skips redirect; unauthenticated /sessions/:id redirects to /login; 404 shows fallback', async ({
+test('authenticated /app?demo=raft skips redirect; unauthenticated /sessions/:id keeps deep link and opens auth modal; 404 shows fallback', async ({
   page,
 }) => {
   // 1) 已登录显式访问 /app?demo=raft 豁免自动跳转
@@ -253,15 +253,22 @@ test('authenticated /app?demo=raft skips redirect; unauthenticated /sessions/:id
   await page.getByTestId('session-not-found-home-btn').click();
   await expect(page).toHaveURL(/\/app$/);
 
-  // 3) 未登录直访 /sessions/$sessionId 重定向至 /login?redirect=/sessions/<id> 并在登录后回跳
+  // 3) 未登录直访 /sessions/$sessionId 保留深链，通过站内认证弹框登录后继续加载该会话
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await installRoutingApiStub(page, false);
   await page.goto(`/sessions/${SESSION_B}`);
-  await expect(page).toHaveURL(new RegExp(`/login\\?redirect=.*${SESSION_B}`));
-  await page.getByTestId('login-page-email-input').fill('router@example.com');
-  await page.getByTestId('login-page-password-input').fill('password123');
-  await page.getByTestId('login-page-submit-btn').click();
   await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_B}$`));
+  await expect(page.getByTestId('session-auth-gate')).toBeVisible();
+
+  await page.getByTestId('session-auth-login-btn').click();
+  await expect(page.getByTestId('auth-modal')).toBeVisible();
+  await page.getByTestId('auth-modal-email-input').fill('router@example.com');
+  await page.getByTestId('auth-modal-password-input').fill('password123');
+  await page.getByTestId('auth-modal-submit-btn').click();
+  await expect(page.getByTestId('auth-modal')).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_B}$`));
+  await expect(page.getByTestId('session-auth-gate')).toHaveCount(0);
+  await expect(page.getByTestId('chat-panel')).toBeVisible();
 });
 
 test('refreshing a session route never marks the default demo active while session detail is loading', async ({

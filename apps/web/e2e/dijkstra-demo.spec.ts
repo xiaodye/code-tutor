@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { installE2eApiFixture } from './support/api-fixtures';
 import { collectBrowserErrors } from './support/browser-errors';
+import { openSettingsTab } from './support/settings';
 import { expectMermaidRendered } from './support/waits';
 
 test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
@@ -56,12 +57,11 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await expect(iframeEl).toBeVisible();
     await expect(iframeEl).toHaveAttribute('title', 'Dijkstra / A* 寻路步进实验');
 
-    // 1. Unified read-only demo session & one-click Settings entry from sidebar footer
-    await expect(page.getByTestId('sidebar-model-summary')).toContainText('未配置模型');
+    // 1. Unified read-only demo session & Settings entry from sidebar footer
     await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
-    await page.getByTestId('sidebar-model-btn').click();
-    await expect(page.getByTestId('settings-modal')).toBeVisible();
+    await openSettingsTab(page, 'model');
     await expect(page.getByTestId('settings-tab-model')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('model-current-summary')).toContainText('未配置模型');
     await page.getByRole('button', { name: '先看内置示例' }).click();
     await expect(page.getByTestId('settings-modal')).toBeHidden();
 
@@ -86,7 +86,7 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
     await frame.locator('#algo-astar').click();
     await expect(frame.locator('#algo-astar')).toHaveClass(/active/);
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('switch_algo_astar');
     await page.getByTestId('close-settings-btn').click();
     expect(await page.locator('[data-testid^="chat-message-"]').count()).toBe(messagesBefore);
@@ -106,9 +106,8 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
 
     // 7. Theme option syncs cleanly into Dijkstra iframe without overflow or console errors
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('bridge-milestone-count')).toHaveText('2 次');
-    await page.getByTestId('settings-tab-appearance').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
     const bgLight = await frame

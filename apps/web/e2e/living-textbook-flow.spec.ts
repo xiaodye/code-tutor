@@ -200,7 +200,8 @@ test.describe('Living textbook streaming generation & async lab completion', () 
     await page.goto('/app');
     await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible({ timeout: 15_000 });
 
-    await page.getByTestId('sidebar-model-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-model').click();
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-test-lt');
     await page.getByTestId('save-model-settings-btn').click();

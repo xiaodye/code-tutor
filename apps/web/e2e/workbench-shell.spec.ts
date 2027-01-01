@@ -74,12 +74,21 @@ test.describe('Workbench shell redesign', () => {
     const modal = page.getByTestId('settings-modal');
     await expect(modal).toBeVisible();
 
-    // Default tab is model configuration
-    await expect(page.getByTestId('settings-tab-model')).toHaveAttribute('aria-selected', 'true');
+    // Settings navigation exposes General / Model / Token; General is selected by default
+    await expect(modal.getByRole('tab')).toHaveText(['通用', '模型配置', 'Token']);
+    await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('theme-option-system')).toBeVisible();
+    const navBox = await modal.getByRole('tablist').boundingBox();
+    const generalPanelBox = await page.getByTestId('settings-panel-general').boundingBox();
+    expect(navBox?.x).toBeLessThan(generalPanelBox?.x ?? 0);
+    const generalModalHeight = (await modal.boundingBox())?.height ?? 0;
+
+    // Model configuration remains available as the second section
+    await page.getByTestId('settings-tab-model').click();
     await expect(page.getByTestId('provider-btn-openai')).toBeVisible();
 
-    // Switch to Appearance tab -> verify system is selected, test light, dark, return to system, then lock to light
-    await page.getByTestId('settings-tab-appearance').click();
+    // Back to General -> verify system is selected, test light, dark, return to system, then lock to light
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('theme-option-system')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('theme-resolved-indicator')).toContainText('浅色');
 
@@ -100,16 +109,21 @@ test.describe('Workbench shell redesign', () => {
     await expect(page.getByTestId('theme-option-light')).toHaveAttribute('aria-pressed', 'true');
     await expect(html).toHaveAttribute('data-theme', 'light');
 
-    // Switch to System Status tab -> verify PG/Redis latency, manual refresh, and token counter
-    await page.getByTestId('settings-tab-status').click();
+    // General also carries system health diagnostics
     await expect(page.getByTestId('health-postgres-status')).toContainText('4ms');
     await expect(page.getByTestId('health-redis-status')).toContainText('2ms');
-    await expect(page.getByTestId('token-usage-stat')).toContainText('0 tokens');
 
     refreshed = true;
     await page.getByTestId('refresh-health-btn').click();
     await expect(page.getByTestId('health-postgres-status')).toContainText('11ms');
     await expect(page.getByTestId('health-redis-status')).toContainText('7ms');
+
+    // Token accounting lives in its own third section
+    await page.getByTestId('settings-tab-token').click();
+    await expect(page.getByTestId('settings-panel-token')).toBeVisible();
+    await expect(page.getByTestId('token-usage-stat')).toContainText('0 tokens');
+    const tokenModalHeight = (await modal.boundingBox())?.height ?? 0;
+    expect(tokenModalHeight).toBeCloseTo(generalModalHeight, 0);
 
     await page.getByTestId('close-settings-btn').click();
     await expect(modal).toBeHidden();
@@ -164,11 +178,17 @@ test.describe('Workbench shell redesign', () => {
     expect(workspaceBox?.y).toBe(0);
     expect(workspaceBox?.height).toBe(900);
 
-    // 2. Desktop starts with expanded 240px sidebar, brand, model summary, and healthy (no red dot)
+    // 2. Desktop starts with expanded 240px sidebar, brand, one account/settings row, and healthy (no red dot)
     const sidebar = page.getByTestId('session-sidebar');
     await expect(sidebar).toBeVisible();
     await expect(sidebar).toContainText('WarmTutor');
-    await expect(page.getByTestId('sidebar-model-summary')).toHaveText('未配置模型');
+    await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
+    await expect(page.getByTestId('open-settings-btn')).toBeVisible();
+    await expect(page.getByTestId('sidebar-model-summary')).toHaveCount(0);
+    const accountRowBox = await page.getByTestId('sidebar-account-section').boundingBox();
+    const settingsButtonBox = await page.getByTestId('open-settings-btn').boundingBox();
+    expect(accountRowBox?.height).toBeLessThanOrEqual(48);
+    expect(Math.abs((accountRowBox?.y ?? 0) - (settingsButtonBox?.y ?? 0))).toBeLessThan(16);
     await expect(page.getByTestId('settings-health-dot')).toHaveCount(0);
     const expandedBox = await sidebar.boundingBox();
     expect(expandedBox?.width).toBeCloseTo(240, 0);
@@ -215,9 +235,9 @@ test.describe('Workbench shell redesign', () => {
     await page.getByTestId('collapse-sidebar-btn').click();
     await expect(page.getByTestId('sidebar-rail').getByTestId('settings-health-dot')).toBeVisible();
 
-    // Clicking degraded settings button opens directly to System Status tab showing Redis error
+    // Clicking degraded settings button opens General, which contains the health diagnostics
     await page.getByTestId('open-settings-btn').click();
-    await expect(page.getByTestId('settings-tab-status')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('health-redis-status')).toContainText('异常');
     await page.getByTestId('close-settings-btn').click();
 

@@ -265,7 +265,7 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
 
     // 主题热更新应同步到 Three 场景背景且不重载 iframe
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
     await expect(frame.locator('body')).toHaveAttribute('data-three-theme', 'light');

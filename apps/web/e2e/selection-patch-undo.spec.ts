@@ -186,7 +186,8 @@ test.describe('Selection QA, in-place partial patch highlight & message distilla
     });
 
     // Enable live mode -> loads seeded Newton living textbook
-    await page.getByTestId('sidebar-model-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-model').click();
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-test-patch');
     await page.getByTestId('save-model-settings-btn').click();

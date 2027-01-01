@@ -273,14 +273,6 @@ function LandingPage() {
             </button>
 
             <Link
-              to="/login"
-              className="inline-flex h-8 shrink-0 items-center rounded-lg px-2 text-xs text-(--ct-text-2) transition-colors hover:text-(--ct-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent)"
-            >
-              <span className="hidden sm:inline">登录 / 注册</span>
-              <span className="sm:hidden">登录</span>
-            </Link>
-
-            <Link
               to="/app"
               className="hidden h-8 shrink-0 items-center rounded-lg border border-(--ct-border) bg-(--ct-surface) px-3 text-xs font-medium text-(--ct-text) transition-colors hover:border-(--ct-border-strong) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent) md:inline-flex"
             >
@@ -357,12 +349,6 @@ function LandingPage() {
                 >
                   打开工作台
                   <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </Link>
-                <span aria-hidden="true" className="text-(--ct-border-strong)">
-                  /
-                </span>
-                <Link to="/login" className="transition-colors hover:text-(--ct-text)">
-                  登录 / 注册
                 </Link>
               </div>
             </div>
@@ -644,9 +630,6 @@ function LandingPage() {
             >
               MIT License
             </a>
-            <Link to="/login" className="transition-colors hover:text-(--ct-text)">
-              登录
-            </Link>
             <Link to="/app" className="transition-colors hover:text-(--ct-text)">
               打开工作台
             </Link>

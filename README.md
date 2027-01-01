@@ -137,7 +137,7 @@ pnpm dev
 浏览器
   ├─ /                     公开 SSR 落地页（TanStack Start）
   ├─ /app                  学习工作台（访客内置示例 / 登录后个人会话）
-  ├─ /login /memory /sessions/:id
+  ├─ /memory /sessions/:id
   └─ /api/* 与 SSE 直接透传（开发代理 / 生产 nginx）
         └─ Hono API（独立进程，默认 3001）
              ├─ PostgreSQL（Drizzle ORM；启动/worker 共用 runMigrations）

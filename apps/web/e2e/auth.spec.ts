@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { logoutFromSettings } from './support/settings';
 
 interface MockUser {
   id: string;
@@ -132,34 +133,21 @@ test('guest can browse built-in demos and register/refresh/logout via sidebar mo
   await expect(page.getByTestId('sidebar-user-email')).toHaveText('learner@example.com');
 
   // 退出登录恢复访客态
-  await page.getByTestId('sidebar-logout-btn').click();
+  await logoutFromSettings(page);
   await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
 });
 
-test('standalone /login route supports safe redirect and blocks open redirects', async ({
+test('/login route is removed; the workspace auth modal is the only login surface', async ({
   page,
 }) => {
   await installAuthApiStub(page);
 
-  // 先通过注册建立测试账号，再退出回到 /login
-  await page.goto('/login?redirect=https://evil.example.com');
+  await page.goto('/login');
   await page.waitForLoadState('networkidle');
-  await expect(page.getByTestId('login-page')).toBeVisible();
-  await page.getByTestId('login-page-tab-register').click();
-  await page.getByTestId('login-page-email-input').fill('safe@example.com');
-  await page.getByTestId('login-page-password-input').fill('password123');
-  await page.getByTestId('login-page-submit-btn').click();
+  await expect(page.getByTestId('route-not-found')).toBeVisible();
 
-  // 外部 redirect 被拒绝并安全落回 /app
+  await page.getByRole('link', { name: '返回学习工作台' }).click();
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText('safe@example.com');
-
-  await page.getByTestId('sidebar-logout-btn').click();
-  await page.goto('/login?redirect=/memory');
-  await page.waitForLoadState('networkidle');
-  await page.getByTestId('login-page-email-input').fill('safe@example.com');
-  await page.getByTestId('login-page-password-input').fill('password123');
-  await page.getByTestId('login-page-submit-btn').click();
-
-  await expect(page).toHaveURL(/\/memory$/);
+  await expect(page.getByTestId('workbench-root')).toBeVisible();
+  await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
 });

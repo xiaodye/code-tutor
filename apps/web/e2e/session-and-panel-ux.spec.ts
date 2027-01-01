@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installE2eApiFixture } from './support/api-fixtures';
+import { expectSavedModel, openSettingsTab } from './support/settings';
 import { expectMermaidRendered } from './support/waits';
 
 const SESSION_A_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -344,9 +345,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
 
     // 4. Visiting a read-only demo does NOT clear model config, and shows "新建会话" CTA
     await page.getByTestId('session-demo-raft').click();
-    await expect(page.getByTestId('sidebar-model-summary')).toContainText(
-      'deepseek/deepseek-reasoner',
-    );
+    await expectSavedModel(page, 'deepseek/deepseek-reasoner');
     await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
     await expect(page.getByTestId('readonly-demo-cta-btn')).toContainText('新建会话');
 
@@ -495,7 +494,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId('stage-panel')).toHaveCount(0);
 
     // 2. Configure model while stage is collapsed -> lab_generated auto-expands stage panel
-    await page.getByTestId('open-settings-btn').click();
+    await openSettingsTab(page, 'model');
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-test-cross-panel');
     await page.getByTestId('save-model-settings-btn').click();

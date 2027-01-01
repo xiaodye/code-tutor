@@ -142,9 +142,9 @@ test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-sc
       'true',
     );
 
-    // 4. Settings -> System Status shows per-scene Token & latency ledger breakdown
+    // 4. Settings -> Token shows per-scene Token & latency ledger breakdown
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-token').click();
     await expect(page.getByTestId('token-usage-stat')).toContainText('3250 tokens');
     await expect(page.getByTestId('token-ledger-breakdown')).toBeVisible();
     await expect(page.getByTestId('ledger-scene-lesson_create')).toContainText('1200 tok');
