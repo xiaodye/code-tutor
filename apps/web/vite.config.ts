@@ -59,7 +59,10 @@ export default defineConfig(({ mode, command }) => {
             nitro({
               routeRules: {
                 '/vendor/**': {
-                  headers: { 'access-control-allow-origin': '*' },
+                  headers: {
+                    'access-control-allow-origin': '*',
+                    'cache-control': 'public, max-age=31536000, immutable',
+                  },
                 },
               },
             }),

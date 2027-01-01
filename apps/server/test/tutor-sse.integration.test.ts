@@ -87,6 +87,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
     });
     expect(turn1Res.status).toBe(200);
     expect(turn1Res.headers.get('content-type')).toContain('text/event-stream');
+    expect(turn1Res.headers.get('cache-control')).toBe('no-cache, no-transform');
     const turnId = turn1Res.headers.get('x-turn-id');
     expect(turnId).toBeTruthy();
 

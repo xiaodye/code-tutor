@@ -261,7 +261,9 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
         .filter((name) => name.includes('/vendor/three/')),
     );
     expect(threeResources.length).toBeGreaterThanOrEqual(1);
-    expect(threeResources.every((url) => /\/vendor\/three\/[^/]+\.js$/.test(url))).toBe(true);
+    expect(
+      threeResources.every((url) => /\/vendor\/three\/[0-9a-f]{12}\/three\.min\.js$/.test(url)),
+    ).toBe(true);
 
     // 主题热更新应同步到 Three 场景背景且不重载 iframe
     await page.getByTestId('open-settings-btn').click();
