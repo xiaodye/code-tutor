@@ -1,6 +1,7 @@
 import { TUTOR_BRIDGE_PROTOCOL, TUTOR_BRIDGE_VERSION, type ThemeMode } from '@warm-tutor/shared';
 import { SANDBOX_DESIGN_KIT_CSS, SANDBOX_TRAILING_GUARDRAIL } from './design-kit';
 import { formatCssVarBlock } from './theme-tokens';
+import { VENDOR_REVISIONS } from './vendor-manifest';
 
 /** 构建安全交互课件沙箱 `srcDoc` 文档所需的输入参数 */
 export interface BuildSandboxSrcDocInput {
@@ -48,12 +49,16 @@ function escapeInlineScriptJson(value: unknown): string {
  */
 function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
   const base = input.assetBaseUrl.replace(/\/$/, '');
+  const katexAssetBase = `${base}/vendor/katex/${VENDOR_REVISIONS.katex}`;
+  const mermaidAssetBase = `${base}/vendor/mermaid/${VENDOR_REVISIONS.mermaid}`;
+  const chartAssetBase = `${base}/vendor/chartjs/${VENDOR_REVISIONS.chartjs}`;
+  const threeAssetBase = `${base}/vendor/three/${VENDOR_REVISIONS.three}`;
   const protocolJson = escapeInlineScriptJson(TUTOR_BRIDGE_PROTOCOL);
   const versionJson = escapeInlineScriptJson(TUTOR_BRIDGE_VERSION);
   const tokenJson = escapeInlineScriptJson(input.channelToken);
   const initialThemeJson = escapeInlineScriptJson(input.theme);
   const threeScript = referencesThreeRuntime(input.html)
-    ? `<script src="${base}/vendor/three/three.min.js"></script>`
+    ? `<script src="${threeAssetBase}/three.min.js"></script>`
     : '';
 
   return `
@@ -61,10 +66,10 @@ function buildInjectedHead(input: BuildSandboxSrcDocInput): string {
 ${formatCssVarBlock(input.theme)}
 ${SANDBOX_DESIGN_KIT_CSS}
 </style>
-<link rel="stylesheet" href="${base}/vendor/katex/katex.min.css" />
-<script src="${base}/vendor/katex/katex.min.js"></script>
-<script src="${base}/vendor/mermaid/mermaid.min.js"></script>
-<script src="${base}/vendor/chartjs/chart.umd.min.js"></script>
+<link rel="stylesheet" href="${katexAssetBase}/katex.min.css" />
+<script src="${katexAssetBase}/katex.min.js"></script>
+<script src="${mermaidAssetBase}/mermaid.min.js"></script>
+<script src="${chartAssetBase}/chart.umd.min.js"></script>
 ${threeScript}
 <script>
 (function () {
