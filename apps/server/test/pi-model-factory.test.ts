@@ -4,7 +4,7 @@ import {
   piModels,
   resolvePiApiKey,
   resolvePiModel,
-} from '../src/agent/model/runtime.js';
+} from '../src/agent/index.js';
 
 describe('piModels runtime', () => {
   it('registers only the four supported providers', () => {

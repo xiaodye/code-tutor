@@ -11,7 +11,7 @@ import {
   type TranscriptContext,
   type Usage,
 } from '@earendil-works/pi-ai';
-import type { PiStreamScene } from '../src/agent/model/runtime.js';
+import type { PiStreamScene } from '../src/agent/index.js';
 
 /** Fake 单次工具调用的完整参数与流式分片粒度 */
 export interface FakePiToolCallSpec {

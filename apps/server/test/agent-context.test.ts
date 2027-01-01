@@ -5,7 +5,7 @@ import {
   createTutorConvertToLlm,
   formatMilestonePrompt,
   hydrateHistoryToPiMessages,
-} from '../src/agent/context.js';
+} from '../src/agent/index.js';
 
 const LESSON: LessonDocument = {
   id: '44444444-4444-4444-8444-444444444444',

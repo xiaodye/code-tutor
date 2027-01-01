@@ -161,7 +161,7 @@ export function resolvePiModel(config: ModelConfig): Model<Api> {
 
 /**
  * 解析模型请求所需的 API Key：只使用当前用户请求配置中的 Key，不依赖服务器环境变量或本地占位 Key。
- * @param config 模型配置
+ * @param config
  * @returns
  */
 export function resolvePiApiKey(config: ModelConfig): string | undefined {

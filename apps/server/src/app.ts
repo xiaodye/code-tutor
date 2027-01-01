@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
-import { defaultPiStreamFn, type PiStreamFnFactory } from './agent/model/runtime.js';
 import { cors } from 'hono/cors';
+import { defaultPiStreamFn, type PiStreamFnFactory } from './agent/index.js';
 import type { DatabaseClient } from './db/client.js';
 import { createResolveAuthMiddleware, type AuthVariables } from './middleware/auth.js';
 import { noStoreApiResponses } from './middleware/cache-control.js';

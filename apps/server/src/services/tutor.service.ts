@@ -7,9 +7,7 @@ import type {
   TurnRecord,
   TurnToolCallRecord,
 } from '@warm-tutor/shared';
-import { formatMilestonePrompt } from '../agent/context.js';
-import type { PiStreamFnFactory } from '../agent/model/runtime.js';
-import { runTutorAgent } from '../agent/tutor-agent.js';
+import { formatMilestonePrompt, runTutorAgent, type PiStreamFnFactory } from '../agent/index.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import {
