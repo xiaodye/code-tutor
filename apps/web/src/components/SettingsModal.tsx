@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getAccountDisplayName } from '../auth/account-display';
 import { useAuth } from '../auth/auth-context';
 import { useHealthStatusView, useModelConfigView } from '../query/use-server-state';
 import { useResolvedTheme, useThemeStore, type ThemePreference } from '../state/theme-store';
@@ -251,7 +252,7 @@ function AccountSettingsSection({ onClose }: { onClose: () => void }) {
             title={user.email}
             className="truncate font-mono text-[11px] text-(--ct-text)"
           >
-            {user.email}
+            {getAccountDisplayName(user.email)}
           </span>
         </div>
         <Button

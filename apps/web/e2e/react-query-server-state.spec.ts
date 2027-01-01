@@ -204,7 +204,7 @@ test('模型配置在有效期内不因设置弹窗重开而重复请求', async
   });
 
   await page.goto('/app?demo=dijkstra');
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText('alice');
   await expect.poll(() => modelConfigGets).toBe(1);
   await expectSavedModel(page, 'openai/gpt-4.1');
 
@@ -433,7 +433,7 @@ test('切换账号时不会闪现上一账号的会话与模型配置', async ({
   await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId(`session-item-${SESSION_A}`)).toContainText('A 的私有会话');
   await expectSavedModel(page, 'openai/gpt-4.1');
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER_A.email);
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText('a');
 
   // 退出后上一账号的数据立即消失
   const sessionGetsBeforeLogout = sessionGets;
@@ -451,7 +451,7 @@ test('切换账号时不会闪现上一账号的会话与模型配置', async ({
   await page.getByTestId('auth-modal-email-input').fill(USER_B.email);
   await page.getByTestId('auth-modal-password-input').fill('password123');
   await page.getByTestId('auth-modal-submit-btn').click();
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER_B.email);
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText('b');
   await expect(page.getByText('A 的私有会话')).toHaveCount(0);
   await openSettingsTab(page, 'model');
   await expect(page.getByTestId('model-current-summary')).not.toContainText('openai/gpt-4.1');
@@ -690,7 +690,7 @@ test('保存模型配置失败时显示服务端错误、不回写缓存且不�
   });
 
   await page.goto('/app?demo=dijkstra');
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText('alice');
   await expectSavedModel(page, 'openai/gpt-4.1');
 
   await openSettingsTab(page, 'model');
@@ -778,7 +778,7 @@ test('保存模型配置后列表读取失败仍会尝试新建会话', async ({
 
   await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId('sessions-empty-hint')).toBeVisible();
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText('alice');
   await expectSavedModel(page, 'openai/gpt-4.1');
 
   await openSettingsTab(page, 'model');

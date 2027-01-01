@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { getAccountDisplayName } from '../auth/account-display';
 import { useAuth } from '../auth/auth-context';
 import { DEMO_LIST } from '../demos/registry';
 import { useDueReviewCount } from '../memory/use-due-review-count';
@@ -63,6 +64,87 @@ function SettingsTriggerButton({
         />
       ) : null}
     </Button>
+  );
+}
+
+function AccountMenu({ email, onLogout }: { email: string; onLogout: () => void }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [isOpen]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative min-w-0 flex-1"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid="sidebar-account-menu-btn"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? 'sidebar-account-menu' : undefined}
+        title={email}
+        onClick={() => setIsOpen((previous) => !previous)}
+        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-xs font-medium text-(--ct-text-2) transition-colors hover:border-(--ct-border) hover:bg-(--ct-surface-2) hover:text-(--ct-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent)"
+      >
+        <UserRound className="h-3.5 w-3.5 shrink-0 text-(--ct-accent-ink)" strokeWidth={1.5} />
+        <span
+          data-testid="sidebar-user-email"
+          className="min-w-0 flex-1 truncate text-xs font-medium text-(--ct-text)"
+        >
+          {getAccountDisplayName(email)}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-(--ct-text-3) transition-transform ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+          strokeWidth={1.5}
+        />
+      </button>
+
+      {isOpen ? (
+        <div
+          id="sidebar-account-menu"
+          role="menu"
+          aria-label="账号菜单"
+          data-testid="sidebar-account-menu"
+          className="absolute bottom-full left-0 z-50 mb-1 w-full min-w-36 rounded-xl border border-(--ct-border-strong) bg-(--ct-surface) p-1 shadow-xl"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="sidebar-logout-btn"
+            onClick={() => {
+              setIsOpen(false);
+              onLogout();
+            }}
+            className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-(--ct-text-2) transition-colors hover:bg-(--ct-surface-2) hover:text-(--ct-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ct-accent)"
+          >
+            <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>退出登录</span>
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -596,21 +678,7 @@ export function SessionSidebar() {
         <div className="shrink-0 border-t border-(--ct-border) px-2 py-2">
           <div data-testid="sidebar-account-section" className="flex items-center gap-1">
             {user ? (
-              <div
-                title={user.email}
-                className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-xs text-(--ct-text-2)"
-              >
-                <UserRound
-                  className="h-3.5 w-3.5 shrink-0 text-(--ct-accent-ink)"
-                  strokeWidth={1.5}
-                />
-                <span
-                  data-testid="sidebar-user-email"
-                  className="truncate text-xs font-medium text-(--ct-text)"
-                >
-                  {user.email}
-                </span>
-              </div>
+              <AccountMenu email={user.email} onLogout={() => void logout()} />
             ) : (
               <button
                 type="button"

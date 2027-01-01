@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { logoutFromSettings } from './support/settings';
 
 interface MockUser {
   id: string;
@@ -106,7 +105,7 @@ async function installAuthApiStub(page: Page) {
   });
 }
 
-test('guest can browse built-in demos and register/refresh/logout via sidebar modal', async ({
+test('guest can browse built-in demos and register/refresh/logout via sidebar auth modal and account menu', async ({
   page,
 }) => {
   await installAuthApiStub(page);
@@ -126,14 +125,21 @@ test('guest can browse built-in demos and register/refresh/logout via sidebar mo
   await page.getByTestId('auth-modal-submit-btn').click();
 
   await expect(page.getByTestId('auth-modal')).toBeHidden();
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText('learner@example.com');
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText('learner');
 
   // 刷新页面后仍保持登录态
   await page.reload();
-  await expect(page.getByTestId('sidebar-user-email')).toHaveText('learner@example.com');
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText('learner');
 
-  // 退出登录恢复访客态
-  await logoutFromSettings(page);
+  // 点击用户名展开账号菜单并退出登录
+  await expect(page.getByTestId('sidebar-account-menu-btn')).toHaveAttribute(
+    'title',
+    'learner@example.com',
+  );
+  await page.getByTestId('sidebar-account-menu-btn').click();
+  await expect(page.getByTestId('sidebar-account-menu')).toBeVisible();
+  await page.getByTestId('sidebar-logout-btn').click();
+  await expect(page.getByTestId('sidebar-account-menu')).toHaveCount(0);
   await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
 });
 
