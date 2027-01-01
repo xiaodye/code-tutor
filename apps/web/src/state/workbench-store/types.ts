@@ -78,14 +78,12 @@ export interface SessionViewState {
   pendingSelectionQuote: LessonSelectionQuote | null;
 }
 
-/** 对话切片：消息流、流式状态、Token 与未读提示 */
+/** 对话切片：消息流、流式状态与未读提示 */
 export interface ChatState {
   /** 左侧对话消息列表 */
   messages: ChatMessage[];
   /** 是否有进行中的流式回复 */
   isStreaming: boolean;
-  /** 当前会话累计 Token 用量 */
-  totalTokens: number;
   /** 对话面板收起期间是否积累了未读私教消息 */
   hasUnreadChat: boolean;
 }
@@ -160,8 +158,6 @@ export interface ChatActions {
   setMessages: (next: ChatMessage[] | ((previous: ChatMessage[]) => ChatMessage[])) => void;
   /** 设置是否处于流式回复 */
   setIsStreaming: (streaming: boolean) => void;
-  /** 替换或函数式更新累计 Token 用量 */
-  setTotalTokens: (next: number | ((previous: number) => number)) => void;
   /** 设置未读私教消息标记 */
   setHasUnreadChat: (unread: boolean) => void;
   /** 切换对话面板展开态，并在展开时清除未读 */

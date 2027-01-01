@@ -3,8 +3,8 @@ import { installE2eApiFixture } from './support/api-fixtures';
 import { collectBrowserErrors } from './support/browser-errors';
 import { expectMermaidRendered } from './support/waits';
 
-test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-scene token ledger', () => {
-  test('renders 6 multidisciplinary demos offline, jumps from non-CS memory node to lesson section, and displays per-scene ledger breakdown', async ({
+test.describe('Multidisciplinary no-key demos and memory graph lesson jump', () => {
+  test('renders 6 multidisciplinary demos offline and jumps from non-CS memory node to lesson section', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = collectBrowserErrors(page);
@@ -30,75 +30,6 @@ test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-sc
             redis: { ok: true, latencyMs: 1 },
             searxng: { ok: true, latencyMs: 14 },
           },
-        }),
-      });
-    });
-
-    await page.route('**/api/observability/ledger', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          totalTokens: 3250,
-          totalDurationMs: 4100,
-          byScene: [
-            {
-              scene: 'tutor',
-              calls: 2,
-              inputTokens: 100,
-              outputTokens: 50,
-              totalTokens: 150,
-              totalDurationMs: 300,
-            },
-            {
-              scene: 'lesson_create',
-              calls: 1,
-              inputTokens: 400,
-              outputTokens: 800,
-              totalTokens: 1200,
-              totalDurationMs: 1200,
-            },
-            {
-              scene: 'lesson_patch',
-              calls: 1,
-              inputTokens: 150,
-              outputTokens: 200,
-              totalTokens: 350,
-              totalDurationMs: 500,
-            },
-            {
-              scene: 'lab_generate',
-              calls: 1,
-              inputTokens: 300,
-              outputTokens: 600,
-              totalTokens: 900,
-              totalDurationMs: 1100,
-            },
-            {
-              scene: 'lab_iterate',
-              calls: 1,
-              inputTokens: 200,
-              outputTokens: 300,
-              totalTokens: 500,
-              totalDurationMs: 700,
-            },
-            {
-              scene: 'lab_heal',
-              calls: 0,
-              inputTokens: 0,
-              outputTokens: 0,
-              totalTokens: 0,
-              totalDurationMs: 0,
-            },
-            {
-              scene: 'memory_distill',
-              calls: 1,
-              inputTokens: 100,
-              outputTokens: 50,
-              totalTokens: 150,
-              totalDurationMs: 300,
-            },
-          ],
         }),
       });
     });
@@ -141,15 +72,6 @@ test.describe('Multidisciplinary no-key demos, memory graph lesson jump & per-sc
       'data-highlighted',
       'true',
     );
-
-    // 4. Settings -> System Status shows per-scene Token & latency ledger breakdown
-    await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
-    await expect(page.getByTestId('token-usage-stat')).toContainText('3250 tokens');
-    await expect(page.getByTestId('token-ledger-breakdown')).toBeVisible();
-    await expect(page.getByTestId('ledger-scene-lesson_create')).toContainText('1200 tok');
-    await expect(page.getByTestId('ledger-scene-lab_iterate')).toContainText('500 tok');
-    await expect(page.getByTestId('ledger-scene-memory_distill')).toContainText('150 tok');
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

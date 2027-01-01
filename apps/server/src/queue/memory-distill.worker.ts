@@ -2,7 +2,6 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
 import { conceptNodes, learningEvidences } from '../db/schema.js';
-import type { LedgerService } from '../services/ledger.service.js';
 import { buildDefaultJobOptions, parseBullMqConnection } from './config.js';
 
 /** 异步记忆蒸馏队列名称 */
@@ -31,18 +30,15 @@ export interface MemoryDistillJobData {
 }
 
 /**
- * 执行单条记忆蒸馏任务：在 PostgreSQL 幂等更新概念节点及关联 `sessionId`/`sectionId` 证据链，并记入账本。
+ * 执行单条记忆蒸馏任务：在 PostgreSQL 幂等更新概念节点及关联 `sessionId`/`sectionId` 证据链。
  * @param database PostgreSQL 客户端
  * @param data 蒸馏任务载荷
- * @param ledger 可选 Token 账本服务
  * @returns 更新后的概念节点 UUID
  */
 export async function processMemoryDistillJob(
   database: DatabaseClient,
   data: MemoryDistillJobData,
-  ledger?: LedgerService,
 ): Promise<{ conceptId: string }> {
-  const start = performance.now();
   const mastery = data.verdict === 'weak' ? 'red' : data.verdict === 'mastered' ? 'green' : 'amber';
 
   const conceptId = await database.db.transaction(async (tx) => {
@@ -98,20 +94,6 @@ export async function processMemoryDistillJob(
     return targetId;
   });
 
-  if (ledger) {
-    await ledger
-      .record({
-        sessionId: data.sessionId,
-        turnId: data.turnId,
-        scene: 'memory_distill',
-        model: 'distiller-v1',
-        inputTokens: Math.max(10, Math.round(data.summary.length * 0.8)),
-        outputTokens: 24,
-        durationMs: Math.round(performance.now() - start),
-      })
-      .catch(() => {});
-  }
-
   return { conceptId };
 }
 
@@ -133,19 +115,17 @@ export function createMemoryDistillQueue(
 
 /**
  * 创建并启动异步记忆蒸馏 BullMQ Worker 消费者。
- * @param options Redis 连接串、数据库客户端与可选账本服务
+ * @param options Redis 连接串与数据库客户端
  * @returns
  */
 export function createMemoryDistillWorker(options: {
   redisUrl: string;
   database: DatabaseClient;
-  ledger?: LedgerService;
   queueName?: string;
 }): Worker<MemoryDistillJobData, { conceptId: string }> {
   return new Worker<MemoryDistillJobData, { conceptId: string }>(
     options.queueName ?? MEMORY_DISTILL_QUEUE_NAME,
-    async (job: Job<MemoryDistillJobData>) =>
-      processMemoryDistillJob(options.database, job.data, options.ledger),
+    async (job: Job<MemoryDistillJobData>) => processMemoryDistillJob(options.database, job.data),
     {
       connection: parseBullMqConnection(options.redisUrl),
       concurrency: 2,

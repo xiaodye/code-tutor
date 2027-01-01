@@ -1,14 +1,13 @@
-import { MemoryGraphResponseSchema, TokenLedgerResponseSchema } from '@warm-tutor/shared';
+import { MemoryGraphResponseSchema } from '@warm-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import {
   createMemoryDistillQueue,
   createMemoryDistillWorker,
 } from '../src/queue/memory-distill.worker.js';
-import { createLedgerService } from '../src/services/ledger.service.js';
 import { createIntegrationTestContext } from './harness.js';
 
-describe('BullMQ async memory distillation section links & fine-grained token ledger', () => {
+describe('BullMQ async memory distillation section links', () => {
   const ctx = createIntegrationTestContext([], { defaultAuth: true });
   const testQueueName = `warm-tutor-distill-test-${Date.now()}`;
   const slug = `distilled-fisher-${Date.now()}`;
@@ -30,67 +29,20 @@ describe('BullMQ async memory distillation section links & fine-grained token le
 
   afterAll(async () => {
     await ctx.database.pool.query('DELETE FROM concept_nodes WHERE slug = $1', [slug]);
-    await ctx.database.pool.query('DELETE FROM token_usage_ledger WHERE session_id = $1', [
-      sessionId,
-    ]);
     await ctx.database.pool.query('DELETE FROM learning_sessions WHERE id = $1', [sessionId]);
     await ctx.cleanup();
   });
 
-  it('distills concept evidence with sourceSessionId and sourceSectionId via BullMQ worker and records scene ledger', async () => {
-    const ledger = createLedgerService(ctx.database);
+  it('distills concept evidence with sourceSessionId and sourceSectionId via BullMQ worker', async () => {
     const queue = createMemoryDistillQueue(ctx.redisUrl, testQueueName);
     const worker = createMemoryDistillWorker({
       redisUrl: ctx.redisUrl,
       database: ctx.database,
-      ledger,
       queueName: testQueueName,
     });
 
     try {
       await worker.waitUntilReady();
-
-      // Seed distinct scene records for ledger verification
-      await ledger.record({
-        userId: testUserId,
-        sessionId,
-        turnId,
-        scene: 'tutor',
-        model: 'test-model',
-        inputTokens: 100,
-        outputTokens: 50,
-        durationMs: 320,
-      });
-      await ledger.record({
-        userId: testUserId,
-        sessionId,
-        turnId,
-        scene: 'lesson_create',
-        model: 'test-model',
-        inputTokens: 400,
-        outputTokens: 800,
-        durationMs: 1200,
-      });
-      await ledger.record({
-        userId: testUserId,
-        sessionId,
-        turnId,
-        scene: 'lesson_patch',
-        model: 'test-model',
-        inputTokens: 150,
-        outputTokens: 200,
-        durationMs: 500,
-      });
-      await ledger.record({
-        userId: testUserId,
-        sessionId,
-        turnId,
-        scene: 'lab_iterate',
-        model: 'test-model',
-        inputTokens: 600,
-        outputTokens: 900,
-        durationMs: 1800,
-      });
 
       const job = await queue.add('distill-turn', {
         sessionId,
@@ -131,18 +83,6 @@ describe('BullMQ async memory distillation section links & fine-grained token le
       expect(node?.sourceSectionId).toBe('rule-72');
       expect(node?.evidences[0]?.sessionId).toBe(sessionId);
       expect(node?.evidences[0]?.sectionId).toBe('rule-72');
-
-      // Verify fine-grained ledger endpoint separates every scene accurately
-      const ledgerRes = await ctx.app.request('/api/observability/ledger');
-      expect(ledgerRes.status).toBe(200);
-      const summary = TokenLedgerResponseSchema.parse(await ledgerRes.json());
-      const findScene = (scene: string) => summary.byScene.find((s) => s.scene === scene);
-
-      expect(findScene('tutor')?.totalTokens).toBeGreaterThanOrEqual(150);
-      expect(findScene('lesson_create')?.totalTokens).toBeGreaterThanOrEqual(1200);
-      expect(findScene('lesson_patch')?.totalTokens).toBeGreaterThanOrEqual(350);
-      expect(findScene('lab_iterate')?.totalTokens).toBeGreaterThanOrEqual(1500);
-      expect(findScene('memory_distill')?.calls).toBeGreaterThanOrEqual(1);
     } finally {
       await worker.close();
       await queue.obliterate({ force: true }).catch(() => {});
