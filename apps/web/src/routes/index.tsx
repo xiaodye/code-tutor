@@ -25,7 +25,7 @@ const LANDING_TITLE = 'WarmTutor — 面向硬核概念的跨学科学习工作�
 /** 公开站点的绝对 OG 图片地址；自托管部署时替换为自身域名 */
 const OG_IMAGE_URL = 'https://tutor.x-pages.cc.cd/og-image.png';
 const LANDING_DESCRIPTION =
-  'WarmTutor 是面向计算机、数学、物理、金融等硬核概念的学习工作台：苏格拉底式私教、双向交互课件与可审查记忆图谱，把追问、推演与长期记忆连成闭环。免登录即可体验 6 套内置示例。';
+  'WarmTutor 是面向计算机、数学、物理、金融等硬核概念的学习工作台：苏格拉底式私教与双向交互课件把追问、推演连成学习闭环，并提供独立的 Beta 记忆图谱用于概念整理与复习。免登录即可体验 6 套内置示例。';
 
 interface LandingSearch {
   /** 旧 Demo 链接携带的内置示例标识，命中时重定向到 /app */
@@ -72,11 +72,12 @@ const CAPABILITIES: CapabilityItem[] = [
     icon: FlaskConical,
   },
   {
-    tag: '03 · MEMORY GRAPH',
-    title: '可审查的记忆图谱',
+    tag: '03 · MEMORY GRAPH · BETA',
+    title: '独立的记忆图谱（Beta）',
     description:
-      '把关键结论沉淀为带前置依赖与证据链的概念节点，用 FSRS 安排复习，而不是黑盒文本摘要。',
-    detail: '复习推荐会沿依赖边回溯底层前置弱项；每个节点可查看证据链并手动修正掌握度。',
+      '知识图谱是需要登录、按用户隔离的独立 Beta 模块：把概念记录为带前置依赖与证据链的节点，并用 FSRS 安排复习。',
+    detail:
+      '它不会从私教回合自动写入，私教也不读取图谱；沿前置依赖回溯薄弱根因尚未实现。每个节点可查看证据链并手动修正掌握度。',
     icon: Network,
   },
 ];
@@ -94,13 +95,14 @@ const LEARNING_LOOP: LearningLoopStep[] = [
   },
   {
     step: '03',
-    title: '记忆',
-    description: '把关键结论沉淀为带前置依赖与证据链的记忆节点，形成可计算、可审查的知识结构。',
+    title: '记忆（Beta · 可选）',
+    description:
+      '独立的 Beta 知识图谱可手动记录带前置依赖与证据链的概念节点，形成可审查的知识结构；它不会从私教回合自动沉淀内容。',
   },
   {
     step: '04',
-    title: '复习',
-    description: '按 FSRS 记忆曲线在到期时回顾，并沿前置依赖优先补齐最底层的薄弱环节。',
+    title: '复习（Beta · 可选）',
+    description: 'Beta 知识图谱按 FSRS 记忆曲线在到期时提醒回顾；沿前置依赖回溯薄弱根因尚未实现。',
   },
 ];
 
@@ -302,11 +304,12 @@ function LandingPage() {
                 跨学科硬核概念学习工作台
               </p>
               <h1 className="mt-5 text-3xl leading-tight font-semibold tracking-tight text-balance text-(--ct-text) sm:text-4xl lg:text-5xl">
-                把硬核概念，学成可推演、可复习的长期记忆
+                把硬核概念，学成可推演、可验证的理解
               </h1>
               <p className="mt-5 max-w-xl text-sm leading-7 text-(--ct-text-2) sm:text-base">
-                WarmTutor 用苏格拉底式追问、双向交互课件与可审查记忆图谱，把「追问 → 动手推演 →
-                记住」连成学习闭环。围绕计算机、数学、物理、金融等需要推演与实验的主题展开。
+                WarmTutor 用苏格拉底式追问与双向交互课件，把「追问 →
+                动手推演」连成学习闭环。需要复习时，可另行使用独立的 Beta
+                记忆图谱（需登录、按用户隔离）。围绕计算机、数学、物理、金融等需要推演与实验的主题展开。
               </p>
               <p className="mt-3 max-w-xl text-xs leading-6 text-(--ct-text-3)">
                 免配置 API Key 即可体验 6 套内置示例；真实 AI 教学需登录并在设置中配置模型。
@@ -421,7 +424,7 @@ function LandingPage() {
               eyebrow="核心差异 / CAPABILITIES"
               titleId="capabilities-heading"
               title="不是只给答案的聊天框"
-              description="WarmTutor 把追问、推演与记忆连成一套学习流程，让每一次卡壳都能被看见、被定位、被复习。"
+              description="WarmTutor 把追问与推演连成学习流程，让每一次卡壳都能被看见、被定位；记忆图谱是独立的 Beta 扩展，不参与私教回合。"
             />
 
             <div className="mt-10 grid gap-3 md:grid-cols-3">
@@ -466,8 +469,8 @@ function LandingPage() {
             <SectionHeading
               eyebrow="学习闭环 / LOOP"
               titleId="loop-heading"
-              title="诊断 → 实验 → 记忆 → 复习"
-              description="一次学习如何沉淀为长期记忆：先用问题暴露缺口，再动手推演，最后进入可审查的记忆与复习。"
+              title="诊断 → 实验，以及独立的 Beta 记忆图谱"
+              description="核心学习按诊断 → 实验流转：先用问题暴露缺口，再动手推演。记忆与复习来自独立的 Beta 知识图谱（需登录、按用户隔离），不会从私教回合自动写入。"
             />
 
             <ol className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

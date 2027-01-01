@@ -9,6 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { users } from '../src/db/schema.js';
 import { createIntegrationTestContext, type TestAuthSession } from './harness.js';
+import {
+  expectCrossUserMemoryIsolation,
+  expectMemoryGraphRequiresAuth,
+} from './memory-isolation-helpers.js';
 
 describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => {
   const ctx = createIntegrationTestContext();
@@ -58,35 +62,7 @@ describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => 
   }
 
   it('rejects unauthenticated access to every memory graph endpoint with 401', async () => {
-    const fakeId = '00000000-0000-4000-8000-000000000001';
-    expect((await ctx.app.request('/api/memory/graph')).status).toBe(401);
-    expect(
-      (
-        await ctx.app.request('/api/memory/nodes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug: 'no-auth', title: '未登录节点' }),
-        })
-      ).status,
-    ).toBe(401);
-    expect(
-      (
-        await ctx.app.request('/api/memory/edges', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prerequisiteId: fakeId, dependentId: fakeId }),
-        })
-      ).status,
-    ).toBe(401);
-    expect(
-      (
-        await ctx.app.request(`/api/memory/nodes/${fakeId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mastery: 'green' }),
-        })
-      ).status,
-    ).toBe(401);
+    await expectMemoryGraphRequiresAuth(ctx, '00000000-0000-4000-8000-000000000001');
   });
 
   it('auto-seeds an isolated prebuilt CS demo graph per user with ts-fsrs metrics and evidence chains', async () => {
@@ -243,58 +219,14 @@ describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => 
     const aliceNode = await createTestNode(alice, 'alice-private', 'Alice 私有概念');
     const bobNode = await createTestNode(bob, 'bob-private', 'Bob 私有概念');
 
-    // Bob 的图谱读取不到 Alice 的节点，Alice 的图谱也不包含 Bob 的节点。
-    const bobGraph = MemoryGraphResponseSchema.parse(
-      await (await requestAs(bob, '/api/memory/graph?seed=false')).json(),
-    );
-    expect(bobGraph.nodes.some((n) => n.id === aliceNode.id)).toBe(false);
-    expect(bobGraph.nodes.some((n) => n.id === bobNode.id)).toBe(true);
-
-    // Bob 无法修改 Alice 的节点（按不存在处理）。
-    const crossPatch = await requestAs(bob, `/api/memory/nodes/${aliceNode.id}`, {
-      method: 'PATCH',
-      body: { mastery: 'green', notes: 'hacked' },
+    await expectCrossUserMemoryIsolation(ctx, {
+      alice,
+      bob,
+      aliceNodeId: aliceNode.id,
+      bobNodeId: bobNode.id,
+      aliceMastery: 'amber',
+      aliceNotes: '',
     });
-    expect(crossPatch.status).toBe(404);
-    expect(await crossPatch.json()).toMatchObject({ code: 'CONCEPT_NOT_FOUND' });
-
-    // Bob 无法用 Alice 的节点建立依赖边（两个方向都按不存在处理）。
-    const crossEdgeDep = await requestAs(bob, '/api/memory/edges', {
-      method: 'POST',
-      body: { prerequisiteId: bobNode.id, dependentId: aliceNode.id },
-    });
-    expect(crossEdgeDep.status).toBe(404);
-    expect(await crossEdgeDep.json()).toMatchObject({ code: 'CONCEPT_NOT_FOUND' });
-
-    const crossEdgePrereq = await requestAs(bob, '/api/memory/edges', {
-      method: 'POST',
-      body: { prerequisiteId: aliceNode.id, dependentId: bobNode.id },
-    });
-    expect(crossEdgePrereq.status).toBe(404);
-    expect(await crossEdgePrereq.json()).toMatchObject({ code: 'CONCEPT_NOT_FOUND' });
-
-    // 用 Alice 的节点对自身建边也按“节点不存在”处理，不泄露归属信息。
-    const crossSelfLoop = await requestAs(bob, '/api/memory/edges', {
-      method: 'POST',
-      body: { prerequisiteId: aliceNode.id, dependentId: aliceNode.id },
-    });
-    expect(crossSelfLoop.status).toBe(404);
-    expect(await crossSelfLoop.json()).toMatchObject({ code: 'CONCEPT_NOT_FOUND' });
-
-    // Alice 的节点未被修改，且两边图谱都不存在跨用户边。
-    const aliceGraph = MemoryGraphResponseSchema.parse(
-      await (await requestAs(alice, '/api/memory/graph?seed=false')).json(),
-    );
-    const aliceReloaded = aliceGraph.nodes.find((n) => n.id === aliceNode.id);
-    expect(aliceReloaded?.mastery).toBe('amber');
-    expect(aliceReloaded?.notes).toBe('');
-    expect(
-      aliceGraph.edges.some((e) => e.prerequisiteId === bobNode.id || e.dependentId === bobNode.id),
-    ).toBe(false);
-    const bobEdges = bobGraph.edges;
-    expect(
-      bobEdges.some((e) => e.prerequisiteId === aliceNode.id || e.dependentId === aliceNode.id),
-    ).toBe(false);
   });
 
   it('allows different users to create nodes with the same slug while keeping per-user uniqueness', async () => {

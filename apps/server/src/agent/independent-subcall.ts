@@ -23,10 +23,6 @@ export interface IndependentSubcallInput {
 export interface IndependentSubcallResult {
   /** 完整模型输出正文 */
   text: string;
-  /** 本次子调用输入 Token 数 */
-  inputTokens: number;
-  /** 本次子调用输出 Token 数 */
-  outputTokens: number;
   /** 模型流式结束原因（stop / length / toolUse / error / aborted，用于检测长度截断） */
   stopReason: StopReason;
 }
@@ -104,8 +100,6 @@ export async function runIndependentPiSubcall(
 
     return {
       text,
-      inputTokens: finalMsg.usage.input,
-      outputTokens: finalMsg.usage.output,
       stopReason: finalMsg.stopReason,
     };
   } catch (err) {

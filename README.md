@@ -176,26 +176,26 @@ scripts/           部署与运维脚本
 
 ## 常用命令
 
-| 命令                                              | 作用                                                          |
-| ------------------------------------------------- | ------------------------------------------------------------- |
-| `pnpm dev`                                        | 同时启动 Hono API、BullMQ Worker 运行时与前端（4000 端口）    |
-| `pnpm dev:infra`                                  | 用 Docker Compose 启动 PostgreSQL、Redis 与 SearXNG           |
-| `pnpm dev:all`                                    | 先启动基础设施，再启动全栈开发服务                            |
-| `pnpm build`                                      | 依次构建 `shared`、`server`、`web`（含 Nitro SSR 产物）       |
-| `pnpm typecheck`                                  | 递归执行各包 TypeScript 类型检查                              |
-| `pnpm lint`                                       | oxlint 检查                                                   |
-| `pnpm format` / `pnpm format:check`               | oxfmt 格式化 / 校验格式                                       |
-| `pnpm check`                                      | `lint` + `format:check` + `typecheck`                         |
-| `pnpm test`                                       | 运行 shared 测试与 server 集成测试（真实 PostgreSQL + Redis） |
-| `pnpm test:e2e`                                   | 运行 Playwright 浏览器 E2E（本地按需执行）                    |
-| `pnpm --filter @warm-tutor/server db:generate`    | 修改 `schema.ts` 后生成并审查 Drizzle 迁移                    |
-| `pnpm --filter @warm-tutor/server db:migrate`     | 运行编译产物中的迁移 CLI（生产 / CI 预执行）                  |
-| `pnpm --filter @warm-tutor/server db:migrate:dev` | 以源码方式执行同一迁移 CLI                                    |
-| `pnpm --filter @warm-tutor/server db:check`       | 检查迁移目录与 Schema 是否漂移                                |
+| 命令                                              | 作用                                                                   |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| `pnpm dev`                                        | 同时启动 Hono API、BullMQ Worker 运行时与前端（4000 端口）             |
+| `pnpm dev:infra`                                  | 用 Docker Compose 启动 PostgreSQL、Redis 与 SearXNG                    |
+| `pnpm dev:all`                                    | 先启动基础设施，再启动全栈开发服务                                     |
+| `pnpm build`                                      | 依次构建 `shared`、`server`、`web`（含 Nitro SSR 产物）                |
+| `pnpm typecheck`                                  | 递归执行各包 TypeScript 类型检查                                       |
+| `pnpm lint`                                       | oxlint 检查                                                            |
+| `pnpm format` / `pnpm format:check`               | oxfmt 格式化 / 校验格式                                                |
+| `pnpm check`                                      | `lint` + `format:check` + `typecheck`                                  |
+| `pnpm test`                                       | 运行 shared 测试与 server 集成测试（真实 PostgreSQL + Redis + BullMQ） |
+| `pnpm test:e2e`                                   | 运行 Playwright 浏览器 E2E（本地按需执行）                             |
+| `pnpm --filter @warm-tutor/server db:generate`    | 修改 `schema.ts` 后生成并审查 Drizzle 迁移                             |
+| `pnpm --filter @warm-tutor/server db:migrate`     | 运行编译产物中的迁移 CLI（生产 / CI 预执行）                           |
+| `pnpm --filter @warm-tutor/server db:migrate:dev` | 以源码方式执行同一迁移 CLI                                             |
+| `pnpm --filter @warm-tutor/server db:check`       | 检查迁移目录与 Schema 是否漂移                                         |
 
 ## 测试说明
 
-- **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL 与 Redis；只在最外层 `pi-ai` 模型流边界注入确定性的 Fake Stream，不 mock 数据库或 Redis。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
+- **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL、Redis 与 BullMQ（含 Worker 运行时的队列连接与死信任务）；只在最外层 `pi-ai` 模型流边界注入确定性的 Fake Stream，不 mock 数据库、Redis 或 BullMQ。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
 - **前端 E2E**：`pnpm test:e2e` 使用真实 DOM、React Flow 与 `iframe srcDoc`，只在 HTTP/SSE 网络边界拦截响应；E2E 自带 API 桩 [apps/web/e2e/stub-api.mjs](apps/web/e2e/stub-api.mjs)，不需要启动真实后端。本地需要 Chrome，或先执行 `pnpm --filter @warm-tutor/web exec playwright install chromium`。
 - **CI 覆盖**：见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
   - `check-and-build`：Drizzle 迁移漂移检查、oxlint、oxfmt 格式校验、`pnpm build`（含路由树生成）与 `pnpm typecheck`。

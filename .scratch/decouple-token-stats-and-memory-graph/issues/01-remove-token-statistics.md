@@ -1,6 +1,6 @@
 # 01 — 删除 Token 统计全链路
 
-Status: open
+Status: done
 Blocked by: —
 
 ## 背景

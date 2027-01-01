@@ -1,6 +1,6 @@
 # 03 — 为知识图谱加 Beta 标识
 
-Status: open
+Status: done
 Blocked by: —
 
 ## 背景

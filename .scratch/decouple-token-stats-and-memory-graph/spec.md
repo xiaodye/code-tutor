@@ -1,6 +1,6 @@
 # Spec: 退役 Token 统计，隔离知识图谱并标记 Beta
 
-Status: in-progress
+Status: implemented
 Branch: feat/decouple-token-stats-and-memory-graph
 
 ## 目标
@@ -32,7 +32,7 @@ Branch: feat/decouple-token-stats-and-memory-graph
 
 ## 验收标准
 
-- 全仓源码与测试中不再引用 `token_usage_ledger`、`TokenLedgerResponse`、`observability/ledger`、`totalTokens`、`token-usage-stat`。
+- 除历史迁移 SQL、升级 fixture 与 Pi provider 内部 Usage 字段（`usage.*`，含 `totalTokens`）这些明确例外外，全仓源码与测试中不再引用 `token_usage_ledger`、`TokenLedgerResponse`、`observability/ledger`、`totalTokens`、`token-usage-stat`。
 - 数据库迁移后 `token_usage_ledger` 表不存在。
 - 未登录访问 `/api/memory/*` 返回 401；用户 A 无法读取、修改或向用户 B 的图谱建边/建节点。
 - 私教回合的依赖与上下文中没有图谱读取；`tutor.service.ts` 不再出现 `memoryRepo` 或 `weakConceptSummary`。

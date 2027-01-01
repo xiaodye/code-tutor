@@ -1,6 +1,6 @@
 # 04 — 同步文档与现状
 
-Status: open
+Status: done
 Blocked by: 01, 02, 03
 
 ## 背景

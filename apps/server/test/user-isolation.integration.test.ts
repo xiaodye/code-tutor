@@ -4,6 +4,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { interactiveLabs, users } from '../src/db/schema.js';
 import { createIntegrationTestContext } from './harness.js';
+import {
+  expectCrossUserMemoryIsolation,
+  expectMemoryGraphRequiresAuth,
+} from './memory-isolation-helpers.js';
 
 describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', () => {
   const ctx = createIntegrationTestContext([
@@ -61,37 +65,10 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     expect(
       (await ctx.app.request(`/api/labs/${fakeId}/regenerate`, { method: 'POST' })).status,
     ).toBe(401);
-    expect((await ctx.app.request('/api/memory/graph')).status).toBe(401);
-    expect(
-      (
-        await ctx.app.request('/api/memory/nodes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug: 'unauthenticated-node', title: '未登录节点' }),
-        })
-      ).status,
-    ).toBe(401);
-    expect(
-      (
-        await ctx.app.request('/api/memory/edges', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prerequisiteId: fakeId, dependentId: fakeId }),
-        })
-      ).status,
-    ).toBe(401);
-    expect(
-      (
-        await ctx.app.request(`/api/memory/nodes/${fakeId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mastery: 'green' }),
-        })
-      ).status,
-    ).toBe(401);
+    await expectMemoryGraphRequiresAuth(ctx, fakeId);
   });
 
-  it('isolates sessions, turns, and labs across users and returns 404 on cross-user access', async () => {
+  it('isolates sessions, turns, labs, and the memory graph across users and returns 404 on cross-user access', async () => {
     const suffix = randomUUID();
     const alice = await ctx.authenticate(`alice-${suffix}@example.com`);
     createdUserIds.push(alice.userId);
@@ -174,38 +151,14 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     });
     expect(bobNodeRes.status).toBe(201);
     const bobNode = (await bobNodeRes.json()) as { id: string };
-    const bobGraphRes = await ctx.app.request('/api/memory/graph?seed=false', {
-      headers: { Cookie: bob.cookie },
+    await expectCrossUserMemoryIsolation(ctx, {
+      alice,
+      bob,
+      aliceNodeId: aliceNode.id,
+      bobNodeId: bobNode.id,
+      aliceMastery: 'red',
+      aliceNotes: '',
     });
-    expect(bobGraphRes.status).toBe(200);
-    const bobGraph = (await bobGraphRes.json()) as { nodes: Array<{ id: string }> };
-    expect(bobGraph.nodes.some((n) => n.id === aliceNode.id)).toBe(false);
-    expect(bobGraph.nodes.some((n) => n.id === bobNode.id)).toBe(true);
-    const crossMemoryPatchRes = await ctx.app.request(`/api/memory/nodes/${aliceNode.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
-      body: JSON.stringify({ mastery: 'green', notes: 'hacked' }),
-    });
-    expect(crossMemoryPatchRes.status).toBe(404);
-    const crossMemoryEdgeRes = await ctx.app.request('/api/memory/edges', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
-      body: JSON.stringify({ prerequisiteId: bobNode.id, dependentId: aliceNode.id }),
-    });
-    expect(crossMemoryEdgeRes.status).toBe(404);
-    const crossMemoryEdgeReverseRes = await ctx.app.request('/api/memory/edges', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
-      body: JSON.stringify({ prerequisiteId: aliceNode.id, dependentId: bobNode.id }),
-    });
-    expect(crossMemoryEdgeReverseRes.status).toBe(404);
-    const aliceGraphRes = await ctx.app.request('/api/memory/graph?seed=false', {
-      headers: { Cookie: alice.cookie },
-    });
-    const aliceGraph = (await aliceGraphRes.json()) as {
-      nodes: Array<{ id: string; mastery: string }>;
-    };
-    expect(aliceGraph.nodes.find((n) => n.id === aliceNode.id)?.mastery).toBe('red');
 
     // Bob 越权访问 Alice 的全部资源统一返回 404
     expect(
