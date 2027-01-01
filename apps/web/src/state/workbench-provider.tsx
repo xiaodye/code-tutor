@@ -1479,7 +1479,7 @@ export function useSessionViewState<T>(selector: (state: SessionViewSlice) => T)
 }
 
 /**
- * 订阅对话切片（消息流、流式状态、累计 Token 与未读提示）。
+ * 订阅对话切片（消息流、流式状态与未读提示）。
  * @param selector 从对话切片中选择字段
  * @returns
  */

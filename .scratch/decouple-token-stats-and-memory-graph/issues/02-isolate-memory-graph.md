@@ -1,6 +1,6 @@
 # 02 — 按用户隔离知识图谱并移除私教/Worker 依赖
 
-Status: open
+Status: done
 Blocked by: 01
 
 ## 背景

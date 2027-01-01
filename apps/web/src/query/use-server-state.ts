@@ -59,7 +59,7 @@ function useHealthQueryState(enableFetch: boolean): HealthStatusState {
     queryFn: ({ signal }) => fetchHealthStatus(signal),
     enabled: enableFetch && isClient,
     staleTime: 0,
-    // 保持健康检查刷新后产出新对象的既有语义，设置弹窗仍据此联动账本刷新
+    // 保持健康检查刷新后产出新对象的语义，使设置页系统状态与降级提示按每次检测结果更新
     structuralSharing: false,
   });
 

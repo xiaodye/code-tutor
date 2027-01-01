@@ -1,4 +1,4 @@
-import type { ConnectionOptions, JobsOptions } from 'bullmq';
+import type { ConnectionOptions } from 'bullmq';
 
 /** 耗尽重试次数后的统一死信隔离队列名称 */
 export const DEAD_LETTER_QUEUE_NAME = 'warm-tutor-dead-letter';
@@ -38,25 +38,5 @@ export function parseBullMqConnection(redisUrl: string): ConnectionOptions {
     ...(url.password ? { password: decodeURIComponent(url.password) } : {}),
     ...(Number.isFinite(db) && db > 0 ? { db } : {}),
     maxRetriesPerRequest: null,
-  };
-}
-
-/**
- * 返回仓库统一的 BullMQ 任务指数退避重试配置。
- * @param overrides 可选覆盖重试次数或初始退避间隔（便于集成测试快速验证重试）
- * @returns
- */
-export function buildDefaultJobOptions(overrides?: {
-  attempts?: number;
-  backoffDelayMs?: number;
-}): JobsOptions {
-  return {
-    attempts: overrides?.attempts ?? 3,
-    backoff: {
-      type: 'exponential',
-      delay: overrides?.backoffDelayMs ?? 1_000,
-    },
-    removeOnComplete: { age: 3600, count: 200 },
-    removeOnFail: false,
   };
 }

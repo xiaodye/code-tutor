@@ -680,7 +680,7 @@ function SystemStatusSection() {
             <p className="mt-0.5 text-[11px] text-(--ct-text-3)">
               {isResearchDegraded && !isHealthDegraded
                 ? 'SearXNG 不可达仅影响自主联网调研，不阻断基础对话与历史存储'
-                : '用于持久化学习会话、交互课件、联网调研与异步记忆图谱任务'}
+                : '用于持久化学习会话、交互课件与联网调研'}
             </p>
           </div>
         </div>

@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { BetaBadge } from '../components/BetaBadge';
 import { useIsClient } from '../state/use-is-client';
 import { useResolvedTheme } from '../state/theme-store';
 import { useSessionViewState, useWorkbenchActions } from '../state/workbench-provider';
@@ -484,13 +485,7 @@ export function MemoryGraphCanvas() {
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <span className="inline-flex items-center gap-2">
             <span className="font-medium text-(--ct-text)">FSRS 知识掌握度图谱</span>
-            <span
-              data-testid="memory-beta-badge"
-              title="Beta 功能：仍在迭代完善中"
-              className="inline-flex items-center rounded-full border border-(--ct-border) bg-(--ct-surface-2) px-1.5 text-[10px] leading-4 font-medium text-(--ct-text-3)"
-            >
-              Beta
-            </span>
+            <BetaBadge testId="memory-beta-badge" title="Beta 功能：仍在迭代完善中" />
           </span>
           <div className="flex items-center gap-3 font-mono tabular-nums text-(--ct-text-2)">
             <span className="inline-flex items-center gap-1.5">
