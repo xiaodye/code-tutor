@@ -3,25 +3,25 @@ import {
   RegenerateLabInputSchema,
   SyncLabSnapshotInputSchema,
   type TutorSseEnvelope,
+  type TutorSsePayload,
 } from '@warm-tutor/shared';
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { requireAuth, type AuthVariables } from '../middleware/auth.js';
-import { formatSseFrame } from '../redis/sse-bus.js';
 import { LabNotFoundError } from '../repositories/session.repository.js';
 import type { LabService } from '../services/lab.service.js';
-import { ModelConfigError, type ModelConfigService } from '../services/model-config.service.js';
+import { ModelConfigError } from '../services/model-config.service.js';
 
 const UuidParamSchema = z.string().uuid();
 
 /**
  * 创建交互课件查询、静默状态快照同步与 Self-Healing 自动修复路由组（强制登录与归属校验）。
  * @param labService 交互课件生成与自修复服务
- * @param modelConfigService 用户加密模型配置服务
  * @returns
  */
-export function createLabRoutes(labService: LabService, modelConfigService: ModelConfigService) {
+export function createLabRoutes(labService: LabService) {
   const router = new Hono<{ Variables: AuthVariables }>();
 
   router.use('/labs/*', requireAuth);
@@ -97,104 +97,64 @@ export function createLabRoutes(labService: LabService, modelConfigService: Mode
       return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
     }
 
-    let existingSessionId = id;
+    const signal = c.req.raw.signal;
+    const input = c.req.valid('json');
     try {
-      const existing = await labService.getLab(id, user.id);
-      existingSessionId = existing.sessionId;
+      const repair = await labService.prepareHeal(id, user.id, input);
+      if (!(c.req.header('Accept') ?? '').includes('text/event-stream')) {
+        const result = await repair.run(signal);
+        return c.json(result, result.circuitBroken ? 409 : 200);
+      }
+
+      const response = streamSSE(c, async (stream) => {
+        const disconnect = new AbortController();
+        stream.onAbort(() => disconnect.abort());
+        const repairSignal = AbortSignal.any([signal, disconnect.signal]);
+        let seq = 0;
+        const emit = async (payload: TutorSsePayload) => {
+          if (repairSignal.aborted) return;
+          const prefix = payload.type === 'error' ? 'heal-err' : 'heal';
+          const envelope: TutorSseEnvelope = {
+            id: [prefix, Date.now(), ++seq].join('-'),
+            turnId: id,
+            sessionId: repair.sessionId,
+            timestamp: new Date().toISOString(),
+            payload,
+          };
+          await stream.writeSSE({
+            id: envelope.id,
+            event: payload.type,
+            data: JSON.stringify(envelope),
+          });
+        };
+        const abortStream = () => stream.abort();
+        signal.addEventListener('abort', abortStream, { once: true });
+        try {
+          if (signal.aborted) abortStream();
+          await repair.run(repairSignal, emit);
+        } catch (err) {
+          await emit({
+            type: 'error',
+            code: 'LAB_HEAL_ERROR',
+            message: err instanceof Error ? err.message : String(err),
+          });
+        } finally {
+          signal.removeEventListener('abort', abortStream);
+        }
+      });
+      response.headers.set('Content-Type', 'text/event-stream; charset=utf-8');
+      c.header('Cache-Control', 'no-cache, no-transform');
+      c.header('X-Accel-Buffering', 'no');
+      return response;
     } catch (err) {
       if (err instanceof LabNotFoundError) {
         return c.json({ code: err.code, message: err.message }, 404);
       }
+      if (err instanceof ModelConfigError) {
+        return c.json({ code: err.code, message: err.message }, err.status);
+      }
       throw err;
     }
-
-    const modelConfig = await modelConfigService.getDecryptedConfig(user.id);
-    if (!modelConfig) {
-      return c.json(
-        { code: 'MODEL_CONFIG_REQUIRED', message: '请先在设置中配置大模型后再触发课件修复' },
-        400,
-      );
-    }
-
-    const input = c.req.valid('json');
-    const healPayload = { ...input, modelConfig };
-    const wantsSse = (c.req.header('Accept') ?? '').includes('text/event-stream');
-
-    if (!wantsSse) {
-      try {
-        const result = await labService.healLab(
-          id,
-          healPayload,
-          undefined,
-          c.req.raw.signal,
-          user.id,
-        );
-        return c.json(result, result.circuitBroken ? 409 : 200);
-      } catch (err) {
-        if (err instanceof LabNotFoundError) {
-          return c.json({ code: err.code, message: err.message }, 404);
-        }
-        throw err;
-      }
-    }
-
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        let seq = 0;
-        void (async () => {
-          try {
-            await labService.healLab(
-              id,
-              healPayload,
-              (payload) => {
-                seq += 1;
-                const envelope: TutorSseEnvelope = {
-                  id: `heal-${Date.now()}-${seq}`,
-                  turnId: id,
-                  sessionId: existingSessionId,
-                  timestamp: new Date().toISOString(),
-                  payload,
-                };
-                controller.enqueue(encoder.encode(formatSseFrame(envelope)));
-              },
-              c.req.raw.signal,
-              user.id,
-            );
-          } catch (err) {
-            seq += 1;
-            const envelope: TutorSseEnvelope = {
-              id: `heal-err-${Date.now()}-${seq}`,
-              turnId: id,
-              sessionId: existingSessionId,
-              timestamp: new Date().toISOString(),
-              payload: {
-                type: 'error',
-                code: 'LAB_HEAL_ERROR',
-                message: err instanceof Error ? err.message : String(err),
-              },
-            };
-            controller.enqueue(encoder.encode(formatSseFrame(envelope)));
-          } finally {
-            try {
-              controller.close();
-            } catch {
-              // Ignore stream close race on client abort.
-            }
-          }
-        })();
-      },
-    });
-
-    return new Response(stream, {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        Connection: 'keep-alive',
-        'X-Accel-Buffering': 'no',
-      },
-    });
   });
 
   return router;
