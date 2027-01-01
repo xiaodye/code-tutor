@@ -107,15 +107,15 @@ describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => 
     const bobGraph = MemoryGraphResponseSchema.parse(await bobRes.json());
 
     // 每个用户都获得自己的演示种子，同一 slug 可在不同用户下重复存在但指向不同节点。
-    expect(bobGraph.nodes.map((n) => n.slug).sort()).toEqual(
-      aliceGraph.nodes.map((n) => n.slug).sort(),
+    expect(bobGraph.nodes.map((n) => n.slug).toSorted()).toEqual(
+      aliceGraph.nodes.map((n) => n.slug).toSorted(),
     );
     const aliceIds = new Set(aliceGraph.nodes.map((n) => n.id));
     expect(bobGraph.nodes.every((n) => !aliceIds.has(n.id))).toBe(true);
     const bobIds = new Set(bobGraph.nodes.map((n) => n.id));
-    expect(bobGraph.edges.every((e) => bobIds.has(e.prerequisiteId) && bobIds.has(e.dependentId))).toBe(
-      true,
-    );
+    expect(
+      bobGraph.edges.every((e) => bobIds.has(e.prerequisiteId) && bobIds.has(e.dependentId)),
+    ).toBe(true);
   });
 
   it('rejects self-loops, direct cycles, and transitive 3-node cycles via PG WITH RECURSIVE', async () => {
@@ -289,9 +289,7 @@ describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => 
     expect(aliceReloaded?.mastery).toBe('amber');
     expect(aliceReloaded?.notes).toBe('');
     expect(
-      aliceGraph.edges.some(
-        (e) => e.prerequisiteId === bobNode.id || e.dependentId === bobNode.id,
-      ),
+      aliceGraph.edges.some((e) => e.prerequisiteId === bobNode.id || e.dependentId === bobNode.id),
     ).toBe(false);
     const bobEdges = bobGraph.edges;
     expect(

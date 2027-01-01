@@ -62,26 +62,18 @@
         "concept_edges_prerequisite_id_fkey": {
           "name": "concept_edges_prerequisite_id_fkey",
           "tableFrom": "concept_edges",
-          "columnsFrom": [
-            "prerequisite_id"
-          ],
+          "columnsFrom": ["prerequisite_id"],
           "tableTo": "concept_nodes",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
         "concept_edges_dependent_id_fkey": {
           "name": "concept_edges_dependent_id_fkey",
           "tableFrom": "concept_edges",
-          "columnsFrom": [
-            "dependent_id"
-          ],
+          "columnsFrom": ["dependent_id"],
           "tableTo": "concept_nodes",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -223,9 +215,7 @@
       "uniqueConstraints": {
         "concept_nodes_slug_key": {
           "name": "concept_nodes_slug_key",
-          "columns": [
-            "slug"
-          ],
+          "columns": ["slug"],
           "nullsNotDistinct": false
         }
       },
@@ -364,13 +354,9 @@
         "interactive_labs_session_id_fkey": {
           "name": "interactive_labs_session_id_fkey",
           "tableFrom": "interactive_labs",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "learning_sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -436,13 +422,9 @@
         "learning_evidences_concept_id_fkey": {
           "name": "learning_evidences_concept_id_fkey",
           "tableFrom": "learning_evidences",
-          "columnsFrom": [
-            "concept_id"
-          ],
+          "columnsFrom": ["concept_id"],
           "tableTo": "concept_nodes",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -537,13 +519,9 @@
         "learning_sessions_user_id_users_id_fk": {
           "name": "learning_sessions_user_id_users_id_fk",
           "tableFrom": "learning_sessions",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "users",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -685,13 +663,9 @@
         "learning_turns_session_id_fkey": {
           "name": "learning_turns_session_id_fkey",
           "tableFrom": "learning_turns",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "learning_sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -778,13 +752,9 @@
         "lesson_documents_session_id_fkey": {
           "name": "lesson_documents_session_id_fkey",
           "tableFrom": "lesson_documents",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "learning_sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -793,9 +763,7 @@
       "uniqueConstraints": {
         "lesson_documents_session_id_key": {
           "name": "lesson_documents_session_id_key",
-          "columns": [
-            "session_id"
-          ],
+          "columns": ["session_id"],
           "nullsNotDistinct": false
         }
       },
@@ -888,13 +856,9 @@
         "user_model_configs_user_id_fkey": {
           "name": "user_model_configs_user_id_fkey",
           "tableFrom": "user_model_configs",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "users",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -985,13 +949,9 @@
         "user_sessions_user_id_fkey": {
           "name": "user_sessions_user_id_fkey",
           "tableFrom": "user_sessions",
-          "columnsFrom": [
-            "user_id"
-          ],
+          "columnsFrom": ["user_id"],
           "tableTo": "users",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "cascade"
         }
@@ -1000,9 +960,7 @@
       "uniqueConstraints": {
         "user_sessions_token_hash_key": {
           "name": "user_sessions_token_hash_key",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "nullsNotDistinct": false
         }
       },
@@ -1054,9 +1012,7 @@
       "uniqueConstraints": {
         "users_email_key": {
           "name": "users_email_key",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "nullsNotDistinct": false
         }
       },

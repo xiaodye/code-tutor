@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { installE2eApiFixture } from './support/api-fixtures';
 import { collectBrowserErrors } from './support/browser-errors';
+import { expectSavedModel, openSettingsTab } from './support/settings';
 import { expectMermaidRendered } from './support/waits';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
@@ -127,14 +128,12 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     await expectMermaidRendered(page);
 
     // Open unified settings, choose DeepSeek + API Key -> activate live mode
-    await page.getByTestId('sidebar-model-btn').click();
+    await openSettingsTab(page, 'model');
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-deepseek-test');
     await page.getByTestId('save-model-settings-btn').click();
 
-    await expect(page.getByTestId('sidebar-model-summary')).toContainText(
-      'deepseek/deepseek-reasoner',
-    );
+    await expectSavedModel(page, 'deepseek/deepseek-reasoner');
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
     await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
 
@@ -149,7 +148,8 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     await page.getByTestId('open-settings-btn').click();
     await page.getByTestId('settings-tab-model').click();
     await page.getByTestId('switch-to-demo-btn').click();
-    await expect(page.getByTestId('sidebar-model-summary')).toContainText('未配置模型');
+    await expect(page.getByTestId('settings-modal')).toBeHidden();
+    await expectSavedModel(page, '未配置模型');
     await expect(page.getByTestId('readonly-demo-bar')).toBeVisible();
 
     expect(pageErrors).toEqual([]);

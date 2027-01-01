@@ -161,14 +161,14 @@ test.describe('Built-in 3D demo: earth orbit, rotation & seasons', () => {
     await expect(frame.locator('#earth-axis-label')).toContainText('0.00°');
 
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('view_mode');
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('同步');
     await page.getByTestId('close-settings-btn').click();
 
     // 切换浅色主题：外围控件跟随宿主变量，深空视口与空间标注保持可读
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
 

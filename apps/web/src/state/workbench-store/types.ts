@@ -13,7 +13,7 @@ import type { StateCreator } from 'zustand';
 import type { ChatMessage } from '../workbench-messages';
 
 /** 统一设置弹窗内部的一级分区标签 */
-export type SettingsTab = 'model' | 'appearance' | 'status';
+export type SettingsTab = 'general' | 'model';
 
 /** 当前激活会话的来源分类（内置只读示例或个人可写会话） */
 export type ActiveSessionKind = 'demo' | 'live';
@@ -202,7 +202,7 @@ export interface WorkbenchUiActions {
   setIsSettingsOpen: (open: boolean) => void;
   /** 设置设置弹窗当前分区 */
   setSettingsTab: (tab: SettingsTab) => void;
-  /** 打开设置弹窗并定位到指定分区（默认模型配置） */
+  /** 打开设置弹窗并定位到指定分区（默认通用） */
   openSettings: (tab?: SettingsTab) => void;
   /** 关闭设置弹窗 */
   closeSettings: () => void;

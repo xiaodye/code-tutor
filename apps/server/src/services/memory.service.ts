@@ -24,10 +24,7 @@ export function createMemoryService(database: DatabaseClient) {
      * @param options 可选初始化开关（`autoSeed: false` 时跳过自动 seed）
      * @returns
      */
-    async getGraph(
-      userId: string,
-      options?: { autoSeed?: boolean },
-    ): Promise<MemoryGraphResponse> {
+    async getGraph(userId: string, options?: { autoSeed?: boolean }): Promise<MemoryGraphResponse> {
       if (options?.autoSeed !== false) {
         await repository.seedDemoGraphIfEmpty(userId);
       }
@@ -74,9 +71,7 @@ export function createMemoryService(database: DatabaseClient) {
      * @param userId 当前登录用户 UUID
      * @returns
      */
-    async seedDemoGraph(
-      userId: string,
-    ): Promise<{ seeded: boolean; graph: MemoryGraphResponse }> {
+    async seedDemoGraph(userId: string): Promise<{ seeded: boolean; graph: MemoryGraphResponse }> {
       const seeded = await repository.seedDemoGraphIfEmpty(userId);
       const graph = await repository.listGraph(userId);
       return { seeded, graph };
