@@ -146,6 +146,7 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     await expect(page.getByTestId('chat-messages')).toContainText('负权边');
 
     // Clear model config cleanly and fall back to read-only demo session
+    await page.getByTestId('open-settings-btn').click();
     await page.getByTestId('settings-tab-model').click();
     await page.getByTestId('switch-to-demo-btn').click();
     await expect(page.getByTestId('sidebar-model-summary')).toContainText('未配置模型');
