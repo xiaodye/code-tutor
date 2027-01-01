@@ -94,9 +94,14 @@ export function openToolObject<const P extends Properties>(properties: P) {
 
 /** 活教材创建与局部修订共用的参考来源引用条目 schema */
 export const lessonCitationSchema = openToolObject({
+  /** 正文角标编号（从 1 开始递增） */
   index: num({ minimum: 1 }),
+  /** 参考来源标题 */
   title: str(),
+  /** 参考来源完整 URL */
   url: str(),
+  /** 参考来源规范化域名 */
   domain: str(),
+  /** 可选来源摘要片段 */
   snippet: opt(str()),
 });

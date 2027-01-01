@@ -7,7 +7,7 @@ import { resolvePiApiKey, resolvePiModel } from './runtime.js';
 export interface IndependentSubcallInput {
   /** 已按业务场景绑定的 Pi 1.x 原生流函数 */
   streamFn: StreamFn;
-  /** 模型配置 */
+  /** 后端解密后的用户模型配置（含提供商、模型名称与 API Key） */
   modelConfig: ModelConfig;
   /** 独立子调用系统提示词 */
   systemPrompt: string;

@@ -1,5 +1,6 @@
 {
   "editor.defaultFormatter": "oxc.oxc-vscode",
   "editor.formatOnSave": true,
-  "editor.formatOnSaveMode": "file"
+  "editor.formatOnSaveMode": "file",
+  "cSpell.words": ["bullmq", "deepseek", "earendil", "heroui", "katex", "xyflow"]
 }

@@ -6,11 +6,8 @@ import type {
   ModelConfig,
   TutorSsePayload,
 } from '@warm-tutor/shared';
-import { createLabSubagent, DEFAULT_LAB_GEN_TIMEOUT_MS } from '../agent/lab-subagent.js';
-import type { PiStreamFnFactory } from '../agent/model/runtime.js';
+import { createLabSubagent, type PiStreamFnFactory } from '../agent/index.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
-
-export { DEFAULT_LAB_GEN_TIMEOUT_MS };
 
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
 export const MAX_AUTO_LAB_REPAIRS = 2;
@@ -137,6 +134,11 @@ export function createLabService(deps: LabServiceDependencies) {
       modelConfig: ModelConfig;
       signal?: AbortSignal;
     }): Promise<InteractiveLab> {
+      /**
+       * 将生成失败的交互课件持久化为 `failed` 态（`html` 留空以阻止残次页面进入沙箱）。
+       * @param reason 可读失败原因
+       * @returns
+       */
       const persistFailedLab = async (reason: string): Promise<InteractiveLab> => {
         const failedLab = await deps.sessionRepo.createLab({
           sessionId: input.sessionId,

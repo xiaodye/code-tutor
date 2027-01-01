@@ -1,7 +1,10 @@
 import type { InteractiveLab, LessonDocument, ModelConfig } from '@warm-tutor/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { createTutorTools } from '../src/agent/tools/index.js';
-import type { TutorToolContext, TutorToolDetails } from '../src/agent/tools/types.js';
+import {
+  createTutorTools,
+  type TutorToolContext,
+  type TutorToolDetails,
+} from '../src/agent/index.js';
 import type { LessonRepository } from '../src/repositories/lesson.repository.js';
 import type { LabService } from '../src/services/lab.service.js';
 import type { ResearchService } from '../src/services/research.service.js';

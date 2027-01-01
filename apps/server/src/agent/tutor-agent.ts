@@ -147,6 +147,11 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   });
   const toolLabels = new Map(tools.map((tool) => [tool.name, tool.label]));
 
+  /**
+   * 推送占位课件创建事件并在后台拉起独立课件填充任务，把结果、变更定位卡或失败状态汇入同一事件流。
+   * @param toolCallId 触发占位创建的工具调用标识
+   * @param spec 占位课件与变更卡摘要规格
+   */
   const launchBackgroundLab = (toolCallId: string, spec: TutorBackgroundLabSpec) => {
     const { placeholder } = spec;
     activeLabId = placeholder.id;
