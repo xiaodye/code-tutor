@@ -6,7 +6,11 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 所有代码、配置与文档改动必须严格遵守：
 
-1. **先切分支再开发**：每次改动前先从 `main` 创建独立分支（如 `feat/01-tracer-bullet`、`fix/sandbox-theme`）。严禁直接在 `main` 分支提交或推送。
+1. **先切分支再开发**：每次改动前先从 `main` 创建独立分支，严禁直接在 `main` 分支提交或推送。分支名固定为 `<type>/<slug>`：
+   - `<type>` 只能是 `feat`（新增或改变产品行为）、`fix`（修复缺陷）、`docs`（规格、工单、README 等纯文档）、`refactor`（不改变行为的重构）、`test`（仅测试）、`chore`（依赖、工具、配置与杂项）。
+   - `<slug>` 使用小写英文与连字符（kebab-case），描述本次改动；可带对应的工单号前缀（如 `feat/01-tracer-bullet`）。
+   - 一个分支只做一件事；同时涉及多类时，按主要交付物选择唯一的 `<type>`。禁止使用 `spec/`、`wip/`、`tmp/`、`update/` 等自定义前缀。
+   - 现有历史分支不追溯改名；新建分支必须按此规则。
 2. **未经用户明确允许不得 commit**：只有在用户于当前对话中明确表示可以提交时，才能执行 `git commit`，也不得通过 push 或创建 PR 变相提交。不得以“改动已完成”“检查已通过”或既有交付流程为由自行提交。未获允许时，保留未提交的工作区改动，向用户展示 diff 与验证结果并等待确认；获得提交许可后才可推送分支并创建 PR。
 3. **通过 GitHub PR 交付**：推送分支并使用 `gh pr create` 创建指向 `main` 的 Pull Request，写明改动摘要与验证步骤。
 4. **人工 Review 后合并**：保持 PR 开启等待用户审查。**严禁自行合并 PR**，除非用户在当前对话中明确指示你执行合并。
@@ -42,6 +46,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 任务进入对应场景时再读取，不预加载：
 
 - **MVP 需求、数据模型、验收标准或测试接缝细节** → `.scratch/code-tutor-mvp/spec.md`
+- **规格目录的先后顺序与最新规格** → 新规格使用递增数字前缀 `NNNN-<slug>`，数字最大者为最新（当前为 `.scratch/0019-pi-1-native-migration/`）；旧规格目录保持原名
 - **架构取舍边界、非目标项或与 DeepTutor 的差异化** → `docs/design-rationale.md`
 - **品牌命名、标志、颜色与资产使用规范** → `docs/brand.md`
 - **已确认的主界面布局与交互密度（方案 A · 40/60 双栏沉浸）** → Git 分支 `prototype/ui-layout-variants`（`prototype-ui.html`）
@@ -50,7 +55,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 ### Issue tracker
 
-需求规格与工单以本地 Markdown 维护在 `.scratch/`。读取、更新或发布工单时，查阅 `docs/agents/issue-tracker.md`。
+需求规格与工单以本地 Markdown 维护在 `.scratch/`。读取、更新或发布工单时，查阅 `docs/agents/issue-tracker.md`。新增规格使用下一个数字前缀目录 `.scratch/NNNN-<feature-slug>/`，编号只增不复用；不得调整旧编号，不得重命名旧规格目录，也不另建索引文件。
 
 ### Domain docs
 
