@@ -11,7 +11,7 @@ import {
   PanelLeftOpen,
   PanelRightClose,
 } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getDemoLesson } from '../demos/demo-lessons';
 import { useIsCompact, useLayoutStore } from '../state/layout-store';
@@ -140,6 +140,12 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
   });
 
   const activeStageLabel = isMemoryRoute ? '记忆图谱' : '活教材';
+  // 舞台收起时保留与原分屏等宽等高的不可见布局盒，避免子树被卸载或阅读器滚动位置被重置
+  const collapsedStageStyle: CSSProperties | undefined = stageOpen
+    ? undefined
+    : isCompact
+      ? { left: 0, right: 0, bottom: 0, height: '40%' }
+      : { top: 0, bottom: 0, right: 0, width: `${(1 - clampedChatRatio) * 100}%` };
 
   return (
     <div
@@ -185,161 +191,162 @@ export function WorkbenchLayout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
-        {stageOpen ? (
-          <section
-            aria-label={isMemoryRoute ? '全局记忆图谱视图' : '活教材学习舞台'}
-            data-testid="stage-panel"
-            className="flex min-h-0 min-w-0 flex-1 flex-col bg-(--ct-bg)"
-          >
-            <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) bg-(--ct-surface) px-3">
-              <div className="flex min-w-0 items-center gap-2">
-                {isCompact && !chatOpen ? (
+        <section
+          aria-label={isMemoryRoute ? '全局记忆图谱视图' : '活教材学习舞台'}
+          data-testid="stage-panel"
+          data-stage-open={stageOpen ? 'true' : 'false'}
+          style={collapsedStageStyle}
+          className={
+            stageOpen
+              ? 'flex min-h-0 min-w-0 flex-1 flex-col bg-(--ct-bg)'
+              : 'pointer-events-none invisible absolute flex min-h-0 min-w-0 flex-col bg-(--ct-bg)'
+          }
+        >
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--ct-border) bg-(--ct-surface) px-3">
+            <div className="flex min-w-0 items-center gap-2">
+              {isCompact && !chatOpen ? (
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  data-testid="compact-open-sidebar-btn"
+                  aria-label="展开侧边栏"
+                  onPress={() => setCompactDrawerOpen(true)}
+                  className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text) md:hidden"
+                >
+                  <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
+                </Button>
+              ) : null}
+
+              {!chatOpen ? (
+                <>
                   <Button
-                    isIconOnly
                     size="sm"
                     variant="ghost"
-                    data-testid="compact-open-sidebar-btn"
-                    aria-label="展开侧边栏"
-                    onPress={() => setCompactDrawerOpen(true)}
-                    className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text) md:hidden"
+                    data-testid="expand-chat-btn"
+                    aria-label="展开对话"
+                    onPress={toggleChatPanel}
+                    className="relative h-7 shrink-0 gap-1.5 rounded-lg px-2 text-xs font-medium text-(--ct-text-2) hover:text-(--ct-text)"
                   >
-                    <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
+                    <PanelLeftOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>展开对话</span>
+                    {hasUnreadChat ? (
+                      <span
+                        data-testid="chat-unread-dot"
+                        aria-label="有未读私教消息"
+                        className="h-2 w-2 rounded-full bg-(--ct-accent-ink)"
+                      />
+                    ) : null}
                   </Button>
-                ) : null}
+                  <span aria-hidden="true" className="h-4 w-px bg-(--ct-border)" />
+                </>
+              ) : null}
 
-                {!chatOpen ? (
-                  <>
+              {isMemoryRoute ? (
+                <div className="flex min-w-0 items-center gap-2">
+                  <Network className="h-4 w-4 shrink-0 text-(--ct-accent-ink)" strokeWidth={1.5} />
+                  <span className="truncate text-xs font-medium text-(--ct-text)">
+                    全局记忆图谱
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-testid="back-to-lesson-btn"
+                    onPress={() => void navigate({ to: '/app' })}
+                    className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-(--ct-text-2) hover:text-(--ct-text)"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>返回活教材</span>
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex min-w-0 items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="活教材视图模式切换"
+                    data-testid="stage-mode-switcher"
+                    className="flex items-center gap-0.5 rounded-lg border border-(--ct-border) bg-(--ct-bg) p-0.5"
+                  >
+                    {STAGE_MODE_OPTIONS.map((opt) => {
+                      const Icon = opt.icon;
+                      const selected = stageMode === opt.id;
+                      const disabled = opt.id !== 'reading' && !hasAvailableLab;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed={selected}
+                          data-testid={`stage-mode-${opt.id}`}
+                          onClick={() => setStageMode(opt.id)}
+                          className={`flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors ${
+                            selected
+                              ? 'border border-(--ct-border) bg-(--ct-surface) text-(--ct-text)'
+                              : 'border border-transparent text-(--ct-text-2) hover:text-(--ct-text)'
+                          } ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
+                        >
+                          <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {stageMode === 'lab' && activeLabSectionId ? (
                     <Button
                       size="sm"
                       variant="ghost"
-                      data-testid="expand-chat-btn"
-                      aria-label="展开对话"
-                      onPress={toggleChatPanel}
-                      className="relative h-7 shrink-0 gap-1.5 rounded-lg px-2 text-xs font-medium text-(--ct-text-2) hover:text-(--ct-text)"
-                    >
-                      <PanelLeftOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>展开对话</span>
-                      {hasUnreadChat ? (
-                        <span
-                          data-testid="chat-unread-dot"
-                          aria-label="有未读私教消息"
-                          className="h-2 w-2 rounded-full bg-(--ct-accent-ink)"
-                        />
-                      ) : null}
-                    </Button>
-                    <span aria-hidden="true" className="h-4 w-px bg-(--ct-border)" />
-                  </>
-                ) : null}
-
-                {isMemoryRoute ? (
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Network
-                      className="h-4 w-4 shrink-0 text-(--ct-accent-ink)"
-                      strokeWidth={1.5}
-                    />
-                    <span className="truncate text-xs font-medium text-(--ct-text)">
-                      全局记忆图谱
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      data-testid="back-to-lesson-btn"
-                      onPress={() => void navigate({ to: '/app' })}
-                      className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-(--ct-text-2) hover:text-(--ct-text)"
+                      data-testid="back-to-section-btn"
+                      onPress={() => requestScrollToSection(activeLabSectionId)}
+                      className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-(--ct-accent-ink) hover:bg-(--ct-accent-soft)"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>返回活教材</span>
+                      <span>
+                        返回 §{activeLabSectionIndex >= 0 ? activeLabSectionIndex + 1 : 1} 章节
+                      </span>
                     </Button>
-                  </div>
-                ) : (
-                  <div className="flex min-w-0 items-center gap-2">
-                    <div
-                      role="group"
-                      aria-label="活教材视图模式切换"
-                      data-testid="stage-mode-switcher"
-                      className="flex items-center gap-0.5 rounded-lg border border-(--ct-border) bg-(--ct-bg) p-0.5"
-                    >
-                      {STAGE_MODE_OPTIONS.map((opt) => {
-                        const Icon = opt.icon;
-                        const selected = stageMode === opt.id;
-                        const disabled = opt.id !== 'reading' && !hasAvailableLab;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={disabled}
-                            aria-pressed={selected}
-                            data-testid={`stage-mode-${opt.id}`}
-                            onClick={() => setStageMode(opt.id)}
-                            className={`flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors ${
-                              selected
-                                ? 'border border-(--ct-border) bg-(--ct-surface) text-(--ct-text)'
-                                : 'border border-transparent text-(--ct-text-2) hover:text-(--ct-text)'
-                            } ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
-                          >
-                            <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-                            <span>{opt.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {stageMode === 'lab' && activeLabSectionId ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        data-testid="back-to-section-btn"
-                        onPress={() => requestScrollToSection(activeLabSectionId)}
-                        className="h-7 shrink-0 gap-1 rounded-lg px-2 text-xs text-(--ct-accent-ink) hover:bg-(--ct-accent-soft)"
-                      >
-                        <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
-                        <span>
-                          返回 §{activeLabSectionIndex >= 0 ? activeLabSectionIndex + 1 : 1} 章节
-                        </span>
-                      </Button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {!isMemoryRoute && stageMode !== 'lab' ? (
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant={lessonTocOpen ? 'secondary' : 'ghost'}
-                    data-testid="lesson-toc-toggle-btn"
-                    aria-label="切换章节目录"
-                    onPress={() => setLessonTocOpen(!lessonTocOpen)}
-                    className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
-                  >
-                    <ListTree className="h-4 w-4" strokeWidth={1.5} />
-                  </Button>
-                ) : null}
-
-                {canCollapseStage ? (
-                  <Button
-                    isIconOnly
-                    size="sm"
-                    variant="ghost"
-                    data-testid="collapse-stage-btn"
-                    aria-label="收起学习舞台"
-                    onPress={toggleStagePanel}
-                    className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
-                  >
-                    <PanelRightClose className="h-4 w-4" strokeWidth={1.5} />
-                  </Button>
-                ) : null}
-              </div>
+                  ) : null}
+                </div>
+              )}
             </div>
 
-            <div
-              className={`min-h-0 flex-1 overflow-hidden ${isDragging ? 'pointer-events-none' : ''}`}
-            >
-              {children}
+            <div className="flex shrink-0 items-center gap-1">
+              {!isMemoryRoute && stageMode !== 'lab' ? (
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant={lessonTocOpen ? 'secondary' : 'ghost'}
+                  data-testid="lesson-toc-toggle-btn"
+                  aria-label="切换章节目录"
+                  onPress={() => setLessonTocOpen(!lessonTocOpen)}
+                  className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
+                >
+                  <ListTree className="h-4 w-4" strokeWidth={1.5} />
+                </Button>
+              ) : null}
+
+              {canCollapseStage ? (
+                <Button
+                  isIconOnly
+                  size="sm"
+                  variant="ghost"
+                  data-testid="collapse-stage-btn"
+                  aria-label="收起学习舞台"
+                  onPress={toggleStagePanel}
+                  className="h-7 w-7 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
+                >
+                  <PanelRightClose className="h-4 w-4" strokeWidth={1.5} />
+                </Button>
+              ) : null}
             </div>
-          </section>
-        ) : null}
+          </div>
+
+          <div
+            className={`min-h-0 flex-1 overflow-hidden ${isDragging ? 'pointer-events-none' : ''}`}
+          >
+            {children}
+          </div>
+        </section>
       </main>
 
       <SettingsModal isOpen={isSettingsOpen} onClose={closeSettings} />

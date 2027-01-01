@@ -51,7 +51,8 @@ test.describe('No-Key Demo framework & Dijkstra / A* interactive lab', () => {
 
     // Wait for client hydration on living textbook reading mode, then open immersive lab
     await expectMermaidRendered(page);
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(page.getByTestId('sandbox-iframe')).toBeHidden();
     await page.getByTestId('stage-mode-lab').click();
     const iframeEl = page.getByTestId('sandbox-iframe');
     await expect(iframeEl).toBeVisible();

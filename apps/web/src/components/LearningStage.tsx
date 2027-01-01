@@ -18,6 +18,7 @@ import { getDemoDefinition } from '../demos/registry';
 import { LivingTextbookReader } from '../lesson/LivingTextbookReader';
 import { SandboxFrame } from '../sandbox/SandboxFrame';
 import { SANDBOX_DIAGNOSTICS_HTML } from '../sandbox/diagnostics-lab';
+import { useLayoutStore } from '../state/layout-store';
 import { useResolvedTheme } from '../state/theme-store';
 import {
   useActiveLab,
@@ -52,6 +53,7 @@ export function LearningStage({ demo }: LearningStageProps) {
   const activeLab = useActiveLab();
   const {
     activeSessionKind,
+    activeSessionId,
     activeDemo,
     stageMode,
     setStageMode,
@@ -63,6 +65,7 @@ export function LearningStage({ demo }: LearningStageProps) {
   } = useSessionViewState(
     useShallow((state) => ({
       activeSessionKind: state.activeSessionKind,
+      activeSessionId: state.activeSessionId,
       activeDemo: state.activeDemo,
       stageMode: state.stageMode,
       setStageMode: state.setStageMode,
@@ -100,6 +103,7 @@ export function LearningStage({ demo }: LearningStageProps) {
     recordMilestone,
   } = useWorkbenchActions();
   const [showSourceModal, setShowSourceModal] = useState(false);
+  const stageOpen = useLayoutStore((state) => state.stageOpen);
 
   const isDiagnostics = demo === 'diagnostics';
   const currentDemo = getDemoDefinition(activeDemo);
@@ -123,6 +127,22 @@ export function LearningStage({ demo }: LearningStageProps) {
       : activeDemo;
 
   const effectiveMode = isDiagnostics ? 'lab' : stageMode;
+
+  const isGeneratingLabPlaceholder =
+    activeLab !== null &&
+    (activeLab.status === 'generating' || regeneratingLabId === activeLab.id) &&
+    !activeLab.html;
+  const isFailedLabPlaceholder = activeLab?.status === 'failed' && !activeLab.html;
+  const showsLabSandbox = !isGeneratingLabPlaceholder && !isFailedLabPlaceholder;
+
+  const readerSessionKey =
+    activeSessionKind === 'demo' ? `demo-${activeDemo}` : `live-${activeSessionId ?? 'empty'}`;
+
+  // 阅读器与课件面板都常驻挂载，只切换可见性；会话或课件内容变化时才由 frameKey 重建 iframe
+  const hasLabForStage = isDiagnostics || activeSessionKind === 'demo' || activeLab !== null;
+  const labPaneMounted = effectiveMode === 'lab' || (hasLabForStage && showsLabSandbox);
+  const labVisible = effectiveMode === 'lab' && stageOpen;
+  const readingVisible = effectiveMode === 'reading' && stageOpen;
 
   const anchoredLabs: LessonAnchoredLab[] =
     activeSessionKind === 'demo'
@@ -167,8 +187,15 @@ export function LearningStage({ demo }: LearningStageProps) {
     (usingGeneratedLab && healing.status !== 'idle') ||
     showPersistedFailedBanner;
 
-  const renderSandboxPane = () => (
-    <div data-testid="sandbox-stage-pane" className="flex h-full min-h-0 flex-1 flex-col">
+  const renderSandboxPane = (visible: boolean) => (
+    <div
+      data-testid="sandbox-stage-pane"
+      data-lab-pane-visible={visible ? 'true' : 'false'}
+      aria-hidden={visible ? undefined : true}
+      className={`absolute inset-0 flex min-h-0 flex-col ${
+        visible ? '' : 'pointer-events-none invisible'
+      }`}
+    >
       {hasLabTopStrip ? (
         <div className="flex shrink-0 flex-col gap-2 border-b border-(--ct-border) bg-(--ct-surface) px-4 py-2">
           {activeSessionKind === 'live' && sessionLabs.length > 0 ? (
@@ -349,9 +376,7 @@ export function LearningStage({ demo }: LearningStageProps) {
       ) : null}
 
       <div className="min-h-0 flex-1">
-        {activeLab &&
-        (activeLab.status === 'generating' || regeneratingLabId === activeLab.id) &&
-        !activeLab.html ? (
+        {isGeneratingLabPlaceholder ? (
           <div
             data-testid="lab-generating-view"
             className="flex h-full flex-col items-center justify-center bg-(--ct-canvas-bg) px-6 text-center"
@@ -364,7 +389,7 @@ export function LearningStage({ demo }: LearningStageProps) {
               后台独立模型子调用正在生成交互式课件沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
             </p>
           </div>
-        ) : activeLab?.status === 'failed' && !activeLab.html ? (
+        ) : isFailedLabPlaceholder ? (
           <div
             data-testid="lab-generation-failed-view"
             className="flex h-full flex-col items-center justify-center bg-(--ct-canvas-bg) px-6 text-center"
@@ -402,7 +427,8 @@ export function LearningStage({ demo }: LearningStageProps) {
             title={labTitle}
             theme={theme}
             onSyncState={recordSyncState}
-            onMilestone={recordMilestone}
+            // 常驻 iframe 隐藏后内部计时器仍可能触发里程碑；仅课件可见时响应，避免阅读时后台唤起私教回合
+            onMilestone={labVisible ? recordMilestone : undefined}
             onRuntimeError={
               usingGeneratedLab ? (err) => void handleSandboxRuntimeError(err) : undefined
             }
@@ -420,9 +446,17 @@ export function LearningStage({ demo }: LearningStageProps) {
       data-stage-mode={effectiveMode}
       className="relative flex h-full min-h-0 flex-col"
     >
-      {effectiveMode === 'reading' ? (
-        activeLessonDoc ? (
+      {activeLessonDoc ? (
+        <div
+          data-testid="reading-stage-pane"
+          data-stage-pane-visible={readingVisible ? 'true' : 'false'}
+          aria-hidden={readingVisible ? undefined : true}
+          className={`absolute inset-0 flex min-h-0 flex-col ${
+            readingVisible ? '' : 'pointer-events-none invisible'
+          }`}
+        >
           <LivingTextbookReader
+            key={readerSessionKey}
             lesson={activeLessonDoc}
             labs={anchoredLabs}
             activeLabId={activeAnchoredLabId}
@@ -440,12 +474,12 @@ export function LearningStage({ demo }: LearningStageProps) {
             onDismissRecentChange={clearRecentLessonChange}
             onQuoteSelection={activeSessionKind === 'live' ? setPendingSelectionQuote : undefined}
           />
-        ) : (
-          <LiveEmptyLesson />
-        )
+        </div>
+      ) : readingVisible ? (
+        <LiveEmptyLesson />
       ) : null}
 
-      {effectiveMode === 'lab' ? renderSandboxPane() : null}
+      {labPaneMounted ? renderSandboxPane(labVisible) : null}
 
       {showSourceModal && activeLab ? (
         <div

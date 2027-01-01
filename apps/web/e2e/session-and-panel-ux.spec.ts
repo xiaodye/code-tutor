@@ -491,7 +491,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await expect(page.getByTestId(`session-item-${SESSION_A_ID}`)).toBeVisible();
     // 1. Collapse stage first so the next model response must auto-expand it
     await page.getByTestId('collapse-stage-btn').click();
-    await expect(page.getByTestId('stage-panel')).toHaveCount(0);
+    await expect(page.getByTestId('stage-panel')).toBeHidden();
 
     // 2. Configure model while stage is collapsed -> lab_generated auto-expands stage panel
     await openSettingsTab(page, 'model');
@@ -499,7 +499,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
     await page.getByTestId('api-key-input').fill('sk-test-cross-panel');
     await page.getByTestId('save-model-settings-btn').click();
 
-    await expect(page.getByTestId('stage-panel')).toHaveCount(0);
+    await expect(page.getByTestId('stage-panel')).toBeHidden();
     await page.getByTestId('chat-input').fill('生成一个交互课件');
     await page.getByTestId('chat-send-btn').click();
 
@@ -508,7 +508,7 @@ test.describe('Unified session sidebar (with read-only demos) & collapsible pane
 
     // 3. Collapse stage again -> clicking reopen-message-lab-btn auto-expands stage panel
     await page.getByTestId('collapse-stage-btn').click();
-    await expect(page.getByTestId('stage-panel')).toHaveCount(0);
+    await expect(page.getByTestId('stage-panel')).toBeHidden();
 
     await page.getByTestId('reopen-message-lab-btn').click();
     await expect(page.getByTestId('stage-panel')).toBeVisible();

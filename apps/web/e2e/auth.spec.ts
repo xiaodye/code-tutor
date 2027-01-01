@@ -110,7 +110,8 @@ test('guest can browse built-in demos and register/refresh/logout via sidebar au
 }) => {
   await installAuthApiStub(page);
   await page.goto('/app');
-  await page.waitForLoadState('networkidle');
+  // 课件 iframe 仅客户端挂载；它出现代表水合完成，点击认证按钮才不会落在未绑定事件的 DOM 上
+  await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
 
   // 未登录访客可正常浏览内置只读示例
   await expect(page.getByTestId('session-demo-dijkstra')).toBeVisible();

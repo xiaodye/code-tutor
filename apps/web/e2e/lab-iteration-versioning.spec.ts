@@ -188,10 +188,11 @@ test.describe('Lab in-place iteration & multi-section labs', () => {
     await page.getByTestId('chat-input').fill('加通胀率滑块并在自测章节加一个测验');
     await page.getByTestId('chat-send-btn').click();
 
-    // Verify both section-anchored lab cards appear in reading mode with zero iframes
+    // Verify both section-anchored lab cards appear in reading mode with a hidden preloaded iframe
     await expect(page.getByTestId(`lab-anchor-card-${LAB_1_ID}`)).toBeVisible();
     await expect(page.getByTestId(`lab-anchor-card-${LAB_2_ID}`)).toBeVisible();
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(page.getByTestId('sandbox-iframe')).toBeHidden();
 
     // Open first lab -> shows in-place updated content in a single iframe
     await page.getByTestId(`lab-card-open-${LAB_1_ID}`).click();
