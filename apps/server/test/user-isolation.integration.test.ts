@@ -76,6 +76,72 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     await expectMemoryGraphRequiresAuth(ctx, fakeId);
   });
 
+  it('preserves JSON media type, validation order and resource error contracts', async () => {
+    const email = 'contract-' + randomUUID() + '@example.com';
+    const credentials = JSON.stringify({ email, password: 'password123' });
+    for (const endpoint of ['register', 'login']) {
+      const malformed = await ctx.app.request('/api/auth/' + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{',
+      });
+      expect(malformed.status).toBe(400);
+      expect(await malformed.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+      const res = await ctx.app.request('/api/auth/' + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: credentials,
+      });
+      expect(res.status).toBe(endpoint === 'register' ? 201 : 200);
+      if (endpoint === 'register')
+        createdUserIds.push(((await res.json()) as { user: { id: string } }).user.id);
+    }
+    const { cookie } = await ctx.authenticate(email);
+    const malformedConfig = {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{',
+    };
+    expect((await ctx.app.request('/api/model-config', malformedConfig)).status).toBe(401);
+    const model = await ctx.app.request('/api/model-config', {
+      ...malformedConfig,
+      headers: { ...malformedConfig.headers, Cookie: cookie },
+    });
+    expect(model.status).toBe(400);
+    expect(await model.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+    const saved = await ctx.app.request('/api/model-config', {
+      method: 'PUT',
+      headers: { Cookie: cookie },
+      body: new TextEncoder().encode(
+        JSON.stringify({ provider: 'openai', model: 'gpt-4.1', apiKey: 'test-key' }),
+      ),
+    });
+    expect(saved.status).toBe(200);
+
+    for (const [pathname, code] of [
+      ['sessions/bad-id', 'INVALID_SESSION_ID'],
+      ['turns/bad-id/stream', 'INVALID_TURN_ID'],
+      ['labs/bad-id', 'INVALID_LAB_ID'],
+    ]) {
+      expect((await ctx.app.request('/api/' + pathname)).status).toBe(401);
+      const res = await ctx.app.request('/api/' + pathname, { headers: { Cookie: cookie } });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code });
+    }
+    const missing = await ctx.app.request('/api/labs/' + randomUUID(), {
+      headers: { Cookie: cookie },
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ code: 'LAB_NOT_FOUND' });
+    const turn = await ctx.app.request('/api/sessions/bad-id/turns', {
+      method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: '{',
+    });
+    expect(turn.status).toBe(400);
+    expect(await turn.text()).toBe('Malformed JSON in request body');
+  });
+
   it('rejects turn labs outside the session before checking model configuration', async () => {
     const alice = await ctx.authenticate(`turn-alice-${randomUUID()}@example.com`);
     const bob = await ctx.authenticate(`turn-bob-${randomUUID()}@example.com`);
