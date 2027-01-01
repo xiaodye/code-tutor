@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type {
   BridgeSnapshot,
   HealLabInput,
@@ -252,12 +253,14 @@ export function createLabService(deps: LabServiceDependencies) {
      * @returns
      */
     async iterateLab(input: {
+      sessionId: string;
       labId: string;
       instruction: string;
       modelConfig: ModelConfig;
       signal?: AbortSignal;
     }): Promise<InteractiveLab> {
-      const current = await deps.sessionRepo.getLabById(input.labId);
+      if (!z.uuid().safeParse(input.labId).success) throw new LabNotFoundError(input.labId);
+      const current = await deps.sessionRepo.getSessionLab(input.sessionId, input.labId);
       if (!current) throw new LabNotFoundError(input.labId);
 
       const result = await labSubagent.iterateHtml({

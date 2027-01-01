@@ -116,6 +116,7 @@ export function createApp(deps: AppDependencies) {
   });
   const tutorService = createTutorService({
     sessionRepo,
+    modelConfigService,
     lessonRepo,
     labService,
     researchService,
@@ -127,7 +128,7 @@ export function createApp(deps: AppDependencies) {
   app.route('/api', createAuthRoutes(authService));
   app.route('/api', createModelConfigRoutes(modelConfigService));
   app.route('/api', createMemoryRoutes(memoryService));
-  app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus, modelConfigService }));
+  app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
   app.route('/api', createLabRoutes(labService, modelConfigService));
 
   return app;

@@ -11,16 +11,30 @@ import { formatMilestonePrompt, runTutorAgent, type PiStreamFnFactory } from '..
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import {
+  LabNotFoundError,
   SessionNotFoundError,
   type SessionRepository,
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
+import type { ModelConfigService } from './model-config.service.js';
 import { extractUrlsFromText, type ResearchService } from './research.service.js';
+
+/** 发起回合时当前用户尚未配置模型。 */
+export class TurnModelConfigRequiredError extends Error {
+  /** 机器可读错误码 */
+  readonly code = 'MODEL_CONFIG_REQUIRED';
+
+  constructor() {
+    super('请先在设置中配置大模型后再发起对话');
+  }
+}
 
 /** 创建 Pi 私教流式对话编排服务所需依赖 */
 export interface TutorServiceDependencies {
   /** 会话与回合 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
+  /** 解密当前用户的模型配置 */
+  modelConfigService: ModelConfigService;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
   /** 独立课件生成与自修复服务 */
@@ -187,30 +201,34 @@ export function createTutorService(deps: TutorServiceDependencies) {
      * 启动一轮实时私教流式对话（或课件里程碑主动点拨）：
      * 立即在 PostgreSQL 创建用户回合与流式助手回合，并在后台异步驱动主私教 Agent 写入 Redis Stream。
      * @param sessionId 目标学习会话 UUID
-     * @param input 用户问题或里程碑载荷、后端解密的模型配置与画布快照
-     * @param userId 可选当前登录用户 UUID（用于归属校验）
+     * @param input 用户问题或里程碑载荷与画布快照
+     * @param userId 当前登录用户 UUID
      * @returns 助手回合 UUID 与用户输入回合 UUID
      */
     async startTurn(
       sessionId: string,
-      input: CreateTurnInput & { modelConfig: ModelConfig },
-      userId?: string,
+      input: CreateTurnInput,
+      userId: string,
     ): Promise<{ turnId: string; userTurnId: string; sessionId: string }> {
-      const detail = await deps.sessionRepo.getSessionDetail(sessionId, userId);
-      if (!detail) throw new SessionNotFoundError(sessionId);
+      const session = await deps.sessionRepo.getTurnSession(sessionId, userId);
+      if (!session) throw new SessionNotFoundError(sessionId);
+      const labs = await deps.sessionRepo.listSessionLabSummaries(sessionId);
+      const requestedLabId = input.labId ?? session.activeLabId;
+      const effectiveLabId =
+        labs.find((lab) => lab.id === requestedLabId?.toLowerCase())?.id ?? null;
+      if (input.labId && !effectiveLabId) throw new LabNotFoundError(input.labId);
 
-      const effectiveLabId = input.labId ?? detail.session.activeLabId ?? null;
+      const modelConfig = await deps.modelConfigService.getDecryptedConfig(userId);
+      if (!modelConfig) throw new TurnModelConfigRequiredError();
 
-      // 优先使用请求携带快照；否则回退到当前活跃课件在 PG 持久化的最新 syncState 快照
-      let latestSnapshot: BridgeSnapshot | null =
-        input.milestone?.snapshot ?? input.snapshot ?? null;
-      if (!latestSnapshot && effectiveLabId) {
-        const currentLab = await deps.sessionRepo.getLabById(effectiveLabId);
-        if (currentLab?.snapshot) {
-          latestSnapshot = currentLab.snapshot;
+      const historyTurns = await deps.sessionRepo.listSessionTurns(sessionId);
+      let latestSnapshot = input.milestone?.snapshot ?? input.snapshot ?? null;
+      if (effectiveLabId) {
+        if (latestSnapshot) {
+          await deps.labService.syncSnapshot(effectiveLabId, latestSnapshot).catch(() => {});
+        } else {
+          latestSnapshot = await deps.sessionRepo.getSessionLabSnapshot(sessionId, effectiveLabId);
         }
-      } else if (latestSnapshot && effectiveLabId) {
-        await deps.labService.syncSnapshot(effectiveLabId, latestSnapshot).catch(() => {});
       }
 
       const userContent = input.milestone
@@ -222,13 +240,13 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       // 更新会话元数据（自动以首条提问作为会话标题）
       const nextTitle =
-        detail.turns.length === 0 && detail.session.title === '新学习会话'
+        historyTurns.length === 0 && session.title === '新学习会话'
           ? userContent.slice(0, 36)
           : undefined;
       await deps.sessionRepo.updateSession(sessionId, {
         ...(nextTitle ? { title: nextTitle } : {}),
-        modelProvider: input.modelConfig.provider,
-        modelName: input.modelConfig.model,
+        modelProvider: modelConfig.provider,
+        modelName: modelConfig.model,
       });
 
       const userTurn = await deps.sessionRepo.createTurn({
@@ -255,7 +273,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       deps.sseBus.markActive(turnId);
 
       // 异步执行主私教 Agent，保证 HTTP 路由可立即挂接 SSE 流读取并支持随时中断与重连
-      const historyLabsSummary = detail.labs.map(
+      const historyLabsSummary = labs.map(
         (lab) =>
           `labId=${lab.id} sectionId=${lab.sectionId} title="${lab.title}" status=${lab.status}`,
       );
@@ -263,10 +281,10 @@ export function createTutorService(deps: TutorServiceDependencies) {
         sessionId,
         turnId,
         userTurnId: userTurn.id,
-        historyTurns: detail.turns,
+        historyTurns,
         historyLabsSummary,
         userContent,
-        input,
+        input: { ...input, modelConfig },
         latestSnapshot,
         effectiveLabId,
       });
