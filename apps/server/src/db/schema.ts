@@ -85,13 +85,13 @@ export const userModelConfigs = pgTable(
   {
     /** 所属用户主键兼级联外键（UUID） */
     userId: uuid('user_id').primaryKey(),
-    /** 模型提供商标识（openai | anthropic | gemini | deepseek | ollama） */
+    /** 模型提供商标识（openai | anthropic | google | deepseek） */
     provider: text('provider').notNull(),
     /** 具体模型名称 */
     model: text('model').notNull(),
     /** 可选自定义兼容接口地址 */
     baseUrl: text('base_url'),
-    /** 经 AES-256-GCM 加密的 API Key 密文（免 Key 提供商允许为空） */
+    /** 经 AES-256-GCM 加密的 API Key 密文（当前受支持 Provider 均需 API Key） */
     apiKeyCiphertext: text('api_key_ciphertext'),
     /** API Key 末尾 4 位掩码（供前端脱敏回显） */
     apiKeyLast4: text('api_key_last4'),

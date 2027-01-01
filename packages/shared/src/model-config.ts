@@ -1,10 +1,5 @@
 import { z } from 'zod';
-import { ModelProviderSchema, type ModelProvider } from './chat.js';
-
-/** 判断指定模型提供商是否必须配置 API Key（本地 Ollama 允许留空） */
-export function providerRequiresApiKey(provider: ModelProvider): boolean {
-  return provider !== 'ollama';
-}
+import { ModelProviderSchema } from './chat.js';
 
 /** 保存用户模型配置请求入参 Schema（PUT /api/model-config） */
 export const SaveModelConfigInputSchema = z.object({

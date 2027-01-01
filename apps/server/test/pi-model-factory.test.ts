@@ -31,6 +31,18 @@ describe('resolvePiModel', () => {
     expect(model.baseUrl).toBe('https://proxy.example.com/v1');
   });
 
+  it('resolves Google Gemini models directly through the google provider without name translation', () => {
+    const model = resolvePiModel({
+      provider: 'google',
+      model: 'gemini-2.5-pro',
+      apiKey: 'sk-test',
+    });
+
+    expect(model.provider).toBe('google');
+    expect(model.id).toBe('gemini-2.5-pro');
+    expect(model.api).toBe('google-generative-ai');
+  });
+
   it('uses elevated fallback maxTokens for unlisted modern models across providers', () => {
     const deepseekReasoner = resolvePiModel({
       provider: 'deepseek',
@@ -42,14 +54,16 @@ describe('resolvePiModel', () => {
       model: 'custom-proxy-model',
       apiKey: 'sk-test',
     });
-    const ollamaModel = resolvePiModel({
-      provider: 'ollama',
-      model: 'qwen2.5-coder:14b',
+    const customGoogle = resolvePiModel({
+      provider: 'google',
+      model: 'gemini-custom-preview',
+      apiKey: 'sk-test',
     });
 
     expect(deepseekReasoner.maxTokens).toBe(DEFAULT_FALLBACK_MAX_TOKENS);
     expect(customOpenAi.maxTokens).toBe(DEFAULT_FALLBACK_MAX_TOKENS);
-    expect(ollamaModel.maxTokens).toBe(DEFAULT_FALLBACK_MAX_TOKENS);
+    expect(customGoogle.maxTokens).toBe(DEFAULT_FALLBACK_MAX_TOKENS);
+    expect(customGoogle.provider).toBe('google');
   });
 
   it('keeps legacy 8192 maxTokens ceiling for deepseek-chat to avoid upstream parameter rejection', () => {
@@ -73,13 +87,13 @@ describe('resolvePiModel', () => {
     expect(model).toBe(registered);
   });
 
-  it('uses configured API keys and only supplies the local Ollama placeholder fallback', () => {
+  it('uses only the configured API key without local model placeholder fallbacks', () => {
     expect(resolvePiApiKey({ provider: 'openai', model: 'gpt-4.1', apiKey: 'sk-configured' })).toBe(
       'sk-configured',
     );
-    expect(resolvePiApiKey({ provider: 'ollama', model: 'qwen2.5-coder:14b' })).toBe(
-      'ollama-local',
-    );
+    expect(
+      resolvePiApiKey({ provider: 'google', model: 'gemini-2.5-pro', apiKey: 'sk-google' }),
+    ).toBe('sk-google');
     expect(resolvePiApiKey({ provider: 'openai', model: 'gpt-4.1' })).toBeUndefined();
   });
 });
