@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createTutorTools,
   runTutorAgent,
+  type TutorAgentEvent,
   type TutorToolContext,
   type TutorToolDetails,
 } from '../src/agent/index.js';
@@ -415,7 +416,7 @@ describe('runTutorAgent background lab abort & failure semantics', () => {
       { scene: 'tutor', text: '不应该继续生成' },
     ]);
 
-    const events: TutorSsePayload[] = [];
+    const events: TutorAgentEvent[] = [];
     for await (const event of runTutorAgent({
       sessionId: SESSION_ID,
       turnId: TURN_ID,
@@ -477,7 +478,7 @@ describe('runTutorAgent background lab abort & failure semantics', () => {
       { scene: 'tutor', text: '正在后台构建课件。' },
     ]);
 
-    const events: TutorSsePayload[] = [];
+    const events: TutorAgentEvent[] = [];
     for await (const event of runTutorAgent({
       sessionId: SESSION_ID,
       turnId: TURN_ID,

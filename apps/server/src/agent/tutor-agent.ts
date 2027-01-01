@@ -48,6 +48,12 @@ export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLe
   signal?: AbortSignal;
 }
 
+/** 主 Agent 执行事件。终态的正文和思考由回合服务从增量归并。 */
+export type TutorAgentEvent =
+  | Exclude<TutorSsePayload, { type: 'turn_completed' | 'turn_aborted' }>
+  | { /** Agent 正常结束。 */ type: 'turn_completed' }
+  | { /** Agent 已取消。 */ type: 'turn_aborted' };
+
 /**
  * 创建轻量单消费者异步事件队列，将推式回调与后台任务事件桥接为标准 `AsyncGenerator`。
  * @returns 包含 `push`、`close` 与 `consume` 方法的异步队列实例
@@ -89,15 +95,15 @@ function createAsyncEventQueue<T>() {
 }
 
 /**
- * 运行主对话 Pi 1.x 私教 Agent，对外暴露单一 `AsyncGenerator<TutorSsePayload>` 事件流：
+ * 运行主对话 Pi 1.x 私教 Agent，对外暴露单一 `AsyncGenerator<TutorAgentEvent>` 事件流：
  * - 装配原生 Pi 工具并在唯一一处订阅 `AgentEvent`；
  * - 收口活教材流式参数追踪与补尾、工具 `onUpdate` / `details` 映射与后台异步课件任务；
  * - 支持外部 `AbortSignal` 级联中止底层 `Agent` 与同回合派生的后台课件子调用。
  * @param input 回合上下文、模型配置、领域仓储与中止信号
  * @returns 结构化 SSE 事件异步生成器
  */
-export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<TutorSsePayload> {
-  const queue = createAsyncEventQueue<TutorSsePayload>();
+export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<TutorAgentEvent> {
+  const queue = createAsyncEventQueue<TutorAgentEvent>();
   const turnAbortController = new AbortController();
   const agentRef: { current: Agent | null } = { current: null };
 
@@ -113,8 +119,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
     }
   }
 
-  let accumulatedText = '';
-  let accumulatedThinking = '';
   let activeLabId: string | null = input.effectiveLabId;
   const backgroundLabTasks: Array<Promise<void>> = [];
   const lessonStreamTracker = createLessonStreamTracker();
@@ -201,11 +205,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       });
 
       if (turnAbortController.signal.aborted) {
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
+        queue.push({ type: 'turn_aborted' });
         return;
       }
 
@@ -215,11 +215,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         : null;
 
       if (turnAbortController.signal.aborted) {
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
+        queue.push({ type: 'turn_aborted' });
         return;
       }
 
@@ -253,13 +249,11 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         if (event.type === 'message_update') {
           const inner = event.assistantMessageEvent;
           if (inner.type === 'thinking_delta') {
-            accumulatedThinking += inner.delta;
             queue.push({
               type: 'thinking_delta',
               delta: inner.delta,
             });
           } else if (inner.type === 'text_delta') {
-            accumulatedText += inner.delta;
             queue.push({
               type: 'text_delta',
               delta: inner.delta,
@@ -387,11 +381,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         if (backgroundLabTasks.length > 0) {
           await Promise.allSettled(backgroundLabTasks);
         }
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
+        queue.push({ type: 'turn_aborted' });
         return;
       }
 
@@ -415,31 +405,17 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
 
       // 后台实验等待期间若用户触发中止，必须产出 turn_aborted，严禁误标 completed
       if (turnAbortController.signal.aborted) {
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
+        queue.push({ type: 'turn_aborted' });
         return;
       }
 
-      queue.push({
-        type: 'turn_completed',
-        turnId: input.turnId,
-        text: accumulatedText,
-        thinking: accumulatedThinking,
-        labId: activeLabId,
-      });
+      queue.push({ type: 'turn_completed' });
     } catch (err) {
       if (turnAbortController.signal.aborted) {
         if (backgroundLabTasks.length > 0) {
           await Promise.allSettled(backgroundLabTasks);
         }
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
+        queue.push({ type: 'turn_aborted' });
       } else {
         const message = err instanceof Error ? err.message : String(err);
         queue.push({
