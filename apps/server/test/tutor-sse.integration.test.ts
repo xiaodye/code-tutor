@@ -117,8 +117,9 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
       body: JSON.stringify({
         message: '因为剩下的边权都是非负的，所以不可能通过未访问节点绕出更短路径。',
         modelConfig: {
-          provider: 'ollama',
-          model: 'qwen2.5-coder:14b',
+          provider: 'google',
+          model: 'gemini-2.5-pro',
+          apiKey: 'sk-google-test-key',
         },
       }),
     });

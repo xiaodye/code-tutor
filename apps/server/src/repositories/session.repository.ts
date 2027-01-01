@@ -47,13 +47,7 @@ export class LabNotFoundError extends Error {
  * @returns
  */
 function toProvider(raw: string | null): ModelProvider | null {
-  if (
-    raw === 'openai' ||
-    raw === 'anthropic' ||
-    raw === 'gemini' ||
-    raw === 'deepseek' ||
-    raw === 'ollama'
-  ) {
+  if (raw === 'openai' || raw === 'anthropic' || raw === 'google' || raw === 'deepseek') {
     return raw;
   }
   return null;

@@ -1,5 +1,4 @@
 import {
-  providerRequiresApiKey,
   type ModelConfig,
   type ModelConfigResponse,
   type ModelProvider,
@@ -92,7 +91,6 @@ export function createModelConfigService(
       const trimmedKey = input.apiKey?.trim() ?? '';
       const baseUrl = input.baseUrl?.trim() ? input.baseUrl.trim() : null;
       const sameProvider = existing?.provider === input.provider;
-      const requiresKey = providerRequiresApiKey(input.provider);
 
       let apiKeyCiphertext: string | null = null;
       let apiKeyLast4: string | null = null;
@@ -103,7 +101,7 @@ export function createModelConfigService(
       } else if (sameProvider && existing?.apiKeyCiphertext) {
         apiKeyCiphertext = existing.apiKeyCiphertext;
         apiKeyLast4 = existing.apiKeyLast4;
-      } else if (requiresKey) {
+      } else {
         throw new ModelConfigError('API_KEY_REQUIRED', `请填写 ${input.provider} 的 API Key`);
       }
 
