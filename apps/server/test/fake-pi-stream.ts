@@ -1,15 +1,16 @@
-import type { StreamFn } from '@mariozechner/pi-agent-core';
+import type { StreamFn } from '@earendil-works/pi-agent-core';
 import {
   createAssistantMessageEventStream,
   parseStreamingJson,
   type Api,
   type AssistantMessage,
-  type Context,
+  type JsonObject,
   type Model,
   type SimpleStreamOptions,
   type ToolCall,
+  type TranscriptContext,
   type Usage,
-} from '@mariozechner/pi-ai';
+} from '@earendil-works/pi-ai';
 import type { PiStreamScene } from '../src/agent/pi-stream.js';
 
 /** Fake 单次工具调用的完整参数与流式分片粒度 */
@@ -60,8 +61,8 @@ export interface FakePiScriptStep {
   toolCalls?: FakePiToolCallSpec[];
   /** 最终 AssistantMessage 的 Token 用量 */
   usage?: FakePiUsageInput;
-  /** 显式结束原因；含工具调用时默认为 toolUse，否则为 stop */
-  stopReason?: Extract<AssistantMessage['stopReason'], 'stop' | 'length' | 'toolUse'>;
+  /** 显式结束原因；含工具调用时默认为 toolUse，否则为 stop（支持模拟 Pi 1.x 的 deferred 未完成结束原因） */
+  stopReason?: Extract<AssistantMessage['stopReason'], 'stop' | 'length' | 'toolUse' | 'deferred'>;
   /** 模拟流中异步错误；设置后以 pi-ai error 事件结束且 stopReason 为 error */
   error?: string;
 }
@@ -72,8 +73,8 @@ export interface FakePiStreamCall {
   scene: PiStreamScene;
   /** 本次调用解析得到的 pi-ai 模型描述 */
   model: Model<Api>;
-  /** 本次调用收到的完整 pi-ai Context */
-  context: Context;
+  /** 本次调用收到的 Pi 1.x 归一化 TranscriptContext */
+  context: TranscriptContext;
   /** 本次调用收到的流式选项（含 AbortSignal 等） */
   options?: SimpleStreamOptions;
 }
@@ -291,7 +292,7 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
         for (const delta of splitDelta(fullJson, spec.argumentChunkSize)) {
           await waitForDelay(step?.deltaDelayMs, signal);
           partialJson += delta;
-          toolCall.arguments = parseStreamingJson<Record<string, unknown>>(partialJson);
+          toolCall.arguments = parseStreamingJson<JsonObject>(partialJson);
           eventStream.push({
             type: 'toolcall_delta',
             contentIndex: blockIndex,
@@ -299,7 +300,7 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
             partial: structuredClone(partial),
           });
         }
-        toolCall.arguments = JSON.parse(fullJson) as Record<string, unknown>;
+        toolCall.arguments = JSON.parse(fullJson) as JsonObject;
         eventStream.push({
           type: 'toolcall_end',
           contentIndex: blockIndex,
