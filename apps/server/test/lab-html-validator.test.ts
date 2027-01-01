@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAndExtractLabHtml } from '../src/services/lab-html-validator.js';
+import { validateAndExtractLabHtml } from '../src/agent/lab-html-validator.js';
 
 const VALID_LAB_HTML =
   '<!DOCTYPE html><html><head><style>.plot { color: #111; }</style></head><body><div class="plot">Ready</div><script>const count = 1 + 2;</script></body></html>';
