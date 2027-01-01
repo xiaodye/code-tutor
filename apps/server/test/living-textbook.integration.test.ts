@@ -210,7 +210,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     }
   });
 
-  it('pushes lesson_stream_delta during tool-argument streaming (before tool execution) and records per-step ledger scenes', async () => {
+  it('pushes lesson_stream_delta during tool-argument streaming before tool execution', async () => {
     const toolArguments = {
       title: '布朗运动入门',
       discipline: '物理学',
@@ -263,7 +263,6 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
           modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
         }),
       });
-      const turnId = turnRes.headers.get('X-Turn-Id')!;
       const events = parseSseEnvelopes(await turnRes.text());
       const types = events.map((e) => e.payload.type);
 
@@ -283,20 +282,6 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       }
       expect(rebuilt.get('random-walk')).toBe('AAAA-first-section-body');
       expect(rebuilt.get('diffusion')).toBe('BBBB-second-section-body');
-
-      // Ledger records every reasoning step with its own scene attribution
-      const ledgerRows = await ctx.database.pool.query(
-        'SELECT scene, input_tokens, output_tokens FROM token_usage_ledger WHERE turn_id = $1 ORDER BY scene',
-        [turnId],
-      );
-      const byScene = Object.fromEntries(
-        ledgerRows.rows.map((r: { scene: string; input_tokens: number; output_tokens: number }) => [
-          r.scene,
-          r.input_tokens + r.output_tokens,
-        ]),
-      );
-      expect(byScene.lesson_create).toBe(1000);
-      expect(byScene.tutor).toBe(60);
     } finally {
       await ctx.cleanup();
     }

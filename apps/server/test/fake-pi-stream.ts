@@ -1,4 +1,3 @@
-import type { LlmUsageScene } from '@warm-tutor/shared';
 import type { StreamFn } from '@mariozechner/pi-agent-core';
 import {
   createAssistantMessageEventStream,
@@ -11,6 +10,7 @@ import {
   type ToolCall,
   type Usage,
 } from '@mariozechner/pi-ai';
+import type { PiStreamScene } from '../src/agent/pi-stream.js';
 
 /** Fake 单次工具调用的完整参数与流式分片粒度 */
 export interface FakePiToolCallSpec {
@@ -43,7 +43,7 @@ export interface FakePiUsageInput {
 /** Fake 按场景消费的单步完整模型回复 */
 export interface FakePiScriptStep {
   /** 仅匹配该调用场景；省略时作为所有场景的顺序兜底脚本 */
-  scene?: LlmUsageScene;
+  scene?: PiStreamScene;
   /** 输出首个原生事件前的模拟延迟（毫秒） */
   delayMs?: number;
   /** 每个内容 delta 前的模拟延迟（毫秒） */
@@ -69,7 +69,7 @@ export interface FakePiScriptStep {
 /** Fake 捕获的一次 pi-ai 模型流调用 */
 export interface FakePiStreamCall {
   /** 发起调用的业务场景标签 */
-  scene: LlmUsageScene;
+  scene: PiStreamScene;
   /** 本次调用解析得到的 pi-ai 模型描述 */
   model: Model<Api>;
   /** 本次调用收到的完整 pi-ai Context */
@@ -83,7 +83,7 @@ export interface FakePiStream {
   /** 按调用顺序记录的完整调用信息 */
   requests: FakePiStreamCall[];
   /** 为指定业务场景返回原生 pi-ai StreamFn */
-  forScene: (scene: LlmUsageScene) => StreamFn;
+  forScene: (scene: PiStreamScene) => StreamFn;
 }
 
 /** 构造 pi-ai 全零 Usage 初始值 */
@@ -178,7 +178,7 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
    * @param scene 当前调用场景
    * @returns
    */
-  const pickNextStep = (scene: LlmUsageScene): FakePiScriptStep | undefined => {
+  const pickNextStep = (scene: PiStreamScene): FakePiScriptStep | undefined => {
     const matchedIndex = script.findIndex(
       (step, index) => !consumed[index] && step.scene === scene,
     );
@@ -196,7 +196,7 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
     return script[script.length - 1];
   };
 
-  const forScene = (scene: LlmUsageScene): StreamFn => {
+  const forScene = (scene: PiStreamScene): StreamFn => {
     return (model, context, options) => {
       requests.push({
         scene,

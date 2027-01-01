@@ -100,11 +100,10 @@ test.describe('Workbench shell redesign', () => {
     await expect(page.getByTestId('theme-option-light')).toHaveAttribute('aria-pressed', 'true');
     await expect(html).toHaveAttribute('data-theme', 'light');
 
-    // Switch to System Status tab -> verify PG/Redis latency, manual refresh, and token counter
+    // Switch to System Status tab -> verify PG/Redis latency and manual refresh
     await page.getByTestId('settings-tab-status').click();
     await expect(page.getByTestId('health-postgres-status')).toContainText('4ms');
     await expect(page.getByTestId('health-redis-status')).toContainText('2ms');
-    await expect(page.getByTestId('token-usage-stat')).toContainText('0 tokens');
 
     refreshed = true;
     await page.getByTestId('refresh-health-btn').click();

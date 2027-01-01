@@ -61,10 +61,9 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     expect(
       (await ctx.app.request(`/api/labs/${fakeId}/regenerate`, { method: 'POST' })).status,
     ).toBe(401);
-    expect((await ctx.app.request('/api/observability/ledger')).status).toBe(401);
   });
 
-  it('isolates sessions, turns, labs, and ledger across users and returns 404 on cross-user access', async () => {
+  it('isolates sessions, turns, and labs across users and returns 404 on cross-user access', async () => {
     const suffix = randomUUID();
     const alice = await ctx.authenticate(`alice-${suffix}@example.com`);
     createdUserIds.push(alice.userId);
@@ -114,24 +113,11 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     expect(turnId).toBeTruthy();
     await turnRes.text();
 
-    // 验证 Token 账本写入归属 Alice
-    const aliceLedgerRes = await ctx.app.request('/api/observability/ledger', {
-      headers: { Cookie: alice.cookie },
-    });
-    expect(aliceLedgerRes.status).toBe(200);
-    const aliceLedger = (await aliceLedgerRes.json()) as { totalTokens: number };
-    expect(aliceLedger.totalTokens).toBeGreaterThanOrEqual(60);
-
-    // Bob 列表为空，且账本为 0
+    // Bob 列表为空
     const bobListRes = await ctx.app.request('/api/sessions', {
       headers: { Cookie: bob.cookie },
     });
     expect(await bobListRes.json()).toEqual({ sessions: [] });
-
-    const bobLedgerRes = await ctx.app.request('/api/observability/ledger', {
-      headers: { Cookie: bob.cookie },
-    });
-    expect(((await bobLedgerRes.json()) as { totalTokens: number }).totalTokens).toBe(0);
 
     // Bob 越权访问 Alice 的全部资源统一返回 404
     expect(

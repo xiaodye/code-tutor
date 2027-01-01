@@ -343,10 +343,6 @@ test.describe('Zustand client state', () => {
           payload: { type: 'text_delta', delta: '流式回复在布局切换后仍然完整。' },
         },
         {
-          id: '1-3',
-          payload: { type: 'usage', inputTokens: 10, outputTokens: 5 },
-        },
-        {
           id: '1-4',
           payload: {
             type: 'turn_completed',

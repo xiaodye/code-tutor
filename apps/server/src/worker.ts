@@ -4,12 +4,10 @@ import { runMigrations } from './db/migrate.js';
 import { createMemoryDistillWorker } from './queue/memory-distill.worker.js';
 import { createWorkerRuntime } from './queue/worker-runtime.js';
 import { createRedisClient } from './redis/client.js';
-import { createLedgerService } from './services/ledger.service.js';
 
 const env = loadEnv();
 const database = createDatabaseClient(env.DATABASE_URL);
 const redis = createRedisClient(env.REDIS_URL);
-const ledger = createLedgerService(database);
 
 try {
   await runMigrations(database);
@@ -27,7 +25,6 @@ await runtime.waitUntilReady();
 const distillWorker = createMemoryDistillWorker({
   redisUrl: env.REDIS_URL,
   database,
-  ledger,
 });
 await distillWorker.waitUntilReady();
 

@@ -3,7 +3,6 @@ import {
   InteractiveLabSchema,
   LearningSessionSchema,
   SessionDetailResponseSchema,
-  TokenLedgerResponseSchema,
 } from '@warm-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
@@ -74,7 +73,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
     }
   });
 
-  it('rejects Chinese chatter + unclosed fence on first attempt, auto-retries once with error list, records ledger, and succeeds', async () => {
+  it('rejects Chinese chatter + unclosed fence on first attempt, auto-retries once with error list, and succeeds', async () => {
     const ctx = createIntegrationTestContext(
       [
         // Tutor requests create_living_textbook with lab placeholder
@@ -143,12 +142,6 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       expect(detail.labs).toHaveLength(1);
       expect(detail.labs[0]?.status).toBe('ready');
       expect(detail.labs[0]?.html).toContain('Validated Interactive Lab Ready');
-
-      // Ledger should have recorded token usage for both attempts
-      const ledgerRes = await ctx.app.request('/api/observability/ledger');
-      const ledger = TokenLedgerResponseSchema.parse(await ledgerRes.json());
-      const labGenScene = ledger.byScene.find((s) => s.scene === 'lab_generate');
-      expect(labGenScene?.calls).toBeGreaterThanOrEqual(2);
     } finally {
       await ctx.cleanup();
     }

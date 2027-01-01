@@ -15,6 +15,13 @@
       "when": 1798731465689,
       "tag": "0001_legacy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798785800388,
+      "tag": "0002_clever_bloodstorm",
+      "breakpoints": true
     }
   ]
 }

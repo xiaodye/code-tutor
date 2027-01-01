@@ -10,7 +10,6 @@ import { runIndependentPiSubcall } from '../agent/independent-subcall.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
 import { validateAndExtractLabHtml } from './lab-html-validator.js';
-import type { LedgerService } from './ledger.service.js';
 
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
 export const MAX_AUTO_LAB_REPAIRS = 2;
@@ -152,8 +151,6 @@ export type RegenerateLabResult =
 export interface LabServiceDependencies {
   /** 会话与课件 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
-  /** 可选细粒度 Token 账本服务 */
-  ledgerService?: LedgerService;
   /** 按业务场景返回 pi-ai 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
   /** 课件生成与原地修改单次超时上限（毫秒，默认 90000） */
@@ -172,14 +169,12 @@ export function createLabService(deps: LabServiceDependencies) {
   const labGenTimeoutMs = deps.labGenTimeoutMs ?? DEFAULT_LAB_GEN_TIMEOUT_MS;
 
   /**
-   * 统一执行「独立模型子调用 → Token 账本记录 → 严格 HTML 提取与强校验 → 失败自动定向重试 1 次」管线。
+   * 统一执行「独立模型子调用 → 严格 HTML 提取与强校验 → 失败自动定向重试 1 次」管线。
    * 首次生成、原地增量修改、重新生成与 Self-Healing 自修复全部复用此防线。
    * @param params 子调用场景、提示词、模型配置与超时参数
    * @returns 校验通过时返回纯净 HTML，连续两次失败时返回具体错误清单与摘要
    */
   const runValidatedLabSubcall = async (params: {
-    sessionId: string | null;
-    turnId?: string | null;
     purpose: 'lab_generate' | 'lab_iterate' | 'lab_heal';
     systemPrompt: string;
     prompt: string;
@@ -188,13 +183,12 @@ export function createLabService(deps: LabServiceDependencies) {
     signal?: AbortSignal;
   }): Promise<{ ok: true; html: string } | { ok: false; errors: string[]; message: string }> => {
     /**
-     * 发起单次独立模型子调用并同步写入细粒度 Token 账本。
+     * 发起单次独立模型子调用。
      * @param promptText 发送给独立子调用的完整用户指令
      * @returns
      */
     const invokeOnce = async (promptText: string) => {
-      const start = performance.now();
-      const subcall = await runIndependentPiSubcall({
+      return runIndependentPiSubcall({
         streamFn: deps.streamFnFactory(params.purpose),
         modelConfig: params.modelConfig,
         systemPrompt: params.systemPrompt,
@@ -202,21 +196,6 @@ export function createLabService(deps: LabServiceDependencies) {
         signal: params.signal,
         timeoutMs: params.timeoutMs,
       });
-      const durationMs = Math.round(performance.now() - start);
-      if (deps.ledgerService) {
-        await deps.ledgerService
-          .record({
-            sessionId: params.sessionId,
-            turnId: params.turnId ?? null,
-            scene: params.purpose,
-            model: params.modelConfig.model,
-            inputTokens: subcall.inputTokens,
-            outputTokens: subcall.outputTokens,
-            durationMs,
-          })
-          .catch(() => {});
-      }
-      return subcall;
     };
 
     const first = await invokeOnce(params.prompt);
@@ -283,8 +262,6 @@ export function createLabService(deps: LabServiceDependencies) {
     async populateLabPlaceholder(
       labId: string,
       input: {
-        sessionId?: string | null;
-        turnId?: string | null;
         title: string;
         objective: string;
         prompt: string;
@@ -294,8 +271,6 @@ export function createLabService(deps: LabServiceDependencies) {
     ): Promise<InteractiveLab> {
       try {
         const result = await runValidatedLabSubcall({
-          sessionId: input.sessionId ?? null,
-          turnId: input.turnId ?? null,
           purpose: 'lab_generate',
           systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
           prompt: buildLabGenerationPrompt(input),
@@ -358,8 +333,6 @@ export function createLabService(deps: LabServiceDependencies) {
 
       try {
         const result = await runValidatedLabSubcall({
-          sessionId: input.sessionId,
-          turnId: input.turnId ?? null,
           purpose: 'lab_generate',
           systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
           prompt: buildLabGenerationPrompt(input),
@@ -415,8 +388,6 @@ export function createLabService(deps: LabServiceDependencies) {
 
       try {
         const result = await runValidatedLabSubcall({
-          sessionId: current.sessionId,
-          turnId: current.turnId,
           purpose: 'lab_generate',
           systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
           prompt: buildLabGenerationPrompt(current),
@@ -458,7 +429,6 @@ export function createLabService(deps: LabServiceDependencies) {
      */
     async iterateLab(input: {
       labId: string;
-      turnId?: string | null;
       instruction: string;
       modelConfig: ModelConfig;
       signal?: AbortSignal;
@@ -467,8 +437,6 @@ export function createLabService(deps: LabServiceDependencies) {
       if (!current) throw new LabNotFoundError(input.labId);
 
       const result = await runValidatedLabSubcall({
-        sessionId: current.sessionId,
-        turnId: input.turnId ?? null,
         purpose: 'lab_iterate',
         systemPrompt: LAB_ITERATOR_SYSTEM_PROMPT,
         prompt: [
@@ -605,7 +573,6 @@ export function createLabService(deps: LabServiceDependencies) {
 
       try {
         const result = await runValidatedLabSubcall({
-          sessionId: lab.sessionId,
           purpose: 'lab_heal',
           systemPrompt: LAB_HEALER_SYSTEM_PROMPT,
           prompt: [

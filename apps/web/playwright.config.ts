@@ -42,7 +42,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // 页面初始化会读取 memory graph / sessions / token ledger；提供最小只读 API 桩，
+      // 页面初始化会读取 memory graph / sessions；提供最小只读 API 桩，
       // 让未显式 mock 的接口不再落到不存在的 127.0.0.1:3001 而返回 502。
       command: 'node e2e/stub-api.mjs',
       env: { ...childEnv, API_STUB_PORT: String(STUB_API_PORT) },

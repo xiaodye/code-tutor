@@ -23,7 +23,7 @@ function formatSse(events: Array<{ id: string; payload: unknown }>): string {
 }
 
 test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
-  test('switches from no-key demo to live Pi tutor, streams thinking + text + token usage, and switches back to demo', async ({
+  test('switches from no-key demo to live Pi tutor, streams thinking + text, and switches back to demo', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = collectBrowserErrors(page);
@@ -103,10 +103,6 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
           },
         },
         {
-          id: '1-4',
-          payload: { type: 'usage', inputTokens: 150, outputTokens: 50 },
-        },
-        {
           id: '1-5',
           payload: {
             type: 'turn_completed',
@@ -127,28 +123,6 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
       });
     });
 
-    // 登录后 Token 用量以服务端账本为准；真实后端会包含刚完成的这一回合
-    await page.route('**/api/observability/ledger', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          totalTokens: 200,
-          totalDurationMs: 300,
-          byScene: [
-            {
-              scene: 'tutor',
-              calls: 1,
-              inputTokens: 150,
-              outputTokens: 50,
-              totalTokens: 200,
-              totalDurationMs: 300,
-            },
-          ],
-        }),
-      });
-    });
-
     await page.goto('/app');
     await expectMermaidRendered(page);
 
@@ -164,16 +138,12 @@ test.describe('Issue 05: Model settings & live Pi streaming SSE chat', () => {
     await expect(page.getByTestId('session-sidebar')).toBeVisible();
     await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
 
-    // Send live Socratic prompt and verify thinking + text + token counter (inside Settings -> Status)
+    // Send live Socratic prompt and verify thinking + text
     await page.getByTestId('chat-input').fill('为什么 Dijkstra 不能处理负权边？');
     await page.getByTestId('chat-send-btn').click();
 
     await expect(page.getByTestId('chat-thinking-block')).toBeVisible();
     await expect(page.getByTestId('chat-messages')).toContainText('负权边');
-
-    await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
-    await expect(page.getByTestId('token-usage-stat')).toContainText('200 tokens');
 
     // Clear model config cleanly and fall back to read-only demo session
     await page.getByTestId('settings-tab-model').click();
