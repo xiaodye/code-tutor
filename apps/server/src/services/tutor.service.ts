@@ -14,10 +14,13 @@ import type {
 import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
 import type { Message, TextContent } from '@earendil-works/pi-ai';
 import { arr, num, obj, oneOf, opt, str, type Properties } from '@earendil-works/pi-schema';
-import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
-import type { PiStreamFnFactory } from '../agent/pi-stream.js';
-import { isIncompletePiStopReason } from '../agent/pi-stop-reason.js';
-import { TUTOR_SYSTEM_PROMPT } from '../prompts/index.js';
+import {
+  isIncompletePiStopReason,
+  resolvePiApiKey,
+  resolvePiModel,
+  type PiStreamFnFactory,
+} from '../agent/model/runtime.js';
+import { TUTOR_SYSTEM_PROMPT } from '../agent/prompts/index.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import {

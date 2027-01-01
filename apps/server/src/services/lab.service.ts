@@ -6,13 +6,13 @@ import type {
   ModelConfig,
   TutorSsePayload,
 } from '@warm-tutor/shared';
-import { runIndependentPiSubcall } from '../agent/independent-subcall.js';
-import type { PiStreamFnFactory } from '../agent/pi-stream.js';
+import type { PiStreamFnFactory } from '../agent/model/runtime.js';
+import { runIndependentPiSubcall } from '../agent/model/subcall.js';
 import {
   LAB_GENERATOR_SYSTEM_PROMPT,
   LAB_HEALER_SYSTEM_PROMPT,
   LAB_ITERATOR_SYSTEM_PROMPT,
-} from '../prompts/index.js';
+} from '../agent/prompts/index.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
 import { validateAndExtractLabHtml } from './lab-html-validator.js';
 

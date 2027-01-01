@@ -22,4 +22,4 @@ pnpm --filter @warm-tutor/server typecheck
 pnpm --filter @warm-tutor/server build
 ```
 
-生产构建会把 Markdown 复制到 `dist/prompts/`，运行时从同目录读取。
+生产构建会把 Markdown 复制到 `dist/agent/prompts/`，运行时从同目录读取。
