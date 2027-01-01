@@ -36,7 +36,7 @@ GitHub Actions (ubuntu-latest)
 
 ### 1. Mac Mini
 
-- Docker Desktop（Apple Silicon）、Node 22、Tailscale、`cloudflared` 均已安装并常驻。
+- Docker Desktop（Apple Silicon）、Node 22.19+（Pi 1.x 最低要求 `>=22.19.0`）、Tailscale、`cloudflared` 均已安装并常驻。
 - 登录用户需开启自动登录，`cloudflared` 以该用户的 LaunchAgent 运行。
 - 部署目录：
 

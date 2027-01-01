@@ -22,7 +22,7 @@ DeepTutor 是面向全学科、学术文档与多端生态的综合性平台，�
 | **交互式课件** | 单向生成 HTML 扔进 `iframe`，无操作状态回传，脚本报错易白屏 | **`window.TutorBridge` 双向通信协议**（静默快照 + 里程碑唤醒点拨）+ **Self-Healing 运行时自修复（2 次熔断）** + 按需内嵌同步高亮代码/伪代码面板 |
 | **资料与代码入口** | Docling/MinerU 重度 PDF 解析 + LightRAG/GraphRAG 向量库 | 舍弃重型 PDF/向量 RAG 与浏览器端迷你 IDE；轻度代码提问直接贴入对话，算法步骤与代码逻辑在交互课件画布旁同步对照 |
 | **学习记忆模型** | 偏文本摘要沉淀的分层轨迹（Trace Forest） | **PostgreSQL 递归 DAG（写前环检测）+ 标准 `ts-fsrs` 间隔重复算法**，可计算、可审查、可手动修正；图谱作为独立 Beta 模块按用户隔离 |
-| **Agent 编排** | 自研庞大 Python Runtime + 多专职 Agent | 基于极简 TypeScript **`pi-agent-core`**：单主 Agent + 独立 `pi-ai` 课件子调用（防长 HTML 污染上下文） |
+| **Agent 编排** | 自研庞大 Python Runtime + 多专职 Agent | 基于极简 TypeScript **`@earendil-works/pi-agent-core`** 与 Pi 1.x 原生 `Models` 运行时：单主 Agent + 独立 `@earendil-works/pi-ai` 课件子调用（防长 HTML 污染上下文） |
 | **流式与基础设施** | 自研 WebSocket 事件总线 + 偏本地单机模式 | **Hono + PostgreSQL + Redis**：Redis Stream 支撑 `Last-Event-ID` SSE 断线重放与 `AbortController` 优雅中断；BullMQ Worker 仅保留运行时骨架，当前不注册后台消费者 |
 | **前端与上手体验** | Next.js 多页面工作台，需配置模型后体验核心链路 | **TanStack Start + HeroUI v3 + Tailwind v4** 极简双舞台工作台（交互课件 / 记忆图谱 Beta）；内置 **6 套免 API Key 跨学科精品交互 Demo（计算机、金融、物理与天文）**，开箱即玩；登录后可获得按用户初始化的演示图谱（Beta） |
 
@@ -49,7 +49,7 @@ DeepTutor 是面向全学科、学术文档与多端生态的综合性平台，�
   - 沿前置依赖递归回溯薄弱根因当前尚未实现；图谱与私教回合完全解耦，也不在回合结束后自动写入。
 
 ### 3. 全栈工程收敛：极简 Pi 编排 + 生产级可恢复底座
-- **主链路与重任务解耦**：主对话使用单个 `pi-agent-core` 实例专注教学引导；耗时且大体积的交互课件由独立 `pi-ai` 子调用生成（仅返回精简元数据给主对话，彻底杜绝上千行 HTML 撑爆上下文）。知识图谱作为独立 Beta 模块保留，不与私教回合耦合，也没有后台自动写入任务。
+- **主链路与重任务解耦**：主对话使用单个 `@earendil-works/pi-agent-core` 实例专注教学引导；耗时且大体积的交互课件由独立 `@earendil-works/pi-ai` 子调用生成（仅返回精简元数据给主对话，彻底杜绝上千行 HTML 撑爆上下文）。两者共用同一个进程级 Pi 1.x `Models` 运行时，只注册 OpenAI、Anthropic、Google、DeepSeek 四个 Provider。知识图谱作为独立 Beta 模块保留，不与私教回合耦合，也没有后台自动写入任务。
 - **流式与恢复**：通过 **Redis Stream** 实现支持 `Last-Event-ID` 断线重放与 `AbortController` 优雅中断的结构化 SSE 总线；回合正文、工具调用与课件状态最终落入 PostgreSQL，服务端与 Worker 启动时自动应用待执行迁移。
 - **零门槛开源演示**：内置「Dijkstra/A\* 寻路实验」「Raft 选主与脑裂模拟器」「JS Event Loop 调度台」「复利增长与 72 法则」「简谐振动与阻尼」「地球自转、公转与四季成因」六套免 API Key 跨学科精品交互课件；登录后每个用户可按需初始化自己的演示图谱（Beta），克隆运行即可体验核心产品力。
 
