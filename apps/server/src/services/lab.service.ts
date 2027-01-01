@@ -13,6 +13,7 @@ import {
   type PiStreamFnFactory,
 } from '../agent/index.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
+import { ModelConfigError, type ModelConfigService } from './model-config.service.js';
 
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
 export const MAX_AUTO_LAB_REPAIRS = 2;
@@ -38,12 +39,34 @@ export type RegenerateLabResult =
 export interface LabServiceDependencies {
   /** 会话与课件 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
+  /** 解密当前用户的模型配置 */
+  modelConfigService: ModelConfigService;
   /** 按业务场景返回 pi-ai 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
   /** 课件生成与原地修改单次超时上限（毫秒，默认 90000） */
   labGenTimeoutMs?: number;
   /** 单次自修复超时上限（毫秒，默认 25000） */
   healTimeoutMs?: number;
+}
+
+/** 单次课件创建的生成要求与归属。 */
+interface LabCreationInput extends GenerateLabHtmlInput {
+  /** 所属学习会话 UUID */
+  sessionId: string;
+  /** 发起创建的助手回合 UUID */
+  turnId?: string | null;
+  /** 在活教材中的章节锚点，默认 lab */
+  sectionId?: string;
+}
+
+/** 生成操作统一持久化的状态字段。 */
+interface GeneratedLabPatch {
+  /** 通过校验的文档，或失败时的空字符串 */
+  html: string;
+  /** 生成最终状态 */
+  status: 'ready' | 'failed';
+  /** 失败原因；成功时清空旧错误 */
+  lastError: string | null;
 }
 
 /**
@@ -60,190 +83,114 @@ export function createLabService(deps: LabServiceDependencies) {
     healTimeoutMs: deps.healTimeoutMs,
   });
 
+  /**
+   * 生成并校验课件后统一写入成功或失败状态。
+   * @param input 课件要求、模型与取消信号
+   * @param save 写入新课件或更新已有课件
+   * @param skipAbortedCreation 同步创建中止时跳过新行写入
+   * @returns
+   */
+  async function generateAndSave(
+    input: GenerateLabHtmlInput,
+    save: (patch: GeneratedLabPatch) => Promise<InteractiveLab>,
+    skipAbortedCreation = false,
+  ): Promise<RegenerateLabResult> {
+    let html: string;
+    try {
+      const result = await labSubagent.generateHtml(input);
+      input.signal?.throwIfAborted();
+      if (!result.ok) throw new Error(result.message);
+      html = result.html;
+    } catch (err) {
+      if (skipAbortedCreation && input.signal?.aborted) throw err;
+      const reason = err instanceof Error ? err.message : String(err);
+      const lab = await save({ status: 'failed', html: '', lastError: reason });
+      return { ok: false, lab, error: reason };
+    }
+    const lab = await save({ status: 'ready', html, lastError: null });
+    return { ok: true, lab };
+  }
+
+  /**
+   * 写回占位或重试课件。生成成功时重置修复计数。
+   * @param id 已存在的课件 UUID
+   * @param patch 生成最终状态
+   * @returns
+   */
+  function saveGeneratedLab(id: string, patch: GeneratedLabPatch) {
+    return deps.sessionRepo.updateLab(id, {
+      ...patch,
+      ...(patch.status === 'ready' ? { repairCount: 0 } : {}),
+    });
+  }
+
   return {
     /**
-     * 先在数据库中创建处于 `generating` 状态的轻量占位交互课件记录（用于正文骨架卡即时渲染）。
-     * @param input 占位课件元信息与所属活教材章节 ID
-     * @returns
+     * 写入课件占位并立即启动生成任务，让导师继续当前回合。
+     * @param input 课件生成请求与回合取消信号
+     * @returns 供调用方发布占位及等待结果的任务句柄
      */
-    async createLabPlaceholder(input: {
-      sessionId: string;
-      turnId?: string | null;
-      sectionId: string;
-      title: string;
-      objective: string;
-      prompt: string;
-    }): Promise<InteractiveLab> {
-      return deps.sessionRepo.createLab({
-        sessionId: input.sessionId,
-        turnId: input.turnId ?? null,
-        sectionId: input.sectionId,
-        title: input.title,
-        objective: input.objective,
-        prompt: input.prompt,
+    async startBackgroundLab(input: LabCreationInput) {
+      const placeholder = await deps.sessionRepo.createLab({
+        ...input,
         html: '',
         status: 'generating',
         maxRepairs: MAX_AUTO_LAB_REPAIRS,
       });
+      const result = generateAndSave(input, (patch) =>
+        saveGeneratedLab(placeholder.id, patch),
+      ).catch((err: unknown) => ({
+        ok: false as const,
+        lab: placeholder,
+        error: err instanceof Error ? err.message : String(err),
+      }));
+      return { placeholder, result };
     },
 
     /**
-     * 在后台通过独立课件子 Agent 生成单文件 HTML，校验通过后更新占位记录；
-     * 失败时绝不写入残次 HTML，明确落库 `failed` 状态与可读原因。
-     * @param labId 占位课件 UUID
-     * @param input 生成需求、模型配置与可级联中止的 AbortSignal
-     * @returns
-     */
-    async populateLabPlaceholder(
-      labId: string,
-      input: GenerateLabHtmlInput,
-    ): Promise<InteractiveLab> {
-      try {
-        const result = await labSubagent.generateHtml(input);
-        if (!result.ok) {
-          throw new Error(result.message);
-        }
-
-        return await deps.sessionRepo.replaceLabHtml({
-          labId,
-          html: result.html,
-        });
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        await deps.sessionRepo
-          .updateLab(labId, { status: 'failed', html: '', lastError: reason })
-          .catch(() => null);
-        throw err;
-      }
-    },
-
-    /**
-     * 通过独立课件子 Agent 生成单文件交互课件并持久化到 PostgreSQL。
-     * 校验失败时落库为 `failed`（`html` 为空）以阻止残次页面进入沙箱，供用户点击「重新生成」。
+     * 同步生成课件。生成失败时保存原因并返回可重试的课件记录。
      * @param input 课件生成请求上下文与教学目标
      * @returns
      */
-    async generateLab(input: {
-      sessionId: string;
-      turnId?: string | null;
-      sectionId?: string;
-      title: string;
-      objective: string;
-      prompt: string;
-      modelConfig: ModelConfig;
-      signal?: AbortSignal;
-    }): Promise<InteractiveLab> {
-      /**
-       * 将生成失败的交互课件持久化为 `failed` 态（`html` 留空以阻止残次页面进入沙箱）。
-       * @param reason 可读失败原因
-       * @returns
-       */
-      const persistFailedLab = async (reason: string): Promise<InteractiveLab> => {
-        const failedLab = await deps.sessionRepo.createLab({
-          sessionId: input.sessionId,
-          turnId: input.turnId ?? null,
-          sectionId: input.sectionId ?? 'lab',
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
-          html: '',
-          status: 'failed',
-          maxRepairs: MAX_AUTO_LAB_REPAIRS,
-        });
-        return deps.sessionRepo.updateLab(failedLab.id, {
-          status: 'failed',
-          html: '',
-          lastError: reason,
-        });
-      };
-
-      try {
-        const result = await labSubagent.generateHtml({
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
-          modelConfig: input.modelConfig,
-          signal: input.signal,
-        });
-
-        if (!result.ok) {
-          return persistFailedLab(result.message);
-        }
-
-        return deps.sessionRepo.createLab({
-          sessionId: input.sessionId,
-          turnId: input.turnId ?? null,
-          sectionId: input.sectionId ?? 'lab',
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
-          html: result.html,
-          maxRepairs: MAX_AUTO_LAB_REPAIRS,
-        });
-      } catch (err) {
-        if (input.signal?.aborted) {
-          throw err;
-        }
-        const reason = err instanceof Error ? err.message : String(err);
-        return persistFailedLab(reason);
-      }
+    async generateLab(input: LabCreationInput): Promise<InteractiveLab> {
+      const { lab } = await generateAndSave(
+        input,
+        (patch) =>
+          deps.sessionRepo.createLab({
+            ...input,
+            ...patch,
+            maxRepairs: MAX_AUTO_LAB_REPAIRS,
+          }),
+        true,
+      );
+      return lab;
     },
 
     /**
-     * 按课件保存的原始标题、教学目标与需求重新触发独立子 Agent 生成流程。
-     * 成功时覆盖 HTML 并重置为 `ready` 与 `repairCount = 0`；失败时保持 `html` 为空并标记 `failed`。
-     * @param labId 目标交互式课件 UUID
-     * @param modelConfig 当前使用的模型配置
-     * @param signal 可选外部中止信号
-     * @param userId 可选当前登录用户 UUID（用于归属校验）
+     * 校验课件归属后，用保存的要求和当前用户配置重新生成。
+     * @param labId 目标课件 UUID
+     * @param userId 当前登录用户 UUID
+     * @param signal 请求取消信号
      * @returns
      */
     async regenerateLab(
       labId: string,
-      modelConfig: ModelConfig,
+      userId: string,
       signal?: AbortSignal,
-      userId?: string,
     ): Promise<RegenerateLabResult> {
       const current = await deps.sessionRepo.getLabById(labId, userId);
       if (!current) throw new LabNotFoundError(labId);
-
-      await deps.sessionRepo.updateLab(labId, {
-        status: 'generating',
-        lastError: null,
-      });
-
-      try {
-        const result = await labSubagent.generateHtml({
-          title: current.title,
-          objective: current.objective,
-          prompt: current.prompt,
-          modelConfig,
-          signal,
-        });
-
-        if (!result.ok) {
-          const failedLab = await deps.sessionRepo.updateLab(labId, {
-            status: 'failed',
-            html: '',
-            lastError: result.message,
-          });
-          return { ok: false, lab: failedLab, error: result.message };
-        }
-
-        const readyLab = await deps.sessionRepo.replaceLabHtml({
-          labId,
-          html: result.html,
-        });
-        return { ok: true, lab: readyLab };
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        const failedLab = await deps.sessionRepo.updateLab(labId, {
-          status: 'failed',
-          html: '',
-          lastError: reason,
-        });
-        return { ok: false, lab: failedLab, error: reason };
+      const modelConfig = await deps.modelConfigService.getDecryptedConfig(userId);
+      if (!modelConfig) {
+        throw new ModelConfigError(
+          'MODEL_CONFIG_REQUIRED',
+          '请先在设置中配置大模型后再重新生成课件',
+        );
       }
+      await deps.sessionRepo.updateLab(labId, { status: 'generating', lastError: null });
+      return generateAndSave({ ...current, modelConfig, signal }, (patch) =>
+        saveGeneratedLab(labId, patch),
+      );
     },
 
     /**

@@ -11,7 +11,7 @@ import { requireAuth, type AuthVariables } from '../middleware/auth.js';
 import { formatSseFrame } from '../redis/sse-bus.js';
 import { LabNotFoundError } from '../repositories/session.repository.js';
 import type { LabService } from '../services/lab.service.js';
-import type { ModelConfigService } from '../services/model-config.service.js';
+import { ModelConfigError, type ModelConfigService } from '../services/model-config.service.js';
 
 const UuidParamSchema = z.string().uuid();
 
@@ -67,24 +67,7 @@ export function createLabRoutes(labService: LabService, modelConfigService: Mode
       return c.json({ code: 'INVALID_LAB_ID', message: '课件 ID 必须为合法 UUID。' }, 400);
     }
     try {
-      await labService.getLab(id, user.id);
-    } catch (err) {
-      if (err instanceof LabNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
-      }
-      throw err;
-    }
-
-    const modelConfig = await modelConfigService.getDecryptedConfig(user.id);
-    if (!modelConfig) {
-      return c.json(
-        { code: 'MODEL_CONFIG_REQUIRED', message: '请先在设置中配置大模型后再重新生成课件' },
-        400,
-      );
-    }
-
-    try {
-      const result = await labService.regenerateLab(id, modelConfig, c.req.raw.signal, user.id);
+      const result = await labService.regenerateLab(id, user.id, c.req.raw.signal);
       if (!result.ok) {
         return c.json(
           {
@@ -99,6 +82,9 @@ export function createLabRoutes(labService: LabService, modelConfigService: Mode
     } catch (err) {
       if (err instanceof LabNotFoundError) {
         return c.json({ code: err.code, message: err.message }, 404);
+      }
+      if (err instanceof ModelConfigError) {
+        return c.json({ code: err.code, message: err.message }, err.status);
       }
       throw err;
     }

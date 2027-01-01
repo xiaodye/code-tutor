@@ -128,6 +128,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
     turnId: input.turnId,
     modelConfig: input.modelConfig,
     getActiveLabId: () => activeLabId,
+    turnSignal: turnAbortController.signal,
     labService: input.labService,
     lessonRepo: input.lessonRepo,
     researchService: input.researchService,
@@ -135,11 +136,11 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   const toolLabels = new Map(tools.map((tool) => [tool.name, tool.label]));
 
   /**
-   * 推送占位课件创建事件并在后台拉起独立课件填充任务，把结果、变更定位卡或失败状态汇入同一事件流。
+   * 推送占位课件创建事件并订阅已经启动的课件生成任务，把结果、变更定位卡或失败状态汇入同一事件流。
    * @param toolCallId 触发占位创建的工具调用标识
    * @param spec 占位课件与变更卡摘要规格
    */
-  const launchBackgroundLab = (toolCallId: string, spec: TutorBackgroundLabSpec) => {
+  const forwardBackgroundLab = (toolCallId: string, spec: TutorBackgroundLabSpec) => {
     const { placeholder } = spec;
     activeLabId = placeholder.id;
     if (!turnAbortController.signal.aborted) {
@@ -149,37 +150,9 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       });
     }
 
-    // 即便已触发中止，仍通过 populateLabPlaceholder 传入已中止信号以复用既有失败落库路径，避免占位记录永久滞留 generating
-    const task = input.labService
-      .populateLabPlaceholder(placeholder.id, {
-        title: placeholder.title,
-        objective: placeholder.objective,
-        prompt: placeholder.prompt,
-        modelConfig: input.modelConfig,
-        signal: turnAbortController.signal,
-      })
-      .then((readyLab) => {
-        if (turnAbortController.signal.aborted) return;
-        activeLabId = readyLab.id;
-        queue.push({
-          type: 'lab_generated',
-          lab: readyLab,
-        });
-        queue.push({
-          type: 'lesson_change_card',
-          card: {
-            cardId: `card-${toolCallId}-${spec.cardIdSuffix}`,
-            targetType: 'lab',
-            sectionId: readyLab.sectionId,
-            labId: readyLab.id,
-            summary: spec.readySummary,
-            changeKind: 'created',
-          },
-        });
-      })
-      .catch((err) => {
-        if (turnAbortController.signal.aborted) return;
-        const reason = err instanceof Error ? err.message : String(err);
+    const task = spec.result.then((result) => {
+      if (turnAbortController.signal.aborted) return;
+      if (!result.ok) {
         queue.push({
           type: 'lab_healing_status',
           labId: placeholder.id,
@@ -187,9 +160,25 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           attempt: 0,
           maxAttempts: placeholder.maxRepairs,
           circuitBroken: false,
-          message: `交互式课件后台构建失败：${reason}`,
+          message: '交互式课件后台构建失败：' + result.error,
         });
+        return;
+      }
+      const readyLab = result.lab;
+      activeLabId = readyLab.id;
+      queue.push({ type: 'lab_generated', lab: readyLab });
+      queue.push({
+        type: 'lesson_change_card',
+        card: {
+          cardId: ['card', toolCallId, spec.cardIdSuffix].join('-'),
+          targetType: 'lab',
+          sectionId: readyLab.sectionId,
+          labId: readyLab.id,
+          summary: spec.readySummary,
+          changeKind: 'created',
+        },
       });
+    });
 
     backgroundLabTasks.push(task);
   };
@@ -337,7 +326,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
               });
             }
             if (details.backgroundLab) {
-              launchBackgroundLab(event.toolCallId, details.backgroundLab);
+              forwardBackgroundLab(event.toolCallId, details.backgroundLab);
             }
             if (details.researchStep) {
               queue.push({
@@ -386,6 +375,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       }
 
       if (isIncompletePiStopReason(stopReason)) {
+        await Promise.allSettled(backgroundLabTasks);
         const errMessage =
           (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
           agent.state.errorMessage ||
@@ -417,6 +407,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         }
         queue.push({ type: 'turn_aborted' });
       } else {
+        await Promise.allSettled(backgroundLabTasks);
         const message = err instanceof Error ? err.message : String(err);
         queue.push({
           type: 'error',

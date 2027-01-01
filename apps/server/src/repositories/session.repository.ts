@@ -470,6 +470,7 @@ export function createSessionRepository(database: DatabaseClient) {
       html: string;
       status?: InteractiveLabStatus;
       maxRepairs?: number;
+      lastError?: string | null;
     }): Promise<InteractiveLab> {
       return db.transaction(async (tx) => {
         const [inserted] = await tx
@@ -484,6 +485,7 @@ export function createSessionRepository(database: DatabaseClient) {
             html: input.html,
             maxRepairs: input.maxRepairs ?? 2,
             status: input.status ?? 'ready',
+            lastError: input.lastError ?? null,
           })
           .returning();
         if (!inserted) throw new Error('Failed to create interactive lab');

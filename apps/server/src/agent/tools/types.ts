@@ -25,16 +25,18 @@ export interface TutorToolContext {
   getActiveLabId: () => string | null;
   /** 交互课件持久化与独立子管线服务 */
   labService: LabService;
+  /** 随回合取消后台课件生成 */
+  turnSignal?: AbortSignal;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
   /** 可选自主联网调研服务 */
   researchService?: ResearchService;
 }
 
-/** 需要由主对话 Agent 在后台异步填充的占位交互课件规格 */
-export interface TutorBackgroundLabSpec {
-  /** 已写入 PostgreSQL 且处于 `generating` 状态的轻量占位课件 */
-  placeholder: InteractiveLab;
+/** 已启动的后台课件任务与事件元数据 */
+export interface TutorBackgroundLabSpec extends Awaited<
+  ReturnType<LabService['startBackgroundLab']>
+> {
   /** 生成就绪后构建变更定位卡 ID 时使用的后缀标识 */
   cardIdSuffix: string;
   /** 后台课件生成就绪后展示在变更定位卡中的摘要文案 */

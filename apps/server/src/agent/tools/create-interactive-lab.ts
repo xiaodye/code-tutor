@@ -13,8 +13,7 @@ const createInteractiveLabParams = openToolObject({
 });
 
 /**
- * 创建 `create_interactive_lab` 原生 Pi 工具：仅负责在目标章节写入 `generating` 占位课件记录，
- * 通过 `details.backgroundLab` 交由主对话 Agent 在后台异步拉起独立子调用填充 HTML。
+ * 创建章节课件占位，启动后台生成并返回精简的课件元数据。
  * @param ctx 私教工具精简领域依赖上下文
  * @returns
  */
@@ -33,15 +32,18 @@ export function createCreateInteractiveLabTool(
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
       }
-      const placeholder = await ctx.labService.createLabPlaceholder({
+      const backgroundLab = await ctx.labService.startBackgroundLab({
         sessionId: ctx.sessionId,
         turnId: ctx.turnId,
         sectionId: params.sectionId,
         title: params.title,
         objective: params.objective,
         prompt: params.prompt,
+        modelConfig: ctx.modelConfig,
+        signal: ctx.turnSignal ?? signal,
       });
 
+      const { placeholder } = backgroundLab;
       return {
         content: [
           {
@@ -58,7 +60,7 @@ export function createCreateInteractiveLabTool(
         details: {
           summary: `已新增交互式课件「${placeholder.title}」`,
           backgroundLab: {
-            placeholder,
+            ...backgroundLab,
             cardIdSuffix: 'new-lab',
             readySummary: `已在 §${placeholder.sectionId} 新增交互式课件「${placeholder.title}」`,
           },
