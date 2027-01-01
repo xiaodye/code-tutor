@@ -12,7 +12,7 @@ import {
   LAB_GENERATOR_SYSTEM_PROMPT,
   LAB_HEALER_SYSTEM_PROMPT,
   LAB_ITERATOR_SYSTEM_PROMPT,
-} from '../prompts/lab-system-prompts.js';
+} from '../prompts/index.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
 import { validateAndExtractLabHtml } from './lab-html-validator.js';
 

@@ -15,7 +15,7 @@ import { Agent, type AgentTool } from '@mariozechner/pi-agent-core';
 import { Type, type Message, type TextContent } from '@mariozechner/pi-ai';
 import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
-import { TUTOR_SYSTEM_PROMPT } from '../prompts/tutor-system-prompt.js';
+import { TUTOR_SYSTEM_PROMPT } from '../prompts/index.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import {

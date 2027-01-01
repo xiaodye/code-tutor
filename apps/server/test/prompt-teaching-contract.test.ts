@@ -3,10 +3,10 @@ import {
   LAB_GENERATOR_SYSTEM_PROMPT,
   LAB_HEALER_SYSTEM_PROMPT,
   LAB_ITERATOR_SYSTEM_PROMPT,
-} from '../src/prompts/lab-system-prompts.js';
-import { LAB_VISUAL_DESIGN_SPEC } from '../src/prompts/lab-visual-design-spec.js';
-import { QUIZ_DESIGN_RULES } from '../src/prompts/quiz-design-rules.js';
-import { TUTOR_SYSTEM_PROMPT } from '../src/prompts/tutor-system-prompt.js';
+  LAB_VISUAL_DESIGN_SPEC,
+  QUIZ_DESIGN_RULES,
+  TUTOR_SYSTEM_PROMPT,
+} from '../src/prompts/index.js';
 
 describe('tutor system prompt teaching contract', () => {
   it('keeps content routing, research tools and the 2D-first architecture constraints', () => {
@@ -80,6 +80,17 @@ describe('lab system prompt teaching contract', () => {
       LAB_HEALER_SYSTEM_PROMPT,
     ]) {
       expect(prompt).toContain(LAB_VISUAL_DESIGN_SPEC);
+    }
+  });
+
+  it('resolves every Markdown fragment placeholder before the prompt reaches the model', () => {
+    for (const prompt of [
+      TUTOR_SYSTEM_PROMPT,
+      LAB_GENERATOR_SYSTEM_PROMPT,
+      LAB_ITERATOR_SYSTEM_PROMPT,
+      LAB_HEALER_SYSTEM_PROMPT,
+    ]) {
+      expect(prompt).not.toContain('{{');
     }
   });
 });
