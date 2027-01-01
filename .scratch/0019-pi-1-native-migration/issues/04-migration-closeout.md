@@ -4,11 +4,15 @@
 
 **Blocked by:** 02: Pi 1.x 原生运行时迁移：移除旧 scope 与兼容入口；03: 工具 schema 迁到 Pi 原生 schema，移除 TypeBox
 
-**Status:** ready-for-agent
+**Status:** blocked
 
-- [ ] 当前 README 与架构说明反映 `@earendil-works` 1.x 运行库、Pi 1.x 原生模型运行时和 Node `>=22.19.0` 要求
-- [ ] 当前产品文档不再把 Ollama 描述为受支持选项，不再出现旧 `gemini → google` 名称映射、旧 Pi scope 或兼容入口说明
-- [ ] 依赖审计确认没有 `@mariozechner/*`、Pi 兼容入口、TypeBox 或未使用的 Pi marketplace 包；锁文件反映最终依赖
-- [ ] 仓库级 lint、格式检查、类型检查与测试全部通过
+- [x] 当前 README 与架构说明反映 `@earendil-works` 1.x 运行库、Pi 1.x 原生模型运行时和 Node `>=22.19.0` 要求
+- [x] 当前产品文档不再把 Ollama 描述为受支持选项，不再出现旧 `gemini → google` 名称映射、旧 Pi scope 或兼容入口说明
+- [x] 依赖审计确认没有 `@mariozechner/*`、Pi 兼容入口、TypeBox 或未使用的 Pi marketplace 包；锁文件反映最终依赖
+- [x] 仓库级 lint、格式检查、类型检查与测试全部通过
 - [ ] 使用真实 API Key 对 OpenAI、Anthropic、Google（Gemini）、DeepSeek 四种 Provider 各完成一次文本流与至少一次工具调用冒烟验证，结果记录在交付说明中
-- [ ] 确认没有新增数据库迁移、没有改写历史会话为 Pi 消息格式，已有会话仍可加载并继续对话
+- [x] 确认没有新增数据库迁移、没有改写历史会话为 Pi 消息格式，已有会话仍可加载并继续对话
+
+## Comments
+
+- 2027-01-02: 文档、依赖审计、全量静态检查、shared/server 测试与 Playwright E2E 已完成；真实 Provider 冒烟待具备凭据的维护者补做。当前环境未配置 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY` 与 `DEEPSEEK_API_KEY`，因此尚未记录四家 Provider 的文本流与工具调用结果。
