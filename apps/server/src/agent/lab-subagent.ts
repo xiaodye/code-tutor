@@ -41,13 +41,13 @@ export interface LabSubagentDependencies {
   healTimeoutMs?: number;
 }
 
-/** 交互课件首次生成或重新生成的子调用入参 */
-export interface GenerateLabHtmlInput {
+/** 交互课件独立子调用共用的基础输入参数 */
+export interface LabSubcallBaseInput {
   /** 课件标题 */
   title: string;
-  /** 核心教学目标 */
+  /** 核心或原始教学目标 */
   objective: string;
-  /** 交互参数与可视化细节要求 */
+  /** 交互参数与可视化需求说明 */
   prompt: string;
   /** 模型提供商、名称与解密后的 API Key */
   modelConfig: ModelConfig;
@@ -55,40 +55,23 @@ export interface GenerateLabHtmlInput {
   signal?: AbortSignal;
 }
 
+/** 交互课件首次生成或重新生成的子调用入参 */
+export type GenerateLabHtmlInput = LabSubcallBaseInput;
+
 /** 交互课件原地增量迭代的子调用入参 */
-export interface IterateLabHtmlInput {
-  /** 课件标题 */
-  title: string;
-  /** 原始教学目标 */
-  objective: string;
-  /** 原始需求说明 */
-  prompt: string;
+export interface IterateLabHtmlInput extends LabSubcallBaseInput {
   /** 本次原地增量修改指令 */
   instruction: string;
   /** 当前已持久化的可用单文件 HTML 源码 */
   currentHtml: string;
-  /** 模型提供商、名称与解密后的 API Key */
-  modelConfig: ModelConfig;
-  /** 可选外部中止信号 */
-  signal?: AbortSignal;
 }
 
 /** 交互课件 Self-Healing 自修复的子调用入参 */
-export interface HealLabHtmlInput {
-  /** 课件标题 */
-  title: string;
-  /** 原始教学目标 */
-  objective: string;
-  /** 原始需求说明 */
-  prompt: string;
+export interface HealLabHtmlInput extends LabSubcallBaseInput {
   /** 汇总后的运行时错误消息与堆栈 */
   errorDetail: string;
   /** 当前存在运行时错误的单文件 HTML 源码 */
   currentHtml: string;
-  /** 模型提供商、名称与解密后的 API Key */
-  modelConfig: ModelConfig;
-  /** 可选外部中止信号 */
-  signal?: AbortSignal;
 }
 
 /**

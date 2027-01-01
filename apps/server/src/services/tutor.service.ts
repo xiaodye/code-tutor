@@ -47,6 +47,141 @@ interface ActiveTurnHandle {
 export function createTutorService(deps: TutorServiceDependencies) {
   const activeTurns = new Map<string, ActiveTurnHandle>();
 
+  /**
+   * 内部消费主私教 Agent 单一事件流，在唯一一处完成状态归并、回合持久化与写入 Redis SSE 总线。
+   * @param ctx 回合执行上下文
+   * @returns
+   */
+  const executeAgentTurn = async (ctx: {
+    sessionId: string;
+    turnId: string;
+    userTurnId: string;
+    historyTurns: TurnRecord[];
+    historyLabsSummary: string[];
+    userContent: string;
+    input: CreateTurnInput & { modelConfig: ModelConfig };
+    latestSnapshot: BridgeSnapshot | null;
+    effectiveLabId: string | null;
+  }): Promise<void> => {
+    const { sessionId, turnId, userTurnId, input } = ctx;
+    const turnAbortController = new AbortController();
+    let accumulatedText = '';
+    let accumulatedThinking = '';
+    let latestLabId: string | null = ctx.effectiveLabId;
+    const toolCalls: TurnToolCallRecord[] = [];
+    const researchSteps: ResearchStepRecord[] = [];
+    const changeCards: LessonChangeCard[] = [];
+    let terminalPersisted = false;
+
+    activeTurns.set(turnId, {
+      sessionId,
+      abort: () => turnAbortController.abort(),
+    });
+
+    const persistTurnUpdate = (
+      status: 'completed' | 'aborted' | 'error',
+      labId: string | null = latestLabId,
+    ) =>
+      deps.sessionRepo
+        .updateTurn(turnId, {
+          content: accumulatedText,
+          thinking: accumulatedThinking,
+          status,
+          toolCalls,
+          researchSteps,
+          changeCards,
+          labId,
+        })
+        .catch(() => null);
+
+    try {
+      const stream = runTutorAgent({
+        sessionId,
+        turnId,
+        userTurnId,
+        historyTurns: ctx.historyTurns,
+        historyLabsSummary: ctx.historyLabsSummary,
+        userContent: ctx.userContent,
+        modelConfig: input.modelConfig,
+        latestSnapshot: ctx.latestSnapshot,
+        effectiveLabId: ctx.effectiveLabId,
+        sectionId: input.sectionId,
+        milestone: input.milestone,
+        selectionQuote: input.selectionQuote,
+        detectedUrls: extractUrlsFromText(ctx.userContent),
+        streamFnFactory: deps.streamFnFactory,
+        labService: deps.labService,
+        lessonRepo: deps.lessonRepo,
+        researchService: deps.researchService,
+        signal: turnAbortController.signal,
+      });
+
+      for await (const payload of stream) {
+        if (payload.type === 'thinking_delta') {
+          accumulatedThinking += payload.delta;
+        } else if (payload.type === 'text_delta') {
+          accumulatedText += payload.delta;
+        } else if (payload.type === 'tool_end') {
+          toolCalls.push({
+            toolCallId: payload.toolCallId,
+            toolName: payload.toolName,
+            summary: payload.summary,
+            isError: payload.isError,
+          });
+        } else if (payload.type === 'research_step') {
+          const idx = researchSteps.findIndex((item) => item.stepId === payload.step.stepId);
+          if (idx >= 0) {
+            researchSteps[idx] = payload.step;
+          } else {
+            researchSteps.push(payload.step);
+          }
+        } else if (payload.type === 'lesson_change_card') {
+          changeCards.push(payload.card);
+        } else if (
+          payload.type === 'lab_placeholder_created' ||
+          payload.type === 'lab_generated' ||
+          payload.type === 'lab_updated'
+        ) {
+          latestLabId = payload.lab.id;
+        } else if (payload.type === 'turn_completed') {
+          // 正常完成时以 Agent 终态事件为单一真相源，本地增量累加仅作为中止/异常时的回退副本
+          accumulatedText = payload.text;
+          accumulatedThinking = payload.thinking;
+          latestLabId = payload.labId;
+          terminalPersisted = true;
+          await persistTurnUpdate('completed', payload.labId);
+        } else if (payload.type === 'turn_aborted') {
+          terminalPersisted = true;
+          await persistTurnUpdate('aborted', latestLabId);
+        } else if (payload.type === 'error') {
+          terminalPersisted = true;
+          await persistTurnUpdate('error', latestLabId);
+        }
+
+        await deps.sseBus.publish(turnId, sessionId, payload);
+      }
+    } catch (err) {
+      if (!terminalPersisted) {
+        const aborted = turnAbortController.signal.aborted;
+        await persistTurnUpdate(aborted ? 'aborted' : 'error', latestLabId);
+        await deps.sseBus.publish(
+          turnId,
+          sessionId,
+          aborted
+            ? { type: 'turn_aborted', turnId, partialText: accumulatedText }
+            : {
+                type: 'error',
+                code: 'TUTOR_EXECUTION_ERROR',
+                message: err instanceof Error ? err.message : String(err),
+              },
+        );
+      }
+    } finally {
+      activeTurns.delete(turnId);
+      deps.sseBus.markFinished(turnId);
+    }
+  };
+
   return {
     /**
      * 启动一轮实时私教流式对话（或课件里程碑主动点拨）：
@@ -124,7 +259,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         (lab) =>
           `labId=${lab.id} sectionId=${lab.sectionId} title="${lab.title}" status=${lab.status}`,
       );
-      void this.executeAgentTurn({
+      void executeAgentTurn({
         sessionId,
         turnId,
         userTurnId: userTurn.id,
@@ -186,137 +321,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
         }
       }
       return abortedCount;
-    },
-
-    /**
-     * 内部消费主私教 Agent 单一事件流，在唯一一处完成状态归并、回合持久化与写入 Redis SSE 总线。
-     * @param ctx 回合执行上下文
-     */
-    async executeAgentTurn(ctx: {
-      sessionId: string;
-      turnId: string;
-      userTurnId: string;
-      historyTurns: TurnRecord[];
-      historyLabsSummary: string[];
-      userContent: string;
-      input: CreateTurnInput & { modelConfig: ModelConfig };
-      latestSnapshot: BridgeSnapshot | null;
-      effectiveLabId: string | null;
-    }): Promise<void> {
-      const { sessionId, turnId, userTurnId, input } = ctx;
-      const turnAbortController = new AbortController();
-      let accumulatedText = '';
-      let accumulatedThinking = '';
-      let latestLabId: string | null = ctx.effectiveLabId;
-      const toolCalls: TurnToolCallRecord[] = [];
-      const researchSteps: ResearchStepRecord[] = [];
-      const changeCards: LessonChangeCard[] = [];
-      let terminalPersisted = false;
-
-      activeTurns.set(turnId, {
-        sessionId,
-        abort: () => turnAbortController.abort(),
-      });
-
-      const persistTurnUpdate = (
-        status: 'completed' | 'aborted' | 'error',
-        labId: string | null = latestLabId,
-      ) =>
-        deps.sessionRepo
-          .updateTurn(turnId, {
-            content: accumulatedText,
-            thinking: accumulatedThinking,
-            status,
-            toolCalls,
-            researchSteps,
-            changeCards,
-            labId,
-          })
-          .catch(() => null);
-
-      try {
-        const stream = runTutorAgent({
-          sessionId,
-          turnId,
-          userTurnId,
-          historyTurns: ctx.historyTurns,
-          historyLabsSummary: ctx.historyLabsSummary,
-          userContent: ctx.userContent,
-          modelConfig: input.modelConfig,
-          latestSnapshot: ctx.latestSnapshot,
-          effectiveLabId: ctx.effectiveLabId,
-          sectionId: input.sectionId,
-          milestone: input.milestone,
-          selectionQuote: input.selectionQuote,
-          detectedUrls: extractUrlsFromText(ctx.userContent),
-          streamFnFactory: deps.streamFnFactory,
-          labService: deps.labService,
-          lessonRepo: deps.lessonRepo,
-          researchService: deps.researchService,
-          signal: turnAbortController.signal,
-        });
-
-        for await (const payload of stream) {
-          if (payload.type === 'thinking_delta') {
-            accumulatedThinking += payload.delta;
-          } else if (payload.type === 'text_delta') {
-            accumulatedText += payload.delta;
-          } else if (payload.type === 'tool_end') {
-            toolCalls.push({
-              toolCallId: payload.toolCallId,
-              toolName: payload.toolName,
-              summary: payload.summary,
-              isError: payload.isError,
-            });
-          } else if (payload.type === 'research_step') {
-            const idx = researchSteps.findIndex((item) => item.stepId === payload.step.stepId);
-            if (idx >= 0) {
-              researchSteps[idx] = payload.step;
-            } else {
-              researchSteps.push(payload.step);
-            }
-          } else if (payload.type === 'lesson_change_card') {
-            changeCards.push(payload.card);
-          } else if (
-            payload.type === 'lab_placeholder_created' ||
-            payload.type === 'lab_generated' ||
-            payload.type === 'lab_updated'
-          ) {
-            latestLabId = payload.lab.id;
-          } else if (payload.type === 'turn_completed') {
-            latestLabId = payload.labId;
-            terminalPersisted = true;
-            await persistTurnUpdate('completed', payload.labId);
-          } else if (payload.type === 'turn_aborted') {
-            terminalPersisted = true;
-            await persistTurnUpdate('aborted', latestLabId);
-          } else if (payload.type === 'error') {
-            terminalPersisted = true;
-            await persistTurnUpdate('error', latestLabId);
-          }
-
-          await deps.sseBus.publish(turnId, sessionId, payload);
-        }
-      } catch (err) {
-        if (!terminalPersisted) {
-          const aborted = turnAbortController.signal.aborted;
-          await persistTurnUpdate(aborted ? 'aborted' : 'error', latestLabId);
-          await deps.sseBus.publish(
-            turnId,
-            sessionId,
-            aborted
-              ? { type: 'turn_aborted', turnId, partialText: accumulatedText }
-              : {
-                  type: 'error',
-                  code: 'TUTOR_EXECUTION_ERROR',
-                  message: err instanceof Error ? err.message : String(err),
-                },
-          );
-        }
-      } finally {
-        activeTurns.delete(turnId);
-        deps.sseBus.markFinished(turnId);
-      }
     },
   };
 }

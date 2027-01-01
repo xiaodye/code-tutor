@@ -29,7 +29,10 @@ export function createCreateInteractiveLabTool(
     parameters: createInteractiveLabParams,
     executionMode: 'sequential',
     replay: 'never',
-    async execute(_toolCallId, params) {
+    async execute(_toolCallId, params, signal) {
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
       const placeholder = await ctx.labService.createLabPlaceholder({
         sessionId: ctx.sessionId,
         turnId: ctx.turnId,

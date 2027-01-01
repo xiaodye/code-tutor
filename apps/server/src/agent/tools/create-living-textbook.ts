@@ -1,9 +1,10 @@
-import type { LessonCitation, LessonSection } from '@warm-tutor/shared';
+import type { LessonSection } from '@warm-tutor/shared';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { arr, oneOf, opt, str } from '@earendil-works/pi-schema';
 import type { LessonRepository } from '../../repositories/lesson.repository.js';
 import {
   lessonCitationSchema,
+  normalizeLessonCitations,
   openToolObject,
   type TutorToolContext,
   type TutorToolDetails,
@@ -61,13 +62,7 @@ export function createCreateLivingTextbookTool(
         level: sec.level ?? 2,
         markdown: sec.markdown,
       }));
-      const normalizedCitations: LessonCitation[] = (params.citations ?? []).map((cit) => ({
-        index: Math.max(1, Math.round(cit.index)),
-        title: cit.title,
-        url: cit.url,
-        domain: cit.domain,
-        ...(cit.snippet ? { snippet: cit.snippet } : {}),
-      }));
+      const normalizedCitations = normalizeLessonCitations(params.citations ?? []);
 
       // 持久化活教材主文档（即便后续课件被中止也完整保留已生成教材）
       const affectedSectionIds = normalizedSections.map((s) => s.sectionId);

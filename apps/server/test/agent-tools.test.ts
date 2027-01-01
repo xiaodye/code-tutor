@@ -1,13 +1,20 @@
-import type { InteractiveLab, LessonDocument, ModelConfig } from '@warm-tutor/shared';
+import type {
+  InteractiveLab,
+  LessonDocument,
+  ModelConfig,
+  TutorSsePayload,
+} from '@warm-tutor/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createTutorTools,
+  runTutorAgent,
   type TutorToolContext,
   type TutorToolDetails,
 } from '../src/agent/index.js';
 import type { LessonRepository } from '../src/repositories/lesson.repository.js';
 import type { LabService } from '../src/services/lab.service.js';
 import type { ResearchService } from '../src/services/research.service.js';
+import { createFakePiStream } from './fake-pi-stream.js';
 
 const MODEL_CONFIG: ModelConfig = {
   provider: 'openai',
@@ -279,5 +286,225 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
     expect(lessonDetails.lessonStreamFinal?.sections).toHaveLength(1);
     expect(lessonDetails.changeCard?.targetType).toBe('lesson');
     expect(lessonDetails.summary).toContain('二分查找与循环不变量');
+  });
+
+  it('aborts create_interactive_lab before creating a placeholder when signal is already aborted', async () => {
+    const ctx = createStubContext();
+    const createLabTool = createTutorTools(ctx).find((t) => t.name === 'create_interactive_lab')!;
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      createLabTool.execute(
+        'tc-aborted-lab',
+        {
+          sectionId: 'invariant',
+          title: '不应落库的占位课件',
+          objective: '验证前置中止检查',
+          prompt: 'aborted lab',
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow('Aborted');
+    expect(ctx.labService.createLabPlaceholder).not.toHaveBeenCalled();
+  });
+
+  it('normalizes citations consistently in create_living_textbook and patch_living_textbook', async () => {
+    const localLessonRepo = {
+      saveLesson: vi.fn(async () => makeFakeLesson()),
+      patchLesson: vi.fn(async () => ({
+        lesson: makeFakeLesson(),
+        affectedSectionIds: ['invariant'],
+        changeKind: 'updated' as const,
+      })),
+    } as unknown as LessonRepository;
+    const tools = createTutorTools(createStubContext({ lessonRepo: localLessonRepo }));
+    const byName = new Map(tools.map((t) => [t.name, t]));
+
+    const rawCitations = [
+      {
+        index: 0.2,
+        title: 'Ref A',
+        url: 'https://example.com/a',
+        domain: 'example.com',
+        snippet: '',
+      },
+      {
+        index: 2.6,
+        title: 'Ref B',
+        url: 'https://example.com/b',
+        domain: 'example.com',
+        snippet: 'Key quote',
+      },
+    ];
+    const expected = [
+      { index: 1, title: 'Ref A', url: 'https://example.com/a', domain: 'example.com' },
+      {
+        index: 3,
+        title: 'Ref B',
+        url: 'https://example.com/b',
+        domain: 'example.com',
+        snippet: 'Key quote',
+      },
+    ];
+
+    await byName.get('create_living_textbook')!.execute('tc-cit-create', {
+      title: '引用测试',
+      sections: [{ sectionId: 's1', title: 'S1', markdown: 'body' }],
+      citations: rawCitations,
+    });
+    expect(localLessonRepo.saveLesson).toHaveBeenCalledWith(
+      expect.objectContaining({ citations: expected }),
+    );
+
+    await byName.get('patch_living_textbook')!.execute('tc-cit-patch', {
+      operation: 'update_section',
+      sectionId: 'invariant',
+      markdown: 'updated',
+      summary: '补充引用',
+      citations: rawCitations,
+    });
+    expect(localLessonRepo.patchLesson).toHaveBeenCalledWith(
+      expect.objectContaining({ citations: expected }),
+    );
+  });
+});
+
+describe('runTutorAgent background lab abort & failure semantics', () => {
+  it('converges an already-created placeholder via populateLabPlaceholder when abort races with placeholder persistence', async () => {
+    const controller = new AbortController();
+    let placeholderSettled = false;
+
+    const labService = {
+      createLabPlaceholder: vi.fn(async (input) => {
+        // 模拟用户在 createLabPlaceholder 写入 DB 期间点击中止，随后工具正常返回刚落库的 generating 占位记录
+        controller.abort();
+        return makeFakeLab({
+          sectionId: input.sectionId,
+          title: input.title,
+          objective: input.objective,
+          prompt: input.prompt,
+          html: '',
+          status: 'generating',
+        });
+      }),
+      populateLabPlaceholder: vi.fn(async (_labId, input) => {
+        expect(input.signal?.aborted).toBe(true);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        placeholderSettled = true;
+        throw new DOMException('Aborted', 'AbortError');
+      }),
+    } as unknown as LabService;
+
+    const fakeStream = createFakePiStream([
+      {
+        scene: 'tutor',
+        toolCalls: [
+          {
+            id: 'tc-race-lab',
+            name: 'create_interactive_lab',
+            arguments: {
+              sectionId: 'binary-search',
+              title: '竞态中止课件',
+              objective: '验证中止后不滞留 generating',
+              prompt: 'race lab',
+            },
+          },
+        ],
+      },
+      { scene: 'tutor', text: '不应该继续生成' },
+    ]);
+
+    const events: TutorSsePayload[] = [];
+    for await (const event of runTutorAgent({
+      sessionId: SESSION_ID,
+      turnId: TURN_ID,
+      userTurnId: '55555555-5555-4555-8555-555555555555',
+      historyTurns: [],
+      historyLabsSummary: [],
+      userContent: '给我建一个课件',
+      modelConfig: MODEL_CONFIG,
+      latestSnapshot: null,
+      effectiveLabId: null,
+      detectedUrls: [],
+      streamFnFactory: fakeStream.forScene,
+      labService,
+      signal: controller.signal,
+    })) {
+      events.push(event);
+    }
+
+    expect(labService.populateLabPlaceholder).toHaveBeenCalledTimes(1);
+    expect(placeholderSettled).toBe(true);
+    expect(events.some((e) => e.type === 'lab_placeholder_created')).toBe(false);
+    expect(events.some((e) => e.type === 'turn_aborted')).toBe(true);
+  });
+
+  it('uses placeholder.maxRepairs in lab_healing_status when background lab generation fails', async () => {
+    const labService = {
+      createLabPlaceholder: vi.fn(async (input) =>
+        makeFakeLab({
+          sectionId: input.sectionId,
+          title: input.title,
+          objective: input.objective,
+          prompt: input.prompt,
+          html: '',
+          status: 'generating',
+          maxRepairs: 3,
+        }),
+      ),
+      populateLabPlaceholder: vi.fn(async () => {
+        throw new Error('validator rejected HTML');
+      }),
+    } as unknown as LabService;
+
+    const fakeStream = createFakePiStream([
+      {
+        scene: 'tutor',
+        toolCalls: [
+          {
+            id: 'tc-fail-lab',
+            name: 'create_interactive_lab',
+            arguments: {
+              sectionId: 'binary-search',
+              title: '失败回传 maxRepairs',
+              objective: '验证 maxAttempts 来自 placeholder.maxRepairs',
+              prompt: 'fail lab',
+            },
+          },
+        ],
+      },
+      { scene: 'tutor', text: '正在后台构建课件。' },
+    ]);
+
+    const events: TutorSsePayload[] = [];
+    for await (const event of runTutorAgent({
+      sessionId: SESSION_ID,
+      turnId: TURN_ID,
+      userTurnId: '66666666-6666-4666-8666-666666666666',
+      historyTurns: [],
+      historyLabsSummary: [],
+      userContent: '新建一个课件',
+      modelConfig: MODEL_CONFIG,
+      latestSnapshot: null,
+      effectiveLabId: null,
+      detectedUrls: [],
+      streamFnFactory: fakeStream.forScene,
+      labService,
+    })) {
+      events.push(event);
+    }
+
+    const healingFailEvent = events.find(
+      (e): e is Extract<TutorSsePayload, { type: 'lab_healing_status' }> =>
+        e.type === 'lab_healing_status',
+    );
+    expect(healingFailEvent).toMatchObject({
+      labId: LAB_ID,
+      status: 'failed',
+      attempt: 0,
+      maxAttempts: 3,
+      circuitBroken: false,
+    });
   });
 });

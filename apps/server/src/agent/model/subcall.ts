@@ -56,6 +56,10 @@ export async function runIndependentPiSubcall(
       : null;
 
   try {
+    if (controller.signal.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
     const model = resolvePiModel(input.modelConfig);
     const context = normalizeContext({
       systemPrompt: input.systemPrompt,

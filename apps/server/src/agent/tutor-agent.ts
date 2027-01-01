@@ -1,16 +1,13 @@
-import type {
-  BridgeSnapshot,
-  CreateTurnInput,
-  LessonSelectionQuote,
-  ModelConfig,
-  TurnRecord,
-  TutorSsePayload,
-} from '@warm-tutor/shared';
+import type { ModelConfig, TurnRecord, TutorSsePayload } from '@warm-tutor/shared';
 import { Agent } from '@earendil-works/pi-agent-core';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import type { LabService } from '../services/lab.service.js';
 import type { ResearchService } from '../services/research.service.js';
-import { createTutorConvertToLlm, hydrateHistoryToPiMessages } from './context.js';
+import {
+  createTutorConvertToLlm,
+  hydrateHistoryToPiMessages,
+  type TutorDynamicContext,
+} from './context.js';
 import { createLessonStreamTracker } from './lesson-stream-tracker.js';
 import {
   isIncompletePiStopReason,
@@ -26,7 +23,7 @@ import {
 } from './tools/index.js';
 
 /** 运行单轮主私教 Agent 所需的完整领域上下文与外部依赖 */
-export interface RunTutorAgentInput {
+export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLesson'> {
   /** 目标学习会话主键（UUID） */
   sessionId: string;
   /** 当前助手回合主键（UUID） */
@@ -35,24 +32,10 @@ export interface RunTutorAgentInput {
   userTurnId: string;
   /** 按时间正序排列的历史回合记录 */
   historyTurns: TurnRecord[];
-  /** 当前会话已挂载交互课件的精简摘要列表 */
-  historyLabsSummary: string[];
-  /** 本轮用户提问或格式化后的里程碑提示文本 */
-  userContent: string;
   /** 后端解密后的用户模型配置 */
   modelConfig: ModelConfig;
-  /** 当前活跃交互课件的最新画布状态快照 */
-  latestSnapshot: BridgeSnapshot | null;
   /** 当前关联或活跃的交互课件 UUID */
   effectiveLabId: string | null;
-  /** 当前操作实验所属的活教材章节标识 */
-  sectionId?: string;
-  /** 由沙箱里程碑主动唤醒时附带的里程碑载荷 */
-  milestone?: CreateTurnInput['milestone'];
-  /** 活教材划词引用上下文 */
-  selectionQuote?: LessonSelectionQuote;
-  /** 从本轮用户输入中预提取的参考链接列表 */
-  detectedUrls: string[];
   /** 按业务场景返回 Pi 1.x 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
   /** 交互课件持久化与独立子管线服务 */
@@ -155,15 +138,14 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   const launchBackgroundLab = (toolCallId: string, spec: TutorBackgroundLabSpec) => {
     const { placeholder } = spec;
     activeLabId = placeholder.id;
-    queue.push({
-      type: 'lab_placeholder_created',
-      lab: placeholder,
-    });
-
-    if (turnAbortController.signal.aborted) {
-      return;
+    if (!turnAbortController.signal.aborted) {
+      queue.push({
+        type: 'lab_placeholder_created',
+        lab: placeholder,
+      });
     }
 
+    // 即便已触发中止，仍通过 populateLabPlaceholder 传入已中止信号以复用既有失败落库路径，避免占位记录永久滞留 generating
     const task = input.labService
       .populateLabPlaceholder(placeholder.id, {
         title: placeholder.title,
@@ -199,7 +181,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           labId: placeholder.id,
           status: 'failed',
           attempt: 0,
-          maxAttempts: 2,
+          maxAttempts: placeholder.maxRepairs,
           circuitBroken: false,
           message: `交互式课件后台构建失败：${reason}`,
         });
@@ -399,6 +381,12 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.stopReason : 'stop';
 
       if (turnAbortController.signal.aborted || stopReason === 'aborted') {
+        if (!turnAbortController.signal.aborted) {
+          turnAbortController.abort();
+        }
+        if (backgroundLabTasks.length > 0) {
+          await Promise.allSettled(backgroundLabTasks);
+        }
         queue.push({
           type: 'turn_aborted',
           turnId: input.turnId,
@@ -421,7 +409,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       }
 
       // 等待同回合启动的后台异步交互课件任务完成（中止时立即级联取消并保留已生成活教材）
-      if (backgroundLabTasks.length > 0 && !turnAbortController.signal.aborted) {
+      if (backgroundLabTasks.length > 0) {
         await Promise.allSettled(backgroundLabTasks);
       }
 
@@ -444,6 +432,9 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       });
     } catch (err) {
       if (turnAbortController.signal.aborted) {
+        if (backgroundLabTasks.length > 0) {
+          await Promise.allSettled(backgroundLabTasks);
+        }
         queue.push({
           type: 'turn_aborted',
           turnId: input.turnId,

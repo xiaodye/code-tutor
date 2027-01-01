@@ -2,6 +2,7 @@ import type {
   InteractiveLab,
   LessonChangeCard,
   LessonChangeKind,
+  LessonCitation,
   LessonDocument,
   ModelConfig,
   ResearchStepRecord,
@@ -105,3 +106,33 @@ export const lessonCitationSchema = openToolObject({
   /** 可选来源摘要片段 */
   snippet: opt(str()),
 });
+
+/** 工具参数传入的原始引用条目形状 */
+export interface RawLessonCitationInput {
+  /** 正文角标编号（可能为小数或小于 1，将在规范化阶段修正为正整数） */
+  index: number;
+  /** 参考来源标题 */
+  title: string;
+  /** 参考来源完整 URL */
+  url: string;
+  /** 参考来源规范化域名 */
+  domain: string;
+  /** 可选来源摘要片段 */
+  snippet?: string;
+}
+
+/**
+ * 将工具入参中的参考来源引用列表规范化为可持久化的 `LessonCitation[]`，
+ * 统一将角标编号修正为不小于 1 的整数并剥离空 `snippet`。
+ * @param citations 原始参考来源引用条目列表
+ * @returns
+ */
+export function normalizeLessonCitations(citations: RawLessonCitationInput[]): LessonCitation[] {
+  return citations.map((cit) => ({
+    index: Math.max(1, Math.round(cit.index)),
+    title: cit.title,
+    url: cit.url,
+    domain: cit.domain,
+    ...(cit.snippet ? { snippet: cit.snippet } : {}),
+  }));
+}

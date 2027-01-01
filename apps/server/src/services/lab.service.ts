@@ -6,7 +6,11 @@ import type {
   ModelConfig,
   TutorSsePayload,
 } from '@warm-tutor/shared';
-import { createLabSubagent, type PiStreamFnFactory } from '../agent/index.js';
+import {
+  createLabSubagent,
+  type GenerateLabHtmlInput,
+  type PiStreamFnFactory,
+} from '../agent/index.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
 
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
@@ -91,13 +95,7 @@ export function createLabService(deps: LabServiceDependencies) {
      */
     async populateLabPlaceholder(
       labId: string,
-      input: {
-        title: string;
-        objective: string;
-        prompt: string;
-        modelConfig: ModelConfig;
-        signal?: AbortSignal;
-      },
+      input: GenerateLabHtmlInput,
     ): Promise<InteractiveLab> {
       try {
         const result = await labSubagent.generateHtml(input);

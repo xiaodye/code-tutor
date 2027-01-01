@@ -49,6 +49,7 @@ export {
   type LabSubagent,
   type LabSubagentDependencies,
   type LabSubagentResult,
+  type LabSubcallBaseInput,
 } from './lab-subagent.js';
 
 export {

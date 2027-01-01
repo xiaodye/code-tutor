@@ -227,7 +227,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
   → 仍失败：写为 failed，html 留空，等待用户重新生成
 ```
 
-校验包括：输出不得处于 `length`、`pending`、`deferred` 等未完成结束原因、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab-subagent.ts:153`](../apps/server/src/agent/lab-subagent.ts#L153)、[`lab-html-validator.ts:144`](../apps/server/src/agent/lab-html-validator.ts#L144) 与 [`subcall.ts:36`](../apps/server/src/agent/model/subcall.ts#L36)。
+校验包括：输出不得处于 `length`、`pending`、`deferred` 等未完成结束原因、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab-subagent.ts:136`](../apps/server/src/agent/lab-subagent.ts#L136)、[`lab-html-validator.ts:144`](../apps/server/src/agent/lab-html-validator.ts#L144) 与 [`subcall.ts:36`](../apps/server/src/agent/model/subcall.ts#L36)。
 
 ### “异步”的准确边界
 
@@ -295,7 +295,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 5. 成功则写回 `html`、`status=ready`，通过 SSE 发送 `lab_healed`；前端替换课件并重建 `iframe`。
 6. 失败则保留已知可用 HTML，标记 `failed`，由用户手动重试或重新生成。
 
-自动修复最多 2 次。手动重试不会绕过 HTML 校验，但会绕过自动熔断检查；重新生成会通过 `replaceLabHtml` 把修复计数重置为 0。核心实现见 [`lab.service.ts:327`](../apps/server/src/services/lab.service.ts#L327)、[`lab-subagent.ts:254`](../apps/server/src/agent/lab-subagent.ts#L254) 与 [`workbench-provider.tsx:1172`](../apps/web/src/state/workbench-provider.tsx#L1172)。
+自动修复最多 2 次。手动重试不会绕过 HTML 校验，但会绕过自动熔断检查；重新生成会通过 `replaceLabHtml` 把修复计数重置为 0。核心实现见 [`lab.service.ts:325`](../apps/server/src/services/lab.service.ts#L325)、[`lab-subagent.ts:237`](../apps/server/src/agent/lab-subagent.ts#L237) 与 [`workbench-provider.tsx:1172`](../apps/web/src/state/workbench-provider.tsx#L1172)。
 
 ### 主题与 CSS 变量
 

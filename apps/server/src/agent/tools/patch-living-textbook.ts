@@ -3,6 +3,7 @@ import { arr, oneOf, opt, str } from '@earendil-works/pi-schema';
 import type { LessonRepository } from '../../repositories/lesson.repository.js';
 import {
   lessonCitationSchema,
+  normalizeLessonCitations,
   openToolObject,
   type TutorToolContext,
   type TutorToolDetails,
@@ -47,13 +48,7 @@ export function createPatchLivingTextbookTool(
         title: params.title,
         level: params.level,
         markdown: params.markdown,
-        citations: params.citations?.map((c) => ({
-          index: Math.max(1, Math.round(c.index)),
-          title: c.title,
-          url: c.url,
-          domain: c.domain,
-          ...(c.snippet ? { snippet: c.snippet } : {}),
-        })),
+        citations: params.citations ? normalizeLessonCitations(params.citations) : undefined,
       });
 
       const targetSection = patched.lesson.sections.find((s) => s.sectionId === params.sectionId);
