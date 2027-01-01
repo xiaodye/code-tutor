@@ -47,10 +47,11 @@ test.describe('Multidisciplinary no-key demos and memory graph lesson jump', () 
     await expect(demoSection.getByTestId('session-demo-harmonic-motion')).toBeVisible();
     await expect(demoSection.getByTestId('session-demo-earth-orbit')).toBeVisible();
 
-    // 2. Open Physics demo in pure reading mode (no iframe), then open interactive simulator
+    // 2. Open Physics demo in pure reading mode (hidden preloaded iframe), then open interactive simulator
     await demoSection.getByTestId('session-demo-harmonic-motion').click();
     await expect(page.getByTestId('lesson-title')).toContainText('简谐振动');
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(page.getByTestId('sandbox-iframe')).toBeHidden();
     await page.getByTestId('stage-mode-lab').click();
     await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
     const physicsFrame = page.frameLocator('[data-testid="sandbox-iframe"]');

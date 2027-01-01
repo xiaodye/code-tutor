@@ -106,9 +106,10 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     // Wait for client hydration (Mermaid renders SVG only on client)
     await expectMermaidRendered(page);
 
-    // 1. Reading mode: dual-mode switcher only (活教材 <-> 交互式课件), NO split view & NO iframe mounted
+    // 1. Reading mode: dual-mode switcher only (活教材 <-> 交互式课件), NO split view & iframe preloaded but hidden
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(page.getByTestId('sandbox-iframe')).toBeHidden();
     await expect(page.getByTestId('stage-mode-reading')).toContainText('活教材');
     await expect(page.getByTestId('stage-mode-lab')).toContainText('交互式课件');
     await expect(page.getByTestId('stage-mode-split')).toHaveCount(0);
@@ -141,25 +142,81 @@ test.describe('Living textbook stage shell & global memory navigation', () => {
     // 2. Clicking in-lesson anchor card primary CTA enters interactive lab view directly (no split container)
     await page.getByTestId('lab-card-open-demo-lab-dijkstra').click();
     await expect(page.getByTestId('lesson-split-container')).toHaveCount(0);
-    await expect(page.getByTestId('living-textbook-reader')).toHaveCount(0);
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(page.getByTestId('living-textbook-reader')).toBeHidden();
+    await expect(page.getByTestId('reading-stage-pane')).toHaveAttribute(
+      'data-stage-pane-visible',
+      'false',
+    );
+    const sandboxIframe = page.getByTestId('sandbox-iframe');
+    await expect(sandboxIframe).toHaveCount(1);
     await expect(page.getByTestId('back-to-section-btn')).toBeVisible();
 
-    // Returning via breadcrumb restores reading mode with zero iframes and highlights section
+    // Advance one Dijkstra step inside iframe so the in-lab state is non-default
+    const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
+    await frame.locator('#btn-step').click();
+    await expect(frame.locator('#m-steps')).toHaveText('1');
+
+    // Returning via breadcrumb restores reading mode, keeps iframe mounted but hidden, highlights section
     await page.getByTestId('back-to-section-btn').click();
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(sandboxIframe).toHaveCount(1);
+    await expect(sandboxIframe).toBeHidden();
+    await expect(page.getByTestId('sandbox-stage-pane')).toHaveAttribute(
+      'data-lab-pane-visible',
+      'false',
+    );
     await expect(page.getByTestId('lesson-section-relaxation')).toHaveAttribute(
       'data-highlighted',
       'true',
     );
 
-    // 3. Top switcher transitions cleanly between 活教材 <-> 交互式课件
+    // 3. Top switcher reuses the mounted iframe, preserving in-lab state without reload
+    const scrollContainer = page.getByTestId('lesson-scroll-container');
+    // 等返回章节触发的平滑滚动结束，避免把滚动动画余量误判为重新挂载
+    await page.waitForFunction(
+      () => {
+        const container = document.querySelector('[data-testid="lesson-scroll-container"]');
+        if (!container) return false;
+        const marker = window as unknown as { ctScrollSettled?: number };
+        if (marker.ctScrollSettled === container.scrollTop) return true;
+        marker.ctScrollSettled = container.scrollTop;
+        return false;
+      },
+      null,
+      { polling: 100 },
+    );
+    const scrollTopBeforeModeSwitch = await scrollContainer.evaluate((el) => {
+      el.scrollTop = Math.min(80, Math.max(0, el.scrollHeight - el.clientHeight));
+      return el.scrollTop;
+    });
+    expect(scrollTopBeforeModeSwitch).toBeGreaterThan(0);
     await page.getByTestId('stage-mode-lab').click();
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(sandboxIframe).toBeVisible();
+    await expect(frame.locator('#m-steps')).toHaveText('1');
     await page.getByTestId('stage-mode-reading').click();
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect
+      .poll(async () => scrollContainer.evaluate((el) => el.scrollTop))
+      .toBe(scrollTopBeforeModeSwitch);
+    await expect(sandboxIframe).toBeHidden();
+    await page.getByTestId('stage-mode-lab').click();
+    await expect(frame.locator('#m-steps')).toHaveText('1');
+
+    // 4. Switching session (another built-in demo) rebuilds the iframe for the target session
+    await page.getByTestId('session-demo-raft').click();
+    await expect(page.getByTestId('lesson-title')).toContainText('Raft');
+    await expect(sandboxIframe).toHaveCount(1);
+    await expect(sandboxIframe).toBeHidden();
+    await expect(sandboxIframe).toHaveAttribute('title', 'Raft 选主与网络分区模拟器');
+    await page.getByTestId('stage-mode-lab').click();
+    await expect(sandboxIframe).toHaveAttribute('title', 'Raft 选主与网络分区模拟器');
+    await page.getByTestId('session-demo-dijkstra').click();
+    await expect(page.getByTestId('lesson-title')).toContainText('Dijkstra');
+    await expect(sandboxIframe).toHaveCount(1);
+    await expect(sandboxIframe).toBeHidden();
+    await page.getByTestId('stage-mode-lab').click();
+    const freshFrame = page.frameLocator('[data-testid="sandbox-iframe"]');
+    await expect(freshFrame.locator('#m-steps')).toHaveText('0');
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

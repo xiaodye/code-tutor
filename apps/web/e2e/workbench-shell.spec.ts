@@ -378,6 +378,8 @@ test.describe('Workbench shell redesign', () => {
     await page.getByTestId('stage-mode-lab').click();
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
     await expect(frame.locator('#btn-stuck')).toBeVisible();
+    await frame.locator('#btn-step').click();
+    await expect(frame.locator('#m-steps')).toHaveText('1');
     await frame.locator('#btn-stuck').click();
     await expect(chatPanel).toHaveCount(0);
     await expect(page.getByTestId('expand-chat-btn').getByTestId('chat-unread-dot')).toBeVisible();
@@ -390,14 +392,18 @@ test.describe('Workbench shell redesign', () => {
 
     // 7. Collapse stage -> chat enters centered solo mode, cannot collapse chat, in-place expand-stage appears on right
     await page.getByTestId('collapse-stage-btn').click();
-    await expect(stagePanel).toHaveCount(0);
+    await expect(stagePanel).toBeHidden();
+    await expect(stagePanel).toHaveAttribute('data-stage-open', 'false');
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(page.getByTestId('sandbox-iframe')).toBeHidden();
     await expect(page.getByTestId('collapse-chat-btn')).toHaveCount(0);
     await expect(page.getByTestId('expand-stage-btn')).toBeVisible();
     await expect(chatPanel).toHaveAttribute('data-solo', 'true');
 
-    // Clicking in-place expand-stage brings stage back
+    // Clicking in-place expand-stage brings stage back without reloading the mounted lab iframe
     await page.getByTestId('expand-stage-btn').click();
     await expect(stagePanel).toBeVisible();
+    await expect(frame.locator('#m-steps')).toHaveText('1');
     await expect(page.getByTestId('split-resizer')).toBeVisible();
   });
 });

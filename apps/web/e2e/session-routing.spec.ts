@@ -10,11 +10,45 @@ interface MockSession {
   updatedAt: string;
 }
 
+/** 可按会话注入的详情 fixture（仅新用例使用，其余用例保持空详情） */
+interface MockSessionDetailFixtures {
+  /** 各会话的交互课件列表 */
+  labsBySession?: Record<string, unknown[]>;
+  /** 各会话的活教材文档 */
+  lessonsBySession?: Record<string, unknown>;
+}
+
 const SESSION_A = '11111111-1111-4111-8111-111111111111';
 const SESSION_B = '22222222-2222-4222-8222-222222222222';
 const SESSION_C = '33333333-3333-4333-8333-333333333333';
+const LAB_A_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+const LAB_B_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
 
-async function installRoutingApiStub(page: Page, initialAuthed = true) {
+function buildCounterLab(sessionId: string, labId: string, title: string, heading: string) {
+  return {
+    id: labId,
+    sessionId,
+    turnId: null,
+    title,
+    sectionId: 'lab',
+    objective: '验证会话切换后课件 iframe 会重新加载',
+    prompt: 'counter',
+    html: `<!doctype html><html><body><h1 id="lab-title">${heading}</h1><button id="inc">+1</button><span id="count">0</span><script>let count = 0; document.getElementById('inc').addEventListener('click', function () { count += 1; document.getElementById('count').textContent = String(count); });</script></body></html>`,
+    snapshot: null,
+    repairCount: 0,
+    maxRepairs: 2,
+    status: 'ready',
+    lastError: null,
+    createdAt: '2026-12-31T08:00:00.000Z',
+    updatedAt: '2026-12-31T08:00:00.000Z',
+  };
+}
+
+async function installRoutingApiStub(
+  page: Page,
+  initialAuthed = true,
+  fixtures: MockSessionDetailFixtures = {},
+) {
   let authed = initialAuthed;
   let sessions: MockSession[] = [
     {
@@ -175,8 +209,8 @@ async function installRoutingApiStub(page: Page, initialAuthed = true) {
                 updatedAt: found.updatedAt,
               },
             ],
-            labs: [],
-            lesson: null,
+            labs: fixtures.labsBySession?.[found.id] ?? [],
+            lesson: fixtures.lessonsBySession?.[found.id] ?? null,
           }),
         });
         return;
@@ -319,4 +353,37 @@ test('refreshing a session route never marks the default demo active while sessi
   } finally {
     releaseDetail?.();
   }
+});
+
+test('switching live sessions rebuilds the lab iframe and reloads the target session lab', async ({
+  page,
+}) => {
+  await installRoutingApiStub(page, true, {
+    labsBySession: {
+      [SESSION_A]: [buildCounterLab(SESSION_A, LAB_A_ID, '会话 A 交互课件', '会话 A 计数器')],
+      [SESSION_B]: [buildCounterLab(SESSION_B, LAB_B_ID, '会话 B 交互课件', '会话 B 计数器')],
+    },
+  });
+
+  await page.goto(`/sessions/${SESSION_A}`);
+  await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_A}$`));
+  const iframe = page.getByTestId('sandbox-iframe');
+  await expect(iframe).toHaveAttribute('title', '会话 A 交互课件');
+  const frameA = page.frameLocator('[data-testid="sandbox-iframe"]');
+  await frameA.locator('#inc').click();
+  await expect(frameA.locator('#count')).toHaveText('1');
+
+  // 切换会话 B：不复用 A 的 iframe，直接呈现 B 的课件
+  await page.getByTestId(`session-item-${SESSION_B}`).locator('button').first().click();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_B}$`));
+  await expect(iframe).toHaveAttribute('title', '会话 B 交互课件');
+  const frameB = page.frameLocator('[data-testid="sandbox-iframe"]');
+  await expect(frameB.locator('#count')).toHaveText('0');
+
+  // 切回会话 A：会话切换后旧 iframe 不复用，A 的 iframe 必须重新加载
+  await page.getByTestId(`session-item-${SESSION_A}`).locator('button').first().click();
+  await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_A}$`));
+  await expect(iframe).toHaveAttribute('title', '会话 A 交互课件');
+  const freshFrameA = page.frameLocator('[data-testid="sandbox-iframe"]');
+  await expect(freshFrameA.locator('#count')).toHaveText('0');
 });

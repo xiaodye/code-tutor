@@ -472,8 +472,9 @@ test('切换账号时不会闪现上一账号的会话与模型配置', async ({
   const modelConfigGetsAfterLogout = modelConfigGets;
 
   await page.reload();
-  await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
+  // 常驻课件 iframe 会继续加载 vendor 资源，不能再用 networkidle 代表私有接口已稳定；留出 effect 触发窗口后断言没有新增请求
+  await page.waitForTimeout(300);
   expect(sessionGets).toBe(sessionGetsAfterLogout);
   expect(modelConfigGets).toBe(modelConfigGetsAfterLogout);
 });

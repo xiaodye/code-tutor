@@ -209,10 +209,11 @@ test.describe('Living textbook streaming generation & async lab completion', () 
     await page.getByTestId('chat-input').fill('帮我理解复利与 72 法则');
     await page.getByTestId('chat-send-btn').click();
 
-    // Living textbook renders cleanly in reading mode with NO iframe mounted yet
+    // Living textbook renders cleanly in reading mode with a hidden preloaded iframe
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
     await expect(page.getByTestId('lesson-title')).toHaveText('复利与 72 法则');
-    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(0);
+    await expect(page.getByTestId('sandbox-iframe')).toHaveCount(1);
+    await expect(page.getByTestId('sandbox-iframe')).toBeHidden();
     await expect(page.getByTestId(`lab-anchor-card-${LAB_ID}`)).toHaveAttribute(
       'data-lab-status',
       'ready',
