@@ -3,8 +3,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const sourceDir = join(packageRoot, 'src', 'prompts');
-const targetDir = join(packageRoot, 'dist', 'prompts');
+const sourceDir = join(packageRoot, 'src', 'agent', 'prompts');
+const targetDir = join(packageRoot, 'dist', 'agent', 'prompts');
 
 /**
  * 递归复制 Markdown 提示词，保留 dist 中已经编译出的 JavaScript 文件。

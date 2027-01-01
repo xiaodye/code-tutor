@@ -1,13 +1,13 @@
 import type { ModelConfig } from '@warm-tutor/shared';
 import type { StreamFn } from '@earendil-works/pi-agent-core';
 import { normalizeContext, type StopReason, type TextContent } from '@earendil-works/pi-ai';
-import { resolvePiApiKey, resolvePiModel } from './pi-model-factory.js';
+import { resolvePiApiKey, resolvePiModel } from './runtime.js';
 
 /** 独立 pi-ai 子调用的输入参数（用于课件生成与 Self-Healing，隔离于主对话上下文） */
 export interface IndependentSubcallInput {
   /** 已按业务场景绑定的 Pi 1.x 原生流函数 */
   streamFn: StreamFn;
-  /** 模型配置 */
+  /** 后端解密后的用户模型配置（含提供商、模型名称与 API Key） */
   modelConfig: ModelConfig;
   /** 独立子调用系统提示词 */
   systemPrompt: string;
@@ -56,6 +56,10 @@ export async function runIndependentPiSubcall(
       : null;
 
   try {
+    if (controller.signal.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
     const model = resolvePiModel(input.modelConfig);
     const context = normalizeContext({
       systemPrompt: input.systemPrompt,

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FALLBACK_MAX_TOKENS,
+  piModels,
   resolvePiApiKey,
   resolvePiModel,
-} from '../src/agent/pi-model-factory.js';
-import { piModels } from '../src/agent/pi-runtime.js';
+} from '../src/agent/index.js';
 
 describe('piModels runtime', () => {
   it('registers only the four supported providers', () => {

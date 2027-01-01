@@ -6,7 +6,7 @@ import {
   LAB_VISUAL_DESIGN_SPEC,
   QUIZ_DESIGN_RULES,
   TUTOR_SYSTEM_PROMPT,
-} from '../src/prompts/index.js';
+} from '../src/agent/index.js';
 
 describe('tutor system prompt teaching contract', () => {
   it('keeps content routing, research tools and the 2D-first architecture constraints', () => {

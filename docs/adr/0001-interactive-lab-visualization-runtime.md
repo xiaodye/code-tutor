@@ -35,7 +35,7 @@
 - 校验器禁止 `http://`、`https://`、协议相对的 `<script src>` / `<link href>` 以及内联脚本中的外部 ESM 静态/动态导入。**离线、无 CDN 是现有沙箱的硬约束**，不是临时限制。
 - 运行时错误由 `window` 的 `error` 与 `unhandledrejection` 捕获并触发自修复（有次数上限）。**`console.warn/error` 不会触发自修复**，这一点在评估 ECharts 等“错误时倾向于警告并局部不渲染”的库时很关键。
 
-关键实现：[build-srcdoc.ts](../../apps/web/src/sandbox/build-srcdoc.ts)、[SandboxFrame.tsx](../../apps/web/src/sandbox/SandboxFrame.tsx)、[lab-html-validator.ts](../../apps/server/src/services/lab-html-validator.ts)、[lab.service.ts](../../apps/server/src/services/lab.service.ts)。
+关键实现：[build-srcdoc.ts](../../apps/web/src/sandbox/build-srcdoc.ts)、[SandboxFrame.tsx](../../apps/web/src/sandbox/SandboxFrame.tsx)、[lab-html-validator.ts](../../apps/server/src/agent/lab-html-validator.ts)、[lab-subagent.ts](../../apps/server/src/agent/lab-subagent.ts)、[lab.service.ts](../../apps/server/src/services/lab.service.ts)。
 
 ### Chart.js 目前怎么用
 

@@ -1,6 +1,6 @@
 import vm from 'node:vm';
 import type { StopReason } from '@earendil-works/pi-ai';
-import { isIncompletePiStopReason } from '../agent/pi-stop-reason.js';
+import { isIncompletePiStopReason } from './model/runtime.js';
 
 /** 交互式课件 HTML 强校验选项 */
 export interface ValidateLabHtmlOptions {
