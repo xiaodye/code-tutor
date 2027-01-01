@@ -44,6 +44,7 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
               title: '二分查找边界不变量实验',
               objective: '理解左闭右开区间与死循环根因',
               prompt: '构建可视化数组指针与单步推进按钮',
+              unexpectedParam: 'should be ignored by the tool executor',
             },
           },
         ],

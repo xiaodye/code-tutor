@@ -13,9 +13,10 @@ import type {
 } from '@warm-tutor/shared';
 import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
 import type { Message, TextContent } from '@earendil-works/pi-ai';
-import { arr, num, obj, oneOf, opt, str } from '@earendil-works/pi-schema';
+import { arr, num, obj, oneOf, opt, str, type Properties } from '@earendil-works/pi-schema';
 import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
+import { isIncompletePiStopReason } from '../agent/pi-stop-reason.js';
 import { TUTOR_SYSTEM_PROMPT } from '../prompts/index.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
@@ -36,6 +37,15 @@ const TOOL_LABELS: Record<string, string> = {
   web_search: '正在自主联网检索资料...',
   fetch_webpage: '正在精读目标网页正文...',
 };
+
+/**
+ * 创建允许额外字段的工具参数对象 schema，保持与旧 TypeBox 对象一致的宽松校验行为。
+ * @param properties 对象字段定义
+ * @returns 允许额外字段的工具参数 schema
+ */
+function openToolObject<const P extends Properties>(properties: P) {
+  return obj(properties, { open: true });
+}
 
 /** 创建 Pi 私教流式对话编排服务所需依赖 */
 export interface TutorServiceDependencies {
@@ -422,7 +432,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const model = resolvePiModel(input.modelConfig);
       const streamFn = deps.streamFnFactory('tutor');
 
-      const generateLabParams = obj({
+      const generateLabParams = openToolObject({
         title: str({ description: '课件标题' }),
         objective: str({ description: '核心教学目标' }),
         prompt: str({
@@ -480,7 +490,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       };
 
       // 构造主 Pi Agent 工具集合：交互课件生成/迭代 + 活教材构建/修订 + 零额外 Key 自主联网调研工具
-      const createInteractiveLabParams = obj({
+      const createInteractiveLabParams = openToolObject({
         sectionId: str({ description: '锚定在活教材中的目标章节 sectionId' }),
         title: str({ description: '实验标题' }),
         objective: str({ description: '实验教学目标摘要' }),
@@ -527,7 +537,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
         },
       };
 
-      const updateInteractiveLabParams = obj({
+      const updateInteractiveLabParams = openToolObject({
         labId: opt(str({ description: '目标交互课件 UUID（省略时默认当前活跃实验）' })),
         instruction: str({
           description:
@@ -598,12 +608,19 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       if (deps.lessonRepo) {
         const lessonRepo = deps.lessonRepo;
-        const createLessonParams = obj({
+        const lessonCitationSchema = openToolObject({
+          index: num({ minimum: 1 }),
+          title: str(),
+          url: str(),
+          domain: str(),
+          snippet: opt(str()),
+        });
+        const createLessonParams = openToolObject({
           title: str({ description: '活教材主标题' }),
           subtitle: opt(str({ description: '导读副标题' })),
           discipline: opt(str({ description: '学科分类，如“物理学”“金融学”“分布式系统”' })),
           sections: arr(
-            obj({
+            openToolObject({
               sectionId: str({ description: '稳定唯一的章节 ID（kebab-case）' }),
               title: str({ description: '章节标题' }),
               level: opt(oneOf([1, 2, 3])),
@@ -613,19 +630,9 @@ export function createTutorService(deps: TutorServiceDependencies) {
             }),
             { minItems: 1 },
           ),
-          citations: opt(
-            arr(
-              obj({
-                index: num({ minimum: 1 }),
-                title: str(),
-                url: str(),
-                domain: str(),
-                snippet: opt(str()),
-              }),
-            ),
-          ),
+          citations: opt(arr(lessonCitationSchema)),
           lab: opt(
-            obj({
+            openToolObject({
               sectionId: str({ description: '锚定实验的目标章节 sectionId' }),
               title: str({ description: '交互实验标题' }),
               objective: str({ description: '实验教学目标摘要' }),
@@ -740,7 +747,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
         tools.push(createLessonTool);
 
-        const patchLessonParams = obj({
+        const patchLessonParams = openToolObject({
           operation: oneOf([
             'update_section',
             'insert_section',
@@ -752,17 +759,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           title: opt(str({ description: '修订或新建章节标题' })),
           level: opt(oneOf([1, 2, 3])),
           markdown: opt(str({ description: '修订后完整章节正文，或 append_to_section 追加片段' })),
-          citations: opt(
-            arr(
-              obj({
-                index: num({ minimum: 1 }),
-                title: str(),
-                url: str(),
-                domain: str(),
-                snippet: opt(str()),
-              }),
-            ),
-          ),
+          citations: opt(arr(lessonCitationSchema)),
           summary: str({ description: '面向学习者的简短局部修改摘要' }),
         });
 
@@ -837,7 +834,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       if (deps.researchService) {
         const research = deps.researchService;
 
-        const webSearchParams = obj({
+        const webSearchParams = openToolObject({
           query: str({ description: '精炼的检索关键词' }),
           maxResults: opt(num({ description: '返回结果数量上限（1~8）', minimum: 1, maximum: 8 })),
         });
@@ -873,7 +870,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           },
         };
 
-        const fetchWebpageParams = obj({
+        const fetchWebpageParams = openToolObject({
           url: str({ description: '需要精读的 HTTP/HTTPS 网页地址' }),
         });
         const fetchWebpageTool: AgentTool<typeof fetchWebpageParams> = {
@@ -1159,12 +1156,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           return;
         }
 
-        if (
-          stopReason === 'error' ||
-          stopReason === 'length' ||
-          stopReason === 'pending' ||
-          stopReason === 'deferred'
-        ) {
+        if (isIncompletePiStopReason(stopReason)) {
           const errMessage =
             (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
             agent.state.errorMessage ||

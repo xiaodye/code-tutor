@@ -1,9 +1,11 @@
 import vm from 'node:vm';
+import type { StopReason } from '@earendil-works/pi-ai';
+import { isIncompletePiStopReason } from '../agent/pi-stop-reason.js';
 
 /** 交互式课件 HTML 强校验选项 */
 export interface ValidateLabHtmlOptions {
   /** 模型流式结束原因（`length`、`pending`、`deferred` 等未完成原因立即判定输出不完整） */
-  stopReason?: 'pending' | 'stop' | 'length' | 'toolUse' | 'error' | 'aborted' | 'deferred';
+  stopReason?: StopReason;
 }
 
 /** 交互式课件 HTML 严格提取与强校验结果 */
@@ -129,7 +131,7 @@ function countTagPairs(html: string, tag: 'style' | 'script'): { open: number; c
 
 /**
  * 对交互式课件单文件 HTML 执行严格提取与静态强校验：
- * 1. 检测 `stopReason === 'length'` 截断信号；
+ * 1. 检测未完成结束原因（`length` 截断及其他 `pending`/`deferred`/`error`/`aborted`）；
  * 2. 仅允许剥离外层完整闭合的单一代码围栏，拒绝围栏外自然语言废话、未闭合围栏或残留反引号；
  * 3. 校验完整闭合 HTML 结构（`<html>...</html>`、`<body>...</body>` 非空主体及成对 `<style>`/`<script>`）；
  * 4. 拦截指向 `http://`、`https://` 或 `//` 的外部 `<script src>`、`<link href>` 与内联 ESM `import`（静态/动态）；
@@ -145,14 +147,11 @@ export function validateAndExtractLabHtml(
 ): LabHtmlValidationResult {
   const errors: string[] = [];
 
-  if (options?.stopReason === 'length') {
+  const stopReason = options?.stopReason;
+  if (stopReason === 'length') {
     errors.push('模型输出因达到长度上限被截断（stopReason=length），HTML 代码不完整');
-  } else if (
-    options?.stopReason &&
-    options.stopReason !== 'stop' &&
-    options.stopReason !== 'toolUse'
-  ) {
-    errors.push(`模型输出未完整结束（stopReason=${options.stopReason}），HTML 代码可能不完整`);
+  } else if (isIncompletePiStopReason(stopReason)) {
+    errors.push(`模型输出未完整结束（stopReason=${stopReason}），HTML 代码可能不完整`);
   }
 
   const trimmed = raw.replace(/^\uFEFF/, '').trim();

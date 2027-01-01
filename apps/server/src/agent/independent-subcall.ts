@@ -23,7 +23,7 @@ export interface IndependentSubcallInput {
 export interface IndependentSubcallResult {
   /** 完整模型输出正文 */
   text: string;
-  /** 模型流式结束原因（stop / length / toolUse / error / aborted，用于检测长度截断） */
+  /** Pi 模型流式结束原因（含 pending / deferred 等未完成原因，用于检测截断或未完成输出） */
   stopReason: StopReason;
 }
 
