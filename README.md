@@ -33,7 +33,7 @@ WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验
 | 简谐振动与阻尼衰减模拟       | 物理                               | 调节刚度、质量与阻尼系数，对比欠阻尼、临界阻尼与过阻尼衰减曲线          |
 | 地球自转、公转与四季成因     | 天文学与地球科学                   | 在 3D 太阳-地球系统中调节地轴倾角与公转日期，对比太阳直射点与二分二至   |
 
-> **能力边界**：免 API Key 仅限内置示例。内置示例使用本地引导回复，不调用真实模型；真实 AI 教学需要注册并登录账号，在设置中配置模型提供商、模型名称与 API Key。当前支持 OpenAI、Anthropic、Google（Gemini）与 DeepSeek 四种 Provider，均要求填写 API Key；每种 Provider 都可选填自定义 Base URL，用于自建代理或兼容网关。模型 API Key 会在服务端用 `APP_ENCRYPTION_KEY` 做 AES-256-GCM 加密后落库，接口只返回脱敏配置。
+> **能力边界**：免 API Key 仅限内置示例。内置示例使用本地引导回复，不调用真实模型；真实 AI 教学需要注册并登录账号，在设置中配置模型提供商、模型名称与 API Key。当前支持 OpenAI、Anthropic、Google（Gemini）与 DeepSeek 四种 Provider，均要求填写 API Key；每种 Provider 都可选填自定义 Base URL，用于自建代理或兼容网关。OpenAI Provider 走 Pi 1.x 官方 Responses API（`/v1/responses`），自定义兼容网关需支持该协议；Anthropic、Google 与 DeepSeek 分别使用 Pi 官方对应的 Provider 协议。模型 API Key 会在服务端用 `APP_ENCRYPTION_KEY` 做 AES-256-GCM 加密后落库，接口只返回脱敏配置。
 
 ## 界面预览
 

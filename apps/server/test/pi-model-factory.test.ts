@@ -136,6 +136,15 @@ describe('resolvePiModel', () => {
 
     expect(legacyDeepseek.maxTokens).toBe(8_192);
   });
+
+  it('rejects providers outside the shared four-provider enum', () => {
+    expect(() =>
+      resolvePiModel({ provider: 'ollama' as never, model: 'qwen2.5-coder:14b' }),
+    ).toThrow('不支持的模型提供商：ollama');
+    expect(() =>
+      resolvePiModel({ provider: 'gemini' as never, model: 'gemini-2.5-pro', apiKey: 'sk-test' }),
+    ).toThrow('不支持的模型提供商：gemini');
+  });
 });
 
 describe('resolvePiApiKey', () => {

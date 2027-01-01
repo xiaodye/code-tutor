@@ -28,5 +28,11 @@ export const piModels: Models = (() => {
   return models;
 })();
 
-/** 绑定同一个 `Models` 集合得到的默认模型流函数，主对话与独立课件子调用共用 */
+/**
+ * 绑定同一个 `Models` 集合得到的默认模型流函数，主对话与独立课件子调用共用。
+ * @param model 目标 Pi 模型
+ * @param context Pi 1.x 归一化 transcript 上下文
+ * @param options 可选流式调用参数
+ * @returns Pi 原生助手消息事件流
+ */
 export const defaultPiStreamFn: StreamFn = piModels.streamSimple.bind(piModels);
