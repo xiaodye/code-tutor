@@ -1,0 +1,348 @@
+# WarmTutor 架构说明
+
+> 面向想快速理解仓库的开发者与评审者。本文以当前仓库代码为准；README 或设计文档中先于实现的部分，统一列在[当前实现边界](#8-当前实现边界)一节。
+>
+> 最后整理：2027-01-01
+
+## 目录
+
+- [1. 全局视角](#1-全局视角)
+- [2. 目录与进程职责](#2-目录与进程职责)
+- [3. 数据模型](#3-数据模型)
+- [4. 核心后端接口](#4-核心后端接口)
+- [5. Agent 业务流程](#5-agent-业务流程)
+- [6. 前端与交互课件沙箱](#6-前端与交互课件沙箱)
+- [7. 学习闭环](#7-学习闭环)
+- [8. 当前实现边界](#8-当前实现边界)
+- [9. 代码索引](#9-代码索引)
+
+## 1. 全局视角
+
+WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 TypeScript Monorepo。它把三件事连在一起：
+
+- **苏格拉底式私教**：主对话 Agent 结合教材、历史薄弱概念和课件实时状态继续追问。
+- **双向交互课件**：课件运行在隔离的 `iframe` 沙箱中，操作状态可以回流，运行时错误可以触发自修复。
+- **可审查记忆图谱**：概念节点保存前置依赖、证据链与 FSRS 记忆参数。
+
+可以把运行时分四个角色：
+
+> **主 Agent 负责教学对话，独立子调用负责生成和修复课件，PostgreSQL 保存可恢复状态，Redis 承载事件流与队列，TanStack Start 负责页面与路由。**
+
+![WarmTutor 系统架构](architecture/01-system-architecture.svg)
+
+[SVG 源文件](architecture/01-system-architecture.svg)
+
+几个贯穿全局的设计取舍：
+
+- **浏览器直连 Hono**：TanStack Start 只做 UI、路由和 SSR，`/api/*` 与 SSE 直接透传到独立 Hono 进程，不写 BFF，也不通过 TanStack Server Function 二次中转流式响应。
+- **主 Agent 与课件生成分离**：课件由独立 `pi-ai` 子调用生成，主对话只收到 `labId`、标题、目标、状态等精简元数据。
+- **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照和自修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
+- **共享协议是前后端接口约定的唯一来源**：请求、响应、SSE 事件、TutorBridge 消息都定义在 `packages/shared`，前后端共用。
+- **数据库结构只有一个修改入口**：所有表定义位于 `schema.ts`，迁移经 `db:generate` 生成并随代码提交。
+
+## 2. 目录与进程职责
+
+| 位置 | 职责 |
+| :--- | :--- |
+| [`apps/web`](../apps/web) | TanStack Start SSR、TanStack Router、工作台、记忆图谱、客户端 `iframe` 沙箱 |
+| [`apps/server`](../apps/server) | 独立 Hono API、Pi Agent、SSE、业务服务、Drizzle 仓储；另有 BullMQ Worker 入口 |
+| [`packages/shared`](../packages/shared) | Zod 请求/响应接口约定、领域类型、领域常量、SSE 与 TutorBridge 协议 |
+| [`apps/server/drizzle`](../apps/server/drizzle) | 版本化迁移 SQL、Drizzle 快照与 journal |
+| [`deploy`](../deploy)、[`infra`](../infra)、[`scripts`](../scripts) | 生产 nginx / Docker、SearXNG 配置、部署与运维脚本 |
+
+三个主要进程：
+
+| 进程 | 入口 | 作用 |
+| :--- | :--- | :--- |
+| Web | Vite / TanStack Start | SSR 首屏与浏览器内工作台；开发时把 `/api` 代理到 Hono |
+| API | [`index.ts`](../apps/server/src/index.ts) | Hono HTTP 服务、Pi Agent 回合、SSE 流、领域读写 |
+| Worker | [`worker.ts`](../apps/server/src/worker.ts) | 独立消费异步任务；目前注册了 memory-distill 消费者 |
+
+开发时根脚本会同时启动 server、worker 和 web。前端代理配置见 [`vite.config.ts`](../apps/web/vite.config.ts)；服务端启动与 `worker` 启动都会先执行迁移，迁移失败即终止。
+
+### 关键不变量
+
+1. **不写 BFF**：SSE 流必须直接连通 Hono 和浏览器。
+2. **浏览器专有组件只在客户端挂载**：`iframe` 沙箱、React Flow、Mermaid 等避免在 SSR 阶段渲染。
+3. **独立课件子调用防上下文污染**：完整 HTML 不写入主对话历史。
+4. **数据库结构只改 [`schema.ts`](../apps/server/src/db/schema.ts)**：变更必须伴随生成迁移，禁止启动时手写 DDL。
+5. **权限隔离依赖会话归属**：会话、回合、课件查询按 `userId` 校验；接口层仍需各自挂载鉴权中间件。
+
+## 3. 数据模型
+
+共 12 张表，集中定义在 [`schema.ts`](../apps/server/src/db/schema.ts)，分为四组：
+
+| 分组 | 表 | 作用 |
+| :--- | :--- | :--- |
+| 用户与鉴权 | `users`、`user_sessions`、`user_model_configs` | 账号、30 天登录 Session、每用户一份模型配置 |
+| 学习会话主链 | `learning_sessions`、`learning_turns`、`interactive_labs`、`lesson_documents` | 会话、对话回合、交互课件、活教材 |
+| 记忆图谱 | `concept_nodes`、`concept_edges`、`learning_evidences` | 概念节点、前置依赖 DAG、学习证据链 |
+| 观测与配置 | `token_usage_ledger`、`system_settings` | 分场景 Token/耗时账本、系统键值配置 |
+
+![WarmTutor 数据库 ER 模型](architecture/03-data-model.svg)
+
+[SVG 源文件](architecture/03-data-model.svg)
+
+### 建模取向
+
+**关系型表结构，加上 JSONB 承载 AI 输出。**
+
+会话、回合、课件、活教材是稳定的关系骨架；教材章节、引用、工具调用、调研轨迹、画布快照、证据载荷等易随模型输出演进的内容放入 JSONB：
+
+- `lesson_documents.sections` / `citations`：有序章节与引用清单。
+- `learning_turns.tool_calls` / `research_steps` / `change_cards` / `snapshot`：可审查的执行轨迹。
+- `interactive_labs.html` / `snapshot`：完整单文件源码与最近画布状态。
+- `learning_evidences.payload`：证据关联的会话、章节等结构化上下文。
+
+### 主链关系
+
+- 一个用户有多个会话；一个会话有多个回合、多个交互课件，但只有一份活教材。
+- 一个课件记录归属会话，保留生成它的回合、完整 HTML、状态与自动修复计数。
+- 一个回合可以关联一个课件，并保存当时的画布快照与选中的教材段落。
+- 概念节点之间通过 `concept_edges` 形成有向无环图；节点与 `learning_evidences` 是一对多。
+- 账本按 `scene` 区分主对话、教材创建、教材修订、课件生成、课件迭代、课件自愈和记忆蒸馏。
+
+### 真实外键与逻辑关联
+
+数据库中的外键主要约束 `user_id`、`session_id`、`concept_id` 等归属关系。以下三个字段属于**应用层逻辑互指**，不是 PostgreSQL 外键：
+
+- `learning_sessions.active_lab_id` → `interactive_labs.id`
+- `learning_turns.lab_id` → `interactive_labs.id`
+- `interactive_labs.turn_id` → `learning_turns.id`
+
+这能降低写入时的循环依赖，但也意味着跨表一致性依赖 service / repository 维护，数据库不会自动帮忙检查。
+
+### FSRS 与 DAG
+
+- 手动修改掌握度时，会调用 `ts-fsrs` 重新计算 stability、difficulty、state、reps、lapses 与下次复习时间。
+- 读取图谱时，实时计算每个节点的 `retrievability` 百分比。
+- 写前置依赖边前，使用 PostgreSQL `WITH RECURSIVE` 检测自环与传递环，见 [`memory.repository.ts:438`](../apps/server/src/repositories/memory.repository.ts#L438)。
+
+## 4. 核心后端接口
+
+接口全部挂在 `/api` 下，由 [`app.ts`](../apps/server/src/app.ts) 统一组装。
+
+| 分组 | 核心接口 | 说明 |
+| :--- | :--- | :--- |
+| 鉴权 | `POST /api/auth/register`、`login`、`logout`；`GET /api/auth/me` | Cookie Session；Token 在服务端只存 SHA-256 |
+| 模型配置 | `GET` / `PUT` / `DELETE /api/model-config` | 每个用户一份；API Key 用 AES-256-GCM 加密存储，接口只回传脱敏信息 |
+| 会话 | `GET` / `POST /api/sessions`；`GET` / `PATCH` / `DELETE /api/sessions/:id` | 会话列表、详情、标题/当前课件更新、删除 |
+| 对话 | `POST /api/sessions/:id/turns`；`GET /api/turns/:turnId/stream`；`POST /api/turns/:turnId/abort` | 发起回合返回 SSE；支持断线重连与中断 |
+| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照、重新生成、自修复 |
+| 记忆 | `GET /api/memory/graph`；`POST /api/memory/nodes`、`edges`；`PATCH /api/memory/nodes/:id` | 图谱读取、节点/边写入、掌握度手动修正 |
+| 观测与健康 | `GET /api/observability/ledger`；`GET /api/health` | 当前用户 Token 账本、PostgreSQL/Redis 健康检查 |
+
+### SSE 约定
+
+`POST /api/sessions/:id/turns` 的响应是 `text/event-stream`，响应头包含 `X-Turn-Id`。后续断线重连使用：
+
+```http
+GET /api/turns/:turnId/stream
+Last-Event-ID: <redis-stream-id>
+```
+
+事件名对应 `TutorSsePayload.type`，覆盖：
+
+- 生命周期：`turn_started`、`turn_completed`、`turn_aborted`、`error`
+- 文本流：`thinking_delta`、`text_delta`
+- 工具与调研：`tool_start`、`tool_end`、`research_step`
+- 活教材：`lesson_stream_delta`、`lesson_updated`、`lesson_change_card`
+- 课件：`lab_placeholder_created`、`lab_generated`、`lab_updated`、`lab_healing_status`、`lab_healed`
+- 观测：`usage`
+
+路由实现见 [`routes/sessions.ts`](../apps/server/src/routes/sessions.ts) 和 [`routes/labs.ts`](../apps/server/src/routes/labs.ts)。`/heal` 在客户端带 `Accept: text/event-stream` 时返回 SSE，否则返回普通 JSON。
+
+### 两个容易忽略的点
+
+- **活教材没有独立 CRUD 接口**。它由主 Agent 调用 `create_living_textbook` / `patch_living_textbook` 写入；前端通过会话详情和 SSE 获取。
+- **流式事件可重放，但数据库才是最终数据来源**。Redis Stream 有 1 小时 TTL；回合正文、工具调用和模型状态最终都会回写 `learning_turns`。
+
+## 5. Agent 业务流程
+
+### 有 workflow，但不是 workflow 引擎
+
+WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分为两层：
+
+- **外层**是确定性的回合管线：鉴权、创建记录、启动 Agent、收尾、持久化、发布 SSE。
+- **内层**是模型驱动的工具循环：由 LLM 决定下一步调用什么工具，直到给出最终回答。
+
+![WarmTutor Agent 工作流](architecture/02-agent-workflow.svg)
+
+[SVG 源文件](architecture/02-agent-workflow.svg)
+
+### 外层：回合管线
+
+1. 校验会话归属和当前用户的模型配置。
+2. 写入一条 `user` 或 `milestone` 回合，再写入一条 `assistant` 且 `status=streaming` 的回合。
+3. 创建活跃回合句柄，HTTP 路由立即挂接 SSE。
+4. 后台执行 Pi Agent；事件经 Redis Stream 发布。
+5. 收尾时等待同一回合启动的后台课件任务，再将最终正文、工具调用、变更卡和课件 ID 写入 `learning_turns`。
+6. 发布 `turn_completed` / `turn_aborted` / `error`，释放活跃句柄。
+
+中断由 `POST /api/turns/:turnId/abort` 触发，会取消底层 Agent 与独立子调用，并把已生成内容以 `aborted` 状态保存。
+
+### 内层：Pi Agent 工具循环
+
+主 Agent 是单个 `pi-agent-core` 的 `Agent`，工具通过 `AgentTool` 注册。它读取历史回合正文，按模型决策执行工具，再把工具结果回传给模型，直到不再调用工具。
+
+可用工具按职责分三类：
+
+| 类别 | 工具 | 作用 |
+| :--- | :--- | :--- |
+| 活教材 | `create_living_textbook`、`patch_living_textbook` | 首轮生成完整多章节教材；按 `sectionId` 局部修改 |
+| 交互课件 | `generate_interactive_lab`、`create_interactive_lab`、`update_interactive_lab` | 直接生成课件、在章节中新增课件占位、原地迭代课件 |
+| 调研 | `web_search`、`fetch_webpage` | 通过 SearXNG 检索，抓取并清洗公网网页正文 |
+
+核心组装在 [`tutor.service.ts:990`](../apps/server/src/services/tutor.service.ts#L990)。
+
+### 动态上下文注入
+
+每次发送给模型前，`convertToLlm` 会把以下上下文临时附加到最后一条用户消息里面：
+
+- 最新课件画布快照、当前会话已挂载的课件摘要；
+- 里程碑事件；
+- 历史薄弱概念（当前实现取 `mastery=red` 的前 5 个）；
+- 当前教材大纲；用户划词或明确提到章节时，按需注入对应章节全文；
+- 用户消息里的参考链接；
+- 划词引用的原文、章节坐标与意图。
+
+这些内容只存在于当次 LLM 请求里，不会污染持久化的回合正文。实现见 [`tutor.service.ts:1002`](../apps/server/src/services/tutor.service.ts#L1002)。
+
+### 课件独立子管线
+
+教材正文和课件 HTML 都很大，不能每轮都放进主对话历史。课件生成由独立 `pi-ai` 子调用完成：
+
+```text
+需求 prompt
+  → 独立 prompt / 模型调用
+  → 严格 HTML 校验
+  → 通过：写库为 ready，发布 lab_generated / lab_updated
+  → 失败：携带错误清单定向重试一次
+  → 仍失败：写为 failed，html 留空，等待用户重新生成
+```
+
+校验包括：输出不得被长度截断、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab.service.ts:180`](../apps/server/src/services/lab.service.ts#L180)、[`lab-html-validator.ts:142`](../apps/server/src/services/lab-html-validator.ts#L142) 与 [`independent-subcall.ts:40`](../apps/server/src/agent/independent-subcall.ts#L40)。
+
+### “异步”的准确边界
+
+`create_interactive_lab` 会先写一条 `generating` 占位记录，马上把精简元数据返回给主 Agent，后台独立子调用继续生成。但主回合在结束前会等待这些后台任务完成。
+
+因此这里的“异步”是**不让课件生成阻塞模型的工具循环**，不是脱离当前回合生命周期的任务；中止当前回合会级联取消它启动的课件子调用。
+
+### SSE 与持久化
+
+- SSE 事件写入 Redis Stream，支持同进程实时广播与 `Last-Event-ID` 重放。
+- 浏览器断开连接不会取消 Agent；重新连接可继续消费事件。
+- Agent 回合结束后，正文、thinking、工具调用、调研步骤、变更卡和课件 ID 都落到 PostgreSQL。
+- `getSessionDetail` 返回会话、历史回合与课件，作为刷新页面后的恢复依据。
+
+## 6. 前端与交互课件沙箱
+
+### 前端状态分层
+
+- **TanStack Start / Router**：SSR 首屏、文件路由、工作台与记忆图谱页面。
+- **TanStack Query**：会话列表、模型配置等服务器状态。
+- **Zustand**：消息、舞台模式、当前课件、自愈状态与桥接观测快照等本地运行时状态。
+- **WorkbenchProvider**：网络请求、SSE 消费、用户动作编排与会话现场复位。
+- **内置 Demo**：6 套免登录、免 API Key 的示例由本地 HTML 与本地引导回复运行，不调用真实模型。
+
+浏览器专有组件只在客户端挂载，防止 SSR hydration 报错。
+
+### 沙箱的四层边界
+
+1. **Client-Only 挂载**：`SandboxFrame` 在服务端渲染占位，在浏览器里才创建 `iframe`。
+2. **用 `srcDoc` 装载单文件 HTML**：`buildSandboxSrcDoc` 会在 `<head>` 注入样式、离线库和桥接脚本，在末尾追加根画布主题保护样式。实现见 [`build-srcdoc.ts:221`](../apps/web/src/sandbox/build-srcdoc.ts#L221)。
+3. **用 `sandbox="allow-scripts"` 做源隔离**：不授予 `allow-same-origin`，`iframe` 是不透明源，课件不能读取父页面 DOM、Cookie、localStorage。
+4. **用 `postMessage` 通信**：消息带协议标识、版本和当前 `iframe` 实例专属的随机 `channelToken`；宿主同时校验 `event.source`、协议、版本和 token，见 [`SandboxFrame.tsx:47`](../apps/web/src/sandbox/SandboxFrame.tsx#L47)。
+
+![沙箱时序图](architecture/04-sandbox-runtime.svg)
+
+[SVG 源文件](architecture/04-sandbox-runtime.svg)
+
+### 注入内容
+
+`srcDoc` 的注入内容包括：
+
+- 宿主当前的 `--ct-*` 主题变量与 Design Kit 基础样式；
+- KaTeX、Mermaid、Chart.js；
+- 只有检测到课件脚本或内联事件处理器引用 `THREE` 时，才条件注入 Three.js；
+- `window.TutorBridge` 及主题、错误、通信监听；
+- 文档末尾的主题保护样式，强制根画布跟随宿主明暗主题。
+
+### TutorBridge 双通道
+
+| 通道 | 课件 API | 宿主行为 |
+| :--- | :--- | :--- |
+| 静默状态 | `syncState(snapshot, reason)` | 250ms 防抖，更新状态并 `PATCH /labs/:id/snapshot`，不触发 LLM |
+| 主动里程碑 | `emitMilestone(kind, summary, snapshot)` | 实时个人会话中创建带 milestone 的回合，触发私教点拨 |
+| 运行时错误 | 注入的 `error` / `unhandledrejection` 监听 | 触发自修复流程 |
+| 主题 | `onThemeChange(listener)` | 宿主通过 `theme_change` 消息推送，热切换不重载 `iframe` |
+
+`syncState` 的高频调用只保存状态，不发送对话消息；下一次用户提问时，前端会把最新快照放进请求，后端也会在请求没有快照时回退到数据库中的课件快照。`emitMilestone` 才会真正唤醒主 Agent，见 [`workbench-provider.tsx:1106`](../apps/web/src/state/workbench-provider.tsx#L1106)。
+
+### Self-Healing 自修复
+
+1. `iframe` 捕获异常，向宿主发送 `runtime_error`。
+2. 宿主调用 `POST /api/labs/:id/heal`，后端读取该课件与当前已保存的 HTML。
+3. 后端写入 `repair_count + 1`、`status=healing`，用独立子调用、原始教学目标、当前 HTML 与错误堆栈修复。
+4. 修复结果同样经过 HTML 强校验和一次定向重试。
+5. 成功则写回 `html`、`status=ready`，通过 SSE 发送 `lab_healed`；前端替换课件并重建 `iframe`。
+6. 失败则保留已知可用 HTML，标记 `failed`，由用户手动重试或重新生成。
+
+自动修复最多 2 次。手动重试不会绕过 HTML 校验，但会绕过自动熔断检查；重新生成会通过 `replaceLabHtml` 把修复计数重置为 0。核心实现见 [`lab.service.ts:541`](../apps/server/src/services/lab.service.ts#L541) 与 [`workbench-provider.tsx:1169`](../apps/web/src/state/workbench-provider.tsx#L1169)。
+
+### 主题与 CSS 变量
+
+- `srcDoc` 最初以当前主题生成。
+- 之后宿主只通过 `postMessage` 发送 `theme_change` 和整套 CSS 变量，不重建 `iframe`。
+- 课件通过 `TutorBridge.onThemeChange` 重新读取 CSS 变量，并重绘 Canvas / Chart.js。
+- 只有课件 HTML 本身变化时，才用新的 `updatedAt` 改变 `iframe` 的 `key` 并重建。
+
+### 安全边界
+
+`allow-scripts` 解决的是**同源访问隔离**，不是网络隔离。静态校验禁止外部 `<script>`、`<link>` 与内联 ESM import，但当前没有 CSP 或出网白名单；课件代码仍然可以通过图片、beacon 或 `fetch` 发起网络请求。如果威胁模型包含“模型生成恶意 HTML”，这是下一步需要加固的部分。
+
+## 7. 学习闭环
+
+产品闭环是：
+
+```text
+诊断 → 实验 → 记忆 → 复习
+```
+
+当前代码中的对应关系：
+
+- **诊断与实验**：主 Agent 生成活教材与交互课件；课件通过 `syncState` 回流操作状态，通过 `emitMilestone` 主动触发点拨；错误触发自修复。
+- **记忆读取与修正**：React Flow 展示概念图谱、掌握度、FSRS 可提取性和证据链；用户可手动修改掌握度或备注，后端同一事务写入证据并更新 FSRS。
+- **记忆回流教学**：每轮主 Agent 上下文会注入当前 `red` 薄弱概念；从图谱节点可以回跳来源教材，或用该节点开启新的针对性复习会话。
+- **复习调度**：到期或薄弱的节点被计入复习入口；手动掌握度修改会推进 `next_review_at`。
+
+但记忆闭环的自动化还不完整：自动从教学回合蒸馏证据、以及沿前置依赖递归回溯根因，目前都还没有形成端到端的生产链路，详见下一节。
+
+## 8. 当前实现边界
+
+以下判断基于当前代码，不代表 README 或设计文档描述的目标态。
+
+1. **自动记忆蒸馏尚未接入主流程。** [`worker.ts:27`](../apps/server/src/worker.ts#L27) 注册了 memory-distill 消费者，但 [`createMemoryDistillQueue`](../apps/server/src/queue/memory-distill.worker.ts#L124) 只出现在测试和 worker 模块自身；教学回合结束没有入队点，死信队列也只有运行时骨架。
+2. **“沿前置依赖回溯薄弱根因”尚未实现。** 现有 `WITH RECURSIVE` 查询用于写入前置边前的环检测；复习入口来自前端对到期/薄弱节点的计数，以及围绕单个节点手动开启的新会话。
+3. **记忆图谱尚未按用户隔离。** `concept_nodes` 等表没有 `user_id`，[`routes/memory.ts:35`](../apps/server/src/routes/memory.ts#L35) 也没有挂载 `requireAuth`。如果目标是多用户生产环境，这是优先需要处理的问题。
+4. **沙箱是渲染隔离，不是出网隔离。** `allow-scripts` 能阻止访问父页面，但目前没有 CSP 或网络白名单，不能把它当成完整的恶意代码执行沙箱。
+
+## 9. 代码索引
+
+| 主题 | 入口 |
+| :--- | :--- |
+| 数据库结构 | [`schema.ts`](../apps/server/src/db/schema.ts) |
+| Hono 组装与依赖注入 | [`app.ts`](../apps/server/src/app.ts) |
+| Agent 回合与工具编排 | [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) |
+| 课件生成、校验、自愈 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
+| HTML 强校验 | [`lab-html-validator.ts`](../apps/server/src/services/lab-html-validator.ts) |
+| 独立 `pi-ai` 子调用 | [`independent-subcall.ts`](../apps/server/src/agent/independent-subcall.ts) |
+| SSE 事件总线 | [`sse-bus.ts`](../apps/server/src/redis/sse-bus.ts) |
+| 记忆图谱仓储与 DAG | [`memory.repository.ts`](../apps/server/src/repositories/memory.repository.ts) |
+| 工作台状态与网络编排 | [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx) |
+| 沙箱组件 | [`SandboxFrame.tsx`](../apps/web/src/sandbox/SandboxFrame.tsx) |
+| `srcDoc` 注入 | [`build-srcdoc.ts`](../apps/web/src/sandbox/build-srcdoc.ts) |
+| BullMQ Worker 入口 | [`worker.ts`](../apps/server/src/worker.ts) |
+
+相关文档：[README](../README.md)、[设计哲学与核心差异化](design-rationale.md)、[部署说明](deploy-mac-mini.md)。
