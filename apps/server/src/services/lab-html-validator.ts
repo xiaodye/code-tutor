@@ -2,8 +2,8 @@ import vm from 'node:vm';
 
 /** 交互式课件 HTML 强校验选项 */
 export interface ValidateLabHtmlOptions {
-  /** 模型流式结束原因（为 `length` 时立即判定输出截断） */
-  stopReason?: 'stop' | 'length' | 'toolUse' | 'error' | 'aborted';
+  /** 模型流式结束原因（`length`、`pending`、`deferred` 等未完成原因立即判定输出不完整） */
+  stopReason?: 'pending' | 'stop' | 'length' | 'toolUse' | 'error' | 'aborted' | 'deferred';
 }
 
 /** 交互式课件 HTML 严格提取与强校验结果 */
@@ -147,6 +147,12 @@ export function validateAndExtractLabHtml(
 
   if (options?.stopReason === 'length') {
     errors.push('模型输出因达到长度上限被截断（stopReason=length），HTML 代码不完整');
+  } else if (
+    options?.stopReason &&
+    options.stopReason !== 'stop' &&
+    options.stopReason !== 'toolUse'
+  ) {
+    errors.push(`模型输出未完整结束（stopReason=${options.stopReason}），HTML 代码可能不完整`);
   }
 
   const trimmed = raw.replace(/^\uFEFF/, '').trim();

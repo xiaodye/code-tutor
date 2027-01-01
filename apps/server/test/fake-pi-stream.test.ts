@@ -1,4 +1,10 @@
-import type { AssistantMessage, AssistantMessageEvent, Model } from '@mariozechner/pi-ai';
+import {
+  getCurrentSystemPrompt,
+  normalizeContext,
+  type AssistantMessage,
+  type AssistantMessageEvent,
+  type Model,
+} from '@earendil-works/pi-ai';
 import { describe, expect, it } from 'vitest';
 import { createFakePiStream } from './fake-pi-stream.js';
 
@@ -15,10 +21,10 @@ const TEST_MODEL = {
   maxTokens: 1024,
 } satisfies Model<'openai-completions'>;
 
-const TEST_CONTEXT = {
+const TEST_CONTEXT = normalizeContext({
   systemPrompt: 'system',
   messages: [{ role: 'user' as const, content: 'hello', timestamp: 1 }],
-};
+});
 
 describe('createFakePiStream native pi-ai fake', () => {
   it('emits complete native text/thinking/toolcall lifecycle with progressive partial arguments and final usage', async () => {
@@ -208,6 +214,7 @@ describe('createFakePiStream native pi-ai fake', () => {
     expect(records.map((record) => record.scene)).toEqual(['tutor', 'lab_generate', 'lab_heal']);
     expect(records.every((record) => record.model.id === TEST_MODEL.id)).toBe(true);
     expect(records[0]?.context).toEqual(TEST_CONTEXT);
+    expect(getCurrentSystemPrompt(records[0]?.context.messages ?? [])).toBe('system');
     expect(records[0]?.options?.apiKey).toBe('sk-test');
   });
 });

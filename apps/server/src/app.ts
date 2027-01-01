@@ -1,5 +1,5 @@
-import { streamSimple } from '@mariozechner/pi-ai';
 import { Hono } from 'hono';
+import { defaultPiStreamFn } from './agent/pi-runtime.js';
 import { cors } from 'hono/cors';
 import type { DatabaseClient } from './db/client.js';
 import { createResolveAuthMiddleware, type AuthVariables } from './middleware/auth.js';
@@ -35,7 +35,7 @@ export interface AppDependencies {
   encryptionKey: Buffer;
   /** 可选额外允许的 CORS Origin 列表 */
   corsOrigins?: string[];
-  /** 可选按业务场景返回 pi-ai 原生 StreamFn 的工厂（测试注入 Fake，生产默认 streamSimple） */
+  /** 可选按业务场景返回 Pi 1.x 原生 StreamFn 的工厂（测试注入 Fake，生产默认使用共享 Models 集合） */
   streamFnFactory?: PiStreamFnFactory;
   /** 可选覆盖课件生成与原地修改单次超时（毫秒，默认 90000） */
   labGenTimeoutMs?: number;
@@ -108,7 +108,7 @@ export function createApp(deps: AppDependencies) {
   const lessonRepo = createLessonRepository(deps.database);
   const sessionRepo = createSessionRepository(deps.database);
   const sseBus = createSseEventBus(deps.redis);
-  const streamFnFactory: PiStreamFnFactory = deps.streamFnFactory ?? (() => streamSimple);
+  const streamFnFactory: PiStreamFnFactory = deps.streamFnFactory ?? (() => defaultPiStreamFn);
   const labService = createLabService({
     sessionRepo,
     streamFnFactory,

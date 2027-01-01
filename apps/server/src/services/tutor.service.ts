@@ -11,8 +11,9 @@ import type {
   TurnRecord,
   TurnToolCallRecord,
 } from '@warm-tutor/shared';
-import { Agent, type AgentTool } from '@mariozechner/pi-agent-core';
-import { Type, type Message, type TextContent } from '@mariozechner/pi-ai';
+import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
+import type { Message, TextContent } from '@earendil-works/pi-ai';
+import { Type } from 'typebox';
 import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import { TUTOR_SYSTEM_PROMPT } from '../prompts/index.js';
@@ -48,7 +49,7 @@ export interface TutorServiceDependencies {
   researchService?: ResearchService;
   /** 基于 Redis Stream 的 SSE 事件总线 */
   sseBus: SseEventBus;
-  /** 按业务场景返回 pi-ai 原生 StreamFn 的工厂 */
+  /** 按业务场景返回 Pi 1.x 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
 }
 
@@ -112,7 +113,7 @@ function summarizeToolExecution(input: {
 }
 
 /**
- * 将 PostgreSQL 历史回合记录还原为 `pi-agent-core` 所需的初始消息数组。
+ * 将 PostgreSQL 历史回合记录还原为 Pi 1.x Agent 所需的初始消息数组。
  * @param turns 按时间正序排列的历史回合记录
  * @returns
  */
@@ -951,7 +952,10 @@ export function createTutorService(deps: TutorServiceDependencies) {
         convertToLlm: (agentMessages) => {
           const standard = agentMessages.filter(
             (m): m is Message =>
-              m.role === 'user' || m.role === 'assistant' || m.role === 'toolResult',
+              m.role === 'system' ||
+              m.role === 'user' ||
+              m.role === 'assistant' ||
+              m.role === 'toolResult',
           );
 
           const contextLines: string[] = [];
@@ -1165,11 +1169,16 @@ export function createTutorService(deps: TutorServiceDependencies) {
           return;
         }
 
-        if (stopReason === 'error') {
+        if (
+          stopReason === 'error' ||
+          stopReason === 'length' ||
+          stopReason === 'pending' ||
+          stopReason === 'deferred'
+        ) {
           const errMessage =
             (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
             agent.state.errorMessage ||
-            '模型流式推理失败';
+            `模型输出未完整结束（stopReason=${stopReason}）`;
           await persistTurnUpdate('error');
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'error',

@@ -4,6 +4,7 @@ import {
   LearningSessionSchema,
   SessionDetailResponseSchema,
 } from '@warm-tutor/shared';
+import { getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
@@ -290,12 +291,14 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
       expect(persisted.status).toBe('ready');
 
       const tutorCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'tutor');
-      const tutorSystemPrompt = tutorCalls[0]?.context.systemPrompt ?? '';
+      const tutorSystemPrompt = getCurrentSystemPrompt(tutorCalls[0]?.context.messages ?? []);
       expect(tutorSystemPrompt).toContain('2D');
       expect(tutorSystemPrompt).toContain('三维');
       expect(tutorSystemPrompt).toContain('window.THREE');
       expect(tutorSystemPrompt).toContain('精简元数据');
-      expect(JSON.stringify(tutorCalls[0]?.context.tools ?? [])).toContain('window.THREE');
+      expect(JSON.stringify(getCurrentTools(tutorCalls[0]?.context.messages ?? []))).toContain(
+        'window.THREE',
+      );
 
       const subcalls = (['lab_generate', 'lab_iterate', 'lab_heal'] as const).map((scene) => {
         const call = ctx.fakeLlm.requests.find((r) => r.scene === scene);
@@ -303,7 +306,7 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
         return call!;
       });
       for (const call of subcalls) {
-        const prompt = call.context.systemPrompt ?? '';
+        const prompt = getCurrentSystemPrompt(call.context.messages);
         for (const phrase of REQUIRED_3D_PROMPT_PHRASES) {
           expect(prompt, `${call.scene} system prompt missing: ${phrase}`).toContain(phrase);
         }
