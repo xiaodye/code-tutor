@@ -130,7 +130,7 @@ export function createApp(deps: AppDependencies) {
   app.route('/api', createModelConfigRoutes(modelConfigService));
   app.route('/api', createMemoryRoutes(memoryService));
   app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
-  app.route('/api', createLabRoutes(labService, modelConfigService));
+  app.route('/api', createLabRoutes(labService));
 
   return app;
 }

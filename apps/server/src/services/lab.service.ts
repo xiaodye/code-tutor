@@ -264,149 +264,164 @@ export function createLabService(deps: LabServiceDependencies) {
     },
 
     /**
-     * 执行交互课件 Self-Healing 自动修复（含 2 次自动修复硬熔断上限、HTML 强校验+1 次定向重试与单次超时控制）。
+     * 先验证课件归属与模型配置，供 JSON 和 SSE 复用已读取的资源。
      * @param labId 目标课件 UUID
-     * @param input 运行时报错信息与堆栈（含后端解密后的模型配置）
-     * @param emit 可选进度事件回调（用于通过 SSE 实时推送修复进度与热替换 HTML）
-     * @param signal 可选外部中止信号
-     * @param userId 可选当前登录用户 UUID（用于归属校验）
-     * @returns
+     * @param userId 当前登录用户 UUID
+     * @param input 运行时报错信息与堆栈
+     * @returns 已校验的课件会话 UUID 和修复操作
      */
-    async healLab(
-      labId: string,
-      input: HealLabInput & { modelConfig: ModelConfig },
-      emit?: (payload: TutorSsePayload) => Promise<void> | void,
-      signal?: AbortSignal,
-      userId?: string,
-    ): Promise<HealLabResult> {
+    async prepareHeal(labId: string, userId: string, input: HealLabInput) {
       const lab = await deps.sessionRepo.getLabById(labId, userId);
       if (!lab) throw new LabNotFoundError(labId);
-
-      const maxAttempts = lab.maxRepairs;
-      const errorDetail = [
-        input.errorMessage,
-        input.line !== undefined ? `at line ${input.line}${input.col ? `:${input.col}` : ''}` : '',
-        input.stack ? `\n${input.stack}` : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-
-      // 硬性熔断检查：自动修复达到 maxRepairs（默认 2 次）上限后立即降级，绝不无限重试烧 Token
-      if (!input.manualRetry && lab.repairCount >= maxAttempts) {
-        const failedLab = await deps.sessionRepo.updateLab(labId, {
-          status: 'failed',
-          lastError: `自动修复已达到上限（${maxAttempts} 次），已熔断降级。最近错误：${errorDetail}`,
-        });
-
-        await emit?.({
-          type: 'lab_healing_status',
-          labId,
-          status: 'failed',
-          attempt: failedLab.repairCount,
-          maxAttempts,
-          circuitBroken: true,
-          message: failedLab.lastError ?? undefined,
-        });
-
-        return {
-          lab: failedLab,
-          healed: false,
-          circuitBroken: true,
-          attempt: failedLab.repairCount,
-          maxAttempts,
-          error: failedLab.lastError ?? '自动修复已达上限',
-        };
+      const modelConfig = await deps.modelConfigService.getDecryptedConfig(userId);
+      if (!modelConfig) {
+        throw new ModelConfigError(
+          'MODEL_CONFIG_REQUIRED',
+          '请先在设置中配置大模型后再触发课件修复',
+        );
       }
+      return {
+        sessionId: lab.sessionId,
+        /**
+         * 执行一次课件修复并按需报告进度。
+         * @param signal 连接取消信号
+         * @param emit 可选修复 SSE 写入器
+         * @returns 修复结果以及当前课件
+         */
+        async run(
+          signal: AbortSignal,
+          emit?: (payload: TutorSsePayload) => Promise<void>,
+        ): Promise<HealLabResult> {
+          const maxAttempts = lab.maxRepairs;
+          const errorDetail = [
+            input.errorMessage,
+            input.line !== undefined
+              ? `at line ${input.line}${input.col ? `:${input.col}` : ''}`
+              : '',
+            input.stack ? `\n${input.stack}` : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
 
-      const nextAttempt = lab.repairCount + 1;
-      await deps.sessionRepo.updateLab(labId, {
-        repairCount: nextAttempt,
-        status: 'healing',
-        lastError: errorDetail,
-      });
+          // 硬性熔断检查：自动修复达到 maxRepairs（默认 2 次）上限后立即降级，绝不无限重试烧 Token
+          if (!input.manualRetry && lab.repairCount >= maxAttempts) {
+            const failedLab = await deps.sessionRepo.updateLab(labId, {
+              status: 'failed',
+              lastError: `自动修复已达到上限（${maxAttempts} 次），已熔断降级。最近错误：${errorDetail}`,
+            });
 
-      await emit?.({
-        type: 'lab_healing_status',
-        labId,
-        status: 'healing',
-        attempt: nextAttempt,
-        maxAttempts,
-        circuitBroken: false,
-        message: input.manualRetry
-          ? `正在手动重试修复课件（第 ${nextAttempt} 次）...`
-          : `正在自动修复课件（第 ${nextAttempt} / ${maxAttempts} 次）...`,
-      });
+            await emit?.({
+              type: 'lab_healing_status',
+              labId,
+              status: 'failed',
+              attempt: failedLab.repairCount,
+              maxAttempts,
+              circuitBroken: true,
+              message: failedLab.lastError ?? undefined,
+            });
 
-      try {
-        const result = await labSubagent.healHtml({
-          title: lab.title,
-          objective: lab.objective,
-          prompt: lab.prompt,
-          errorDetail,
-          currentHtml: lab.html,
-          modelConfig: input.modelConfig,
-          signal,
-        });
+            return {
+              lab: failedLab,
+              healed: false,
+              circuitBroken: true,
+              attempt: failedLab.repairCount,
+              maxAttempts,
+              error: failedLab.lastError ?? '自动修复已达上限',
+            };
+          }
 
-        if (!result.ok) {
-          throw new Error(result.message);
-        }
+          const nextAttempt = lab.repairCount + 1;
+          await deps.sessionRepo.updateLab(labId, {
+            repairCount: nextAttempt,
+            status: 'healing',
+            lastError: errorDetail,
+          });
 
-        const healedLab = await deps.sessionRepo.updateLab(labId, {
-          html: result.html,
-          status: 'ready',
-          lastError: null,
-        });
+          await emit?.({
+            type: 'lab_healing_status',
+            labId,
+            status: 'healing',
+            attempt: nextAttempt,
+            maxAttempts,
+            circuitBroken: false,
+            message: input.manualRetry
+              ? `正在手动重试修复课件（第 ${nextAttempt} 次）...`
+              : `正在自动修复课件（第 ${nextAttempt} / ${maxAttempts} 次）...`,
+          });
 
-        await emit?.({
-          type: 'lab_healed',
-          lab: healedLab,
-        });
-        await emit?.({
-          type: 'lab_healing_status',
-          labId,
-          status: 'healed',
-          attempt: nextAttempt,
-          maxAttempts,
-          circuitBroken: false,
-          message: `课件已自动修复（第 ${nextAttempt} 次）`,
-        });
+          try {
+            const result = await labSubagent.healHtml({
+              title: lab.title,
+              objective: lab.objective,
+              prompt: lab.prompt,
+              errorDetail,
+              currentHtml: lab.html,
+              modelConfig,
+              signal,
+            });
 
-        return {
-          lab: healedLab,
-          healed: true,
-          circuitBroken: false,
-          attempt: nextAttempt,
-          maxAttempts,
-        };
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        const circuitBroken = !input.manualRetry && nextAttempt >= maxAttempts;
-        // 自修复失败时保留既有 HTML（绝不写入残次代码），标记 failed 供降级查看源码或重新生成
-        const failedLab = await deps.sessionRepo.updateLab(labId, {
-          status: 'failed',
-          lastError: reason,
-        });
+            signal.throwIfAborted();
+            if (!result.ok) {
+              throw new Error(result.message);
+            }
 
-        await emit?.({
-          type: 'lab_healing_status',
-          labId,
-          status: 'failed',
-          attempt: nextAttempt,
-          maxAttempts,
-          circuitBroken,
-          message: reason,
-        });
+            const healedLab = await deps.sessionRepo.updateLab(labId, {
+              html: result.html,
+              status: 'ready',
+              lastError: null,
+            });
 
-        return {
-          lab: failedLab,
-          healed: false,
-          circuitBroken,
-          attempt: nextAttempt,
-          maxAttempts,
-          error: reason,
-        };
-      }
+            await emit?.({
+              type: 'lab_healed',
+              lab: healedLab,
+            });
+            await emit?.({
+              type: 'lab_healing_status',
+              labId,
+              status: 'healed',
+              attempt: nextAttempt,
+              maxAttempts,
+              circuitBroken: false,
+              message: `课件已自动修复（第 ${nextAttempt} 次）`,
+            });
+
+            return {
+              lab: healedLab,
+              healed: true,
+              circuitBroken: false,
+              attempt: nextAttempt,
+              maxAttempts,
+            };
+          } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err);
+            const circuitBroken = !input.manualRetry && nextAttempt >= maxAttempts;
+            // 自修复失败时保留既有 HTML（绝不写入残次代码），标记 failed 供降级查看源码或重新生成
+            const failedLab = await deps.sessionRepo.updateLab(labId, {
+              status: 'failed',
+              lastError: reason,
+            });
+
+            await emit?.({
+              type: 'lab_healing_status',
+              labId,
+              status: 'failed',
+              attempt: nextAttempt,
+              maxAttempts,
+              circuitBroken,
+              message: reason,
+            });
+
+            return {
+              lab: failedLab,
+              healed: false,
+              circuitBroken,
+              attempt: nextAttempt,
+              maxAttempts,
+              error: reason,
+            };
+          }
+        },
+      };
     },
   };
 }
