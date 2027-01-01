@@ -193,6 +193,8 @@ scripts/           部署与运维脚本
 | `pnpm --filter @warm-tutor/server db:migrate:dev` | 以源码方式执行同一迁移 CLI                                             |
 | `pnpm --filter @warm-tutor/server db:check`       | 检查迁移目录与 Schema 是否漂移                                         |
 
+VS Code 中保存文件时会由 oxc 扩展按 `.oxfmtrc.json` 自动格式化（单引号），与 `pnpm format` 保持一致。仓库已通过 [.vscode/settings.json](.vscode/settings.json) 将 JS/TS、JSON、CSS、HTML、Markdown、YAML 等语言的默认格式化器固定为 oxc，并在 [.vscode/extensions.json](.vscode/extensions.json) 中推荐安装该扩展；如果保存后出现双引号，请检查用户级 `editor.defaultFormatter` 是否仍指向 Prettier。
+
 ## 测试说明
 
 - **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL、Redis 与 BullMQ（含 Worker 运行时的队列连接与死信任务）；只在最外层 `pi-ai` 模型流边界注入确定性的 Fake Stream，不 mock 数据库、Redis 或 BullMQ。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
