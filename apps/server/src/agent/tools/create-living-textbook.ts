@@ -77,18 +77,17 @@ export function createCreateLivingTextbookTool(
         status: 'ready',
       });
 
-      // 若声明了核心交互式课件，先写入 generating 占位记录，由主 Agent 拉起后台异步子调用
-      const placeholder =
+      const backgroundLab =
         params.lab && !signal?.aborted
-          ? await ctx.labService.createLabPlaceholder({
+          ? await ctx.labService.startBackgroundLab({
               sessionId: ctx.sessionId,
               turnId: ctx.turnId,
-              sectionId: params.lab.sectionId,
-              title: params.lab.title,
-              objective: params.lab.objective,
-              prompt: params.lab.prompt,
+              ...params.lab,
+              modelConfig: ctx.modelConfig,
+              signal: ctx.turnSignal ?? signal,
             })
           : null;
+      const placeholder = backgroundLab?.placeholder;
 
       // 严格分流提醒：只回传精简元信息，严禁把整篇正文或 HTML 塞回对话
       return {
@@ -125,12 +124,12 @@ export function createCreateLivingTextbookTool(
             summary: lessonSummary,
             changeKind: 'created',
           },
-          ...(placeholder
+          ...(backgroundLab
             ? {
                 backgroundLab: {
-                  placeholder,
+                  ...backgroundLab,
                   cardIdSuffix: 'lab',
-                  readySummary: `交互式课件「${placeholder.title}」已构建就绪`,
+                  readySummary: `交互式课件「${backgroundLab.placeholder.title}」已构建就绪`,
                 },
               }
             : {}),

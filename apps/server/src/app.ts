@@ -110,6 +110,7 @@ export function createApp(deps: AppDependencies) {
   const streamFnFactory: PiStreamFnFactory = deps.streamFnFactory ?? (() => defaultPiStreamFn);
   const labService = createLabService({
     sessionRepo,
+    modelConfigService,
     streamFnFactory,
     labGenTimeoutMs: deps.labGenTimeoutMs,
     healTimeoutMs: deps.healTimeoutMs,
