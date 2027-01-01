@@ -177,6 +177,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   };
 
   const producer = (async () => {
+    let terminal: Extract<TutorAgentEvent, { type: 'turn_completed' | 'error' }> | undefined;
     try {
       queue.push({
         type: 'turn_started',
@@ -185,20 +186,14 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         userTurnId: input.userTurnId,
       });
 
-      if (turnAbortController.signal.aborted) {
-        queue.push({ type: 'turn_aborted' });
-        return;
-      }
+      if (turnAbortController.signal.aborted) return;
 
       // 预拉取当前活教材大纲供 convertToLlm 按需注入；私教回合不读取知识图谱
       const currentLesson = input.lessonRepo
         ? await input.lessonRepo.getBySessionId(input.sessionId).catch(() => null)
         : null;
 
-      if (turnAbortController.signal.aborted) {
-        queue.push({ type: 'turn_aborted' });
-        return;
-      }
+      if (turnAbortController.signal.aborted) return;
 
       const { reply, errorMessage } = await runPiAgent({
         sessionId: input.sessionId,
@@ -340,57 +335,32 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       });
       const stopReason = reply?.stopReason ?? 'error';
 
-      if (turnAbortController.signal.aborted || stopReason === 'aborted') {
-        if (!turnAbortController.signal.aborted) {
-          turnAbortController.abort();
-        }
-        if (backgroundLabTasks.length > 0) {
-          await Promise.allSettled(backgroundLabTasks);
-        }
-        queue.push({ type: 'turn_aborted' });
-        return;
-      }
-
+      if (stopReason === 'aborted') turnAbortController.abort();
       if (isIncompletePiStopReason(stopReason)) {
-        await Promise.allSettled(backgroundLabTasks);
         const errMessage =
           reply?.errorMessage || errorMessage || `模型输出未完整结束（stopReason=${stopReason}）`;
-        queue.push({
+        terminal = {
           type: 'error',
           code: 'MODEL_STREAM_ERROR',
           message: errMessage,
-        });
-        return;
-      }
-
-      // 等待同回合启动的后台异步交互课件任务完成（中止时立即级联取消并保留已生成活教材）
-      if (backgroundLabTasks.length > 0) {
-        await Promise.allSettled(backgroundLabTasks);
-      }
-
-      // 后台实验等待期间若用户触发中止，必须产出 turn_aborted，严禁误标 completed
-      if (turnAbortController.signal.aborted) {
-        queue.push({ type: 'turn_aborted' });
-        return;
-      }
-
-      queue.push({ type: 'turn_completed' });
-    } catch (err) {
-      if (turnAbortController.signal.aborted) {
-        if (backgroundLabTasks.length > 0) {
-          await Promise.allSettled(backgroundLabTasks);
-        }
-        queue.push({ type: 'turn_aborted' });
+        };
       } else {
-        await Promise.allSettled(backgroundLabTasks);
-        const message = err instanceof Error ? err.message : String(err);
-        queue.push({
-          type: 'error',
-          code: 'TUTOR_EXECUTION_ERROR',
-          message,
-        });
+        terminal = { type: 'turn_completed' };
       }
+    } catch (err) {
+      terminal = {
+        type: 'error',
+        code: 'TUTOR_EXECUTION_ERROR',
+        message: err instanceof Error ? err.message : String(err),
+      };
     } finally {
+      // 收尾期间仍允许中止回合及其后台课件任务。
+      await Promise.allSettled(backgroundLabTasks);
+      if (turnAbortController.signal.aborted) {
+        queue.push({ type: 'turn_aborted' });
+      } else if (terminal) {
+        queue.push(terminal);
+      }
       input.signal?.removeEventListener('abort', onExternalAbort);
       queue.close();
     }

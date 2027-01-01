@@ -29,6 +29,8 @@ interface RunPiAgentInput {
   timeoutMs?: number;
   /** 可选原生事件消费者 */
   onEvent?: (event: AgentEvent) => void;
+  /** 在单个模型回合后停止，由调用方决定是否再次请求 */
+  singleTurn?: boolean;
 }
 
 /**
@@ -44,6 +46,7 @@ export async function runPiAgent(input: RunPiAgentInput) {
     initialState: { ...input.initialState, model: resolvePiModel(input.modelConfig) },
     sessionId: input.sessionId,
     convertToLlm: input.convertToLlm,
+    finishTurn: input.singleTurn ? () => ({ action: 'end' }) : undefined,
   });
   const initialMessageCount = agent.state.messages.length;
   const unsubscribe = input.onEvent && agent.subscribe(input.onEvent);

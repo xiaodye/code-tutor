@@ -227,14 +227,18 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 读取发起回合所需的会话标题和活跃课件，限定在当前用户下。
+     * 读取发起回合所需的会话标识、标题和活跃课件，限定在当前用户下。
      * @param id 会话 UUID
      * @param userId 当前用户 UUID
      * @returns 不存在或越权时返回空值
      */
     async getTurnSession(id: string, userId: string) {
       const [session] = await db
-        .select({ title: learningSessions.title, activeLabId: learningSessions.activeLabId })
+        .select({
+          id: learningSessions.id,
+          title: learningSessions.title,
+          activeLabId: learningSessions.activeLabId,
+        })
         .from(learningSessions)
         .where(and(eq(learningSessions.id, id), eq(learningSessions.userId, userId)));
       return session;
@@ -470,6 +474,7 @@ export function createSessionRepository(database: DatabaseClient) {
       html: string;
       status?: InteractiveLabStatus;
       maxRepairs?: number;
+      /** 生成失败时提供给学习者的原因 */
       lastError?: string | null;
     }): Promise<InteractiveLab> {
       return db.transaction(async (tx) => {

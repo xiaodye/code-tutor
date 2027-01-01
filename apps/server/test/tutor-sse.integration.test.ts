@@ -89,7 +89,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
     expect(turn1Res.headers.get('content-type')).toContain('text/event-stream');
     expect(turn1Res.headers.get('cache-control')).toBe('no-cache, no-transform');
     const turnId = turn1Res.headers.get('x-turn-id');
-    expect(turnId).toBeTruthy();
+    if (!turnId) throw new Error('Missing X-Turn-Id response header');
 
     const turn1Events = parseSseFrames(await turn1Res.text());
     const types = turn1Events.map((e) => e.payload.type);
@@ -101,7 +101,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
     // 4. Replay from Redis Stream using Last-Event-ID of the 2nd event (should receive ONLY subsequent events)
     const cursorEvent = turn1Events[1];
     expect(cursorEvent).toBeDefined();
-    const replayRes = await ctx.app.request(`/api/turns/${turnId}/stream`, {
+    const replayRes = await ctx.app.request(`/api/turns/${turnId.toUpperCase()}/stream`, {
       headers: { 'Last-Event-ID': cursorEvent!.id },
     });
     expect(replayRes.status).toBe(200);
@@ -182,10 +182,11 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
 
       // Wait just enough for the first chunk, then send explicit abort
       await new Promise((r) => setTimeout(r, 110));
-      const abortRes = await slowCtx.app.request(`/api/turns/${turnId}/abort`, {
+      const abortRes = await slowCtx.app.request(`/api/turns/${turnId.toUpperCase()}/abort`, {
         method: 'POST',
       });
       expect(abortRes.status).toBe(200);
+      expect(await abortRes.json()).toEqual({ aborted: true, status: 'aborting' });
 
       const events = parseSseFrames(await streamRes.text());
       expect(events.some((e) => e.payload.type === 'turn_aborted')).toBe(true);

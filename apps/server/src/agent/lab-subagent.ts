@@ -161,6 +161,7 @@ export function createLabSubagent(deps: LabSubagentDependencies) {
         streamFnFactory: deps.streamFnFactory,
         modelConfig: params.modelConfig,
         initialState: { systemPrompt: params.systemPrompt, tools: [] },
+        singleTurn: true,
         prompt: promptText,
         signal: params.signal,
         timeoutMs: params.timeoutMs,

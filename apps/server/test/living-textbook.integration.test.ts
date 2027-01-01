@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SessionDetailResponseSchema, type TutorSseEnvelope } from '@warm-tutor/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
@@ -287,90 +287,102 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     }
   });
 
-  it('preserves already-persisted living textbook when turn is aborted during background lab generation', async () => {
-    const ctx = createIntegrationTestContext(
-      [
-        {
-          toolCalls: [
-            {
-              id: 'tc-lesson-abort',
-              name: 'create_living_textbook',
-              arguments: {
-                title: '可中断活教材示例',
-                sections: [
-                  {
+  it.each([undefined, 'model stream failed'])(
+    'preserves the living textbook when aborted during lab generation (model error: %s)',
+    async (modelError) => {
+      const ctx = createIntegrationTestContext(
+        [
+          {
+            scene: 'tutor',
+            toolCalls: [
+              {
+                id: 'tc-lesson-abort',
+                name: 'create_living_textbook',
+                arguments: {
+                  title: '可中断活教材示例',
+                  sections: [
+                    {
+                      sectionId: 'sec-1',
+                      title: '核心概念',
+                      markdown: '即使后续实验生成被中止，这一节也必须完整保留。',
+                    },
+                  ],
+                  lab: {
                     sectionId: 'sec-1',
-                    title: '核心概念',
-                    markdown: '即使后续实验生成被中止，这一节也必须完整保留。',
+                    title: '慢速实验',
+                    objective: '验证中断级联',
+                    prompt: 'slow lab',
                   },
-                ],
-                lab: {
-                  sectionId: 'sec-1',
-                  title: '慢速实验',
-                  objective: '验证中断级联',
-                  prompt: 'slow lab',
                 },
               },
-            },
-          ],
-        },
-        // Slow isolated subcall that gets aborted
+            ],
+          },
+          {
+            scene: 'lab_generate',
+            delayMs: 1_000,
+            text: '<html><body>too slow</body></html>',
+          },
+          {
+            scene: 'tutor',
+            text: '教材已写入。',
+            error: modelError,
+          },
+        ],
         {
-          delayMs: 250,
-          text: '<html><body>too slow</body></html>',
+          defaultAuth: true,
+          searxngBaseUrl: stubBaseUrl,
+          researchOptions: { allowLoopbackForTests: true },
         },
-        {
-          delayMs: 250,
-          text: 'should not finish',
-        },
-      ],
-      {
-        defaultAuth: true,
-        searxngBaseUrl: stubBaseUrl,
-        researchOptions: { allowLoopbackForTests: true },
-      },
-    );
+      );
 
-    try {
-      await runMigrations(ctx.database);
-      const sessionRes = await ctx.app.request('/api/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: '新学习会话', modelProvider: 'deepseek', modelName: 'r1' }),
-      });
-      const session = (await sessionRes.json()) as { id: string };
-      createdSessionIds.push(session.id);
+      try {
+        await runMigrations(ctx.database);
+        const sessionRes = await ctx.app.request('/api/sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: '新学习会话', modelProvider: 'deepseek', modelName: 'r1' }),
+        });
+        const session = (await sessionRes.json()) as { id: string };
+        createdSessionIds.push(session.id);
 
-      const turnRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: '生成一篇教材然后我中途停止',
-          modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
-        }),
-      });
-      const turnId = turnRes.headers.get('X-Turn-Id')!;
+        const turnRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: '生成一篇教材然后我中途停止',
+            modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
+          }),
+        });
+        const turnId = turnRes.headers.get('X-Turn-Id')!;
 
-      // Wait briefly until lesson is persisted, then abort
-      await new Promise((r) => setTimeout(r, 80));
-      const abortRes = await ctx.app.request(`/api/turns/${turnId}/abort`, { method: 'POST' });
-      expect(abortRes.status).toBe(200);
-      await turnRes.text();
+        await vi.waitFor(() => {
+          expect(ctx.fakeLlm.requests.map((request) => request.scene)).toEqual([
+            'tutor',
+            'lab_generate',
+            'tutor',
+          ]);
+        });
+        const abortRes = await ctx.app.request(`/api/turns/${turnId}/abort`, { method: 'POST' });
+        expect(abortRes.status).toBe(200);
+        const events = parseSseEnvelopes(await turnRes.text());
+        expect(events.at(-1)?.payload.type).toBe('turn_aborted');
 
-      const detailRes = await ctx.app.request(`/api/sessions/${session.id}`);
-      const detail = SessionDetailResponseSchema.parse(await detailRes.json());
-      expect(detail.lesson?.title).toBe('可中断活教材示例');
-      expect(detail.lesson?.sections[0]?.markdown).toContain('必须完整保留');
-      // Aborting while background lab is pending must persist `aborted`, never `completed`
-      const assistantTurn = detail.turns.find((t) => t.id === turnId);
-      expect(assistantTurn?.status).toBe('aborted');
-    } finally {
-      if (createdSessionIds.length > 0) {
-        await ctx.database.pool.query('DELETE FROM learning_sessions WHERE id = ANY($1::uuid[])', [
-          createdSessionIds,
-        ]);
+        const detailRes = await ctx.app.request(`/api/sessions/${session.id}`);
+        const detail = SessionDetailResponseSchema.parse(await detailRes.json());
+        expect(detail.lesson?.title).toBe('可中断活教材示例');
+        expect(detail.lesson?.sections[0]?.markdown).toContain('必须完整保留');
+        // Aborting while background lab is pending must persist `aborted`, never `completed`
+        const assistantTurn = detail.turns.find((t) => t.id === turnId);
+        expect(assistantTurn?.status).toBe('aborted');
+      } finally {
+        if (createdSessionIds.length > 0) {
+          await ctx.database.pool.query(
+            'DELETE FROM learning_sessions WHERE id = ANY($1::uuid[])',
+            [createdSessionIds],
+          );
+        }
+        await ctx.cleanup();
       }
-      await ctx.cleanup();
-    }
-  });
+    },
+  );
 });

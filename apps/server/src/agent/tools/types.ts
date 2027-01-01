@@ -74,7 +74,7 @@ export interface TutorToolDetails {
   lab?: InteractiveLab;
   /** 原地增量更新后的交互课件与摘要（触发 `lab_updated` 事件） */
   labUpdated?: TutorToolLabUpdate;
-  /** 需由主 Agent 拉起后台异步填充的占位交互课件规格（触发 `lab_placeholder_created` 及后续热加载） */
+  /** 课件服务已启动的生成任务，供主 Agent 转发占位和生成结果 */
   backgroundLab?: TutorBackgroundLabSpec;
   /** 活教材完整入参载荷（供主 Agent 经 `lessonStreamTracker.flushFinal` 补发剩余流式尾部） */
   lessonStreamFinal?: FinalLessonStreamPayload;

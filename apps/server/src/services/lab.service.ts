@@ -95,20 +95,18 @@ export function createLabService(deps: LabServiceDependencies) {
     save: (patch: GeneratedLabPatch) => Promise<InteractiveLab>,
     skipAbortedCreation = false,
   ): Promise<RegenerateLabResult> {
-    let html: string;
     try {
       const result = await labSubagent.generateHtml(input);
       input.signal?.throwIfAborted();
       if (!result.ok) throw new Error(result.message);
-      html = result.html;
+      const lab = await save({ status: 'ready', html: result.html, lastError: null });
+      return { ok: true, lab };
     } catch (err) {
       if (skipAbortedCreation && input.signal?.aborted) throw err;
       const reason = err instanceof Error ? err.message : String(err);
       const lab = await save({ status: 'failed', html: '', lastError: reason });
       return { ok: false, lab, error: reason };
     }
-    const lab = await save({ status: 'ready', html, lastError: null });
-    return { ok: true, lab };
   }
 
   /**

@@ -25,6 +25,10 @@ export class TurnNotFoundError extends Error {
   /** 机器可读错误码 */
   readonly code = 'TURN_NOT_FOUND';
 
+  /**
+   * 创建目标回合不存在的错误。
+   * @param turnId 请求中的回合 UUID
+   */
   constructor(turnId: string) {
     super('未找到回合：' + turnId);
   }
@@ -48,9 +52,13 @@ export interface TutorServiceDependencies {
   streamFnFactory: PiStreamFnFactory;
 }
 
+/** 用于取消活跃回合并等待终态通知的句柄。 */
 interface ActiveTurnHandle {
+  /** 取消当前回合及其课件任务 */
   abort: () => void;
+  /** 数据库返回的会话 UUID */
   sessionId: string;
+  /** 终态写入和通知处理结束后兑现 */
   finished: Promise<void>;
 }
 
@@ -241,18 +249,19 @@ export function createTutorService(deps: TutorServiceDependencies) {
     /**
      * 启动一轮实时私教流式对话（或课件里程碑主动点拨）：
      * 立即在 PostgreSQL 创建用户回合与流式助手回合，并在后台异步驱动主私教 Agent 写入 Redis Stream。
-     * @param sessionId 目标学习会话 UUID
+     * @param requestedSessionId 请求中的学习会话 UUID
      * @param input 用户问题或里程碑载荷与画布快照
      * @param userId 当前登录用户 UUID
      * @returns 助手回合 UUID 与用户输入回合 UUID
      */
     async startTurn(
-      sessionId: string,
+      requestedSessionId: string,
       input: CreateTurnInput,
       userId: string,
     ): Promise<{ turnId: string; userTurnId: string; sessionId: string }> {
-      const session = await deps.sessionRepo.getTurnSession(sessionId, userId);
-      if (!session) throw new SessionNotFoundError(sessionId);
+      const session = await deps.sessionRepo.getTurnSession(requestedSessionId, userId);
+      if (!session) throw new SessionNotFoundError(requestedSessionId);
+      const sessionId = session.id;
       const labs = await deps.sessionRepo.listSessionLabSummaries(sessionId);
       const requestedLabId = input.labId ?? session.activeLabId;
       const effectiveLabId =
@@ -336,19 +345,20 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
     /**
      * 优雅中断正在运行的私教回合，立即取消底层 Pi Agent 与独立子调用并持久化中止状态。
-     * @param turnId 正在执行的助手回合 UUID
+     * @param requestedTurnId 请求中的助手回合 UUID
      * @param userId 可选当前登录用户 UUID（用于归属校验）
      * @returns 是否成功命中并触发活跃回合中断
      */
     async abortTurn(
-      turnId: string,
+      requestedTurnId: string,
       userId?: string,
     ): Promise<{ aborted: boolean; status: string }> {
-      const existing = await deps.sessionRepo.getTurnById(turnId, userId);
+      const existing = await deps.sessionRepo.getTurnById(requestedTurnId, userId);
       if (!existing) {
-        throw new TurnNotFoundError(turnId);
+        throw new TurnNotFoundError(requestedTurnId);
       }
 
+      const turnId = existing.id;
       const handle = activeTurns.get(turnId);
       if (handle) {
         handle.abort();
