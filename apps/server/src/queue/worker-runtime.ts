@@ -20,7 +20,7 @@ export interface WorkerRuntimeHandle {
 }
 
 /**
- * 创建 BullMQ 后台 Worker 运行时骨架（当前维持统一死信队列连接与优雅停机生命周期，待异步记忆蒸馏 Worker 直接挂入）。
+ * 创建 BullMQ 后台 Worker 运行时骨架（当前仅维持统一死信队列连接与优雅停机生命周期，不注册任何后台消费者）。
  * @param options Redis 连接串与可选队列名覆盖
  * @returns
  */

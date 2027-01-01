@@ -17,7 +17,6 @@ import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
-import type { createMemoryRepository } from '../repositories/memory.repository.js';
 import {
   SessionNotFoundError,
   type SessionRepository,
@@ -50,8 +49,6 @@ export interface TutorServiceDependencies {
   sessionRepo: SessionRepository;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
-  /** 知识图谱仓储（用于在 convertToLlm 钩子中召回薄弱概念上下文） */
-  memoryRepo: ReturnType<typeof createMemoryRepository>;
   /** 独立课件生成与自修复服务 */
   labService: LabService;
   /** 可选自主联网调研服务（SearXNG 搜索 + SSRF 安全网页抓取） */
@@ -941,21 +938,10 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       const detectedUrls = extractUrlsFromText(ctx.userContent);
 
-      // 预拉取当前薄弱/待复习概念节点与当前活教材大纲供 convertToLlm 按需注入
-      const [weakConceptSummary, currentLesson] = await Promise.all([
-        deps.memoryRepo
-          .listGraph()
-          .then((graph) =>
-            graph.nodes
-              .filter((node) => node.mastery === 'red')
-              .slice(0, 5)
-              .map((node) => `${node.title}(${node.slug}): ${node.notes || '待巩固'}`),
-          )
-          .catch(() => [] as string[]),
-        deps.lessonRepo
-          ? deps.lessonRepo.getBySessionId(sessionId).catch(() => null)
-          : Promise.resolve(null),
-      ]);
+      // 预拉取当前活教材大纲供 convertToLlm 按需注入；私教回合不读取知识图谱
+      const currentLesson = deps.lessonRepo
+        ? await deps.lessonRepo.getBySessionId(sessionId).catch(() => null)
+        : null;
 
       const agent = new Agent({
         sessionId,
@@ -968,7 +954,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           tools,
           messages: hydrateHistoryToPiMessages(ctx.historyTurns),
         },
-        // 核心架构钩子：每轮发往 LLM 前动态注入最新画布快照与薄弱概念上下文
+        // 核心架构钩子：每轮发往 LLM 前动态注入最新画布快照与当前活教材大纲
         convertToLlm: (agentMessages) => {
           const standard = agentMessages.filter(
             (m): m is Message =>
@@ -988,9 +974,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
             contextLines.push(
               `[里程碑唤醒事件] kind=${input.milestone.kind}${ctx.input.sectionId ? `, sectionId=${ctx.input.sectionId}` : ''}, summary=${input.milestone.summary}`,
             );
-          }
-          if (weakConceptSummary.length > 0) {
-            contextLines.push(`[历史薄弱概念参考] ${weakConceptSummary.join('；')}`);
           }
           if (detectedUrls.length > 0) {
             contextLines.push(

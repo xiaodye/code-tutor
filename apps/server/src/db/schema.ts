@@ -113,7 +113,11 @@ export const conceptNodes = pgTable(
   {
     /** 概念节点主键（UUID） */
     id: uuid('id').defaultRandom().primaryKey(),
-    /** 概念节点全局唯一业务短标识（kebab-case） */
+    /** 所属用户主键（UUID，级联删除，知识图谱按用户强隔离） */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 概念节点在所属用户内唯一的业务短标识（kebab-case） */
     slug: text('slug').notNull(),
     /** 概念展示名称 */
     title: text('title').notNull(),
@@ -148,7 +152,10 @@ export const conceptNodes = pgTable(
     /** 节点最近更新时间 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [unique('concept_nodes_slug_key').on(table.slug)],
+  (table) => [
+    uniqueIndex('concept_nodes_user_slug_unique_idx').on(table.userId, table.slug),
+    index('concept_nodes_user_created_idx').on(table.userId, table.createdAt),
+  ],
 );
 
 /** 概念前置依赖有向边表（prerequisite_id -> dependent_id，写前执行 PG WITH RECURSIVE 环检测） */

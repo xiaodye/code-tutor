@@ -191,17 +191,17 @@ describe('Drizzle migrations infrastructure', () => {
       await runMigrations(database);
 
       expect(await listPublicTables(database)).toEqual(EXPECTED_TABLES);
-      expect(await migrationRecordCount(database)).toBe(3);
+      expect(await migrationRecordCount(database)).toBe(5);
 
       // 重复执行不产生新迁移记录，也不改变任何结构。
       const before = await snapshotSchema(database);
       await runMigrations(database);
-      expect(await migrationRecordCount(database)).toBe(3);
+      expect(await migrationRecordCount(database)).toBe(5);
       expect(await snapshotSchema(database)).toEqual(before);
     });
   });
 
-  it('adopts an existing current-release database without data loss or duplicate objects', async () => {
+  it('adopts an existing current-release database without duplicate objects while clearing legacy shared graph data', async () => {
     await withTempDatabase(async (database) => {
       await database.pool.query(bootstrapFixture);
       const userResult = await database.pool.query<{ id: string }>(
@@ -215,18 +215,53 @@ describe('Drizzle migrations infrastructure', () => {
       await database.pool.query(
         "INSERT INTO concept_nodes (slug, title) VALUES ('existing-concept', '已有概念')",
       );
+      await database.pool.query(`
+        INSERT INTO concept_nodes (slug, title) VALUES ('existing-prerequisite', '已有前置概念');
+        INSERT INTO concept_edges (prerequisite_id, dependent_id)
+          SELECT p.id, d.id FROM concept_nodes p, concept_nodes d
+          WHERE p.slug = 'existing-prerequisite' AND d.slug = 'existing-concept';
+        INSERT INTO learning_evidences (concept_id, source, verdict, summary)
+          SELECT id, '旧证据', 'learning', '旧共享图谱证据'
+          FROM concept_nodes WHERE slug = 'existing-concept';
+      `);
 
       await runMigrations(database);
 
-      expect(await migrationRecordCount(database)).toBe(3);
+      expect(await migrationRecordCount(database)).toBe(5);
       const sessions = await database.pool.query<{ title: string }>(
         'SELECT title FROM learning_sessions',
       );
       expect(sessions.rows).toEqual([{ title: '已有会话' }]);
       const users = await database.pool.query<{ email: string }>('SELECT email FROM users');
       expect(users.rows).toEqual([{ email: 'existing@example.com' }]);
+      // 旧共享图谱无法归属任何用户：节点、证据与依赖边必须被清空，其他业务数据保留。
       const nodes = await database.pool.query<{ slug: string }>('SELECT slug FROM concept_nodes');
-      expect(nodes.rows).toEqual([{ slug: 'existing-concept' }]);
+      expect(nodes.rows).toEqual([]);
+      const evidenceCount = await database.pool.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM learning_evidences',
+      );
+      expect(evidenceCount.rows[0]?.count).toBe(0);
+      const edgeCount = await database.pool.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM concept_edges',
+      );
+      expect(edgeCount.rows[0]?.count).toBe(0);
+      const ownershipColumn = await database.pool.query<{ is_nullable: string }>(`
+        SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'concept_nodes' AND column_name = 'user_id'
+      `);
+      expect(ownershipColumn.rows).toEqual([{ is_nullable: 'NO' }]);
+      const slugIndex = await database.pool.query<{ indexdef: string }>(`
+        SELECT indexdef FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'concept_nodes'
+          AND indexname = 'concept_nodes_user_slug_unique_idx'
+      `);
+      expect(slugIndex.rows[0]?.indexdef).toContain('UNIQUE INDEX');
+      expect(slugIndex.rows[0]?.indexdef).toContain('(user_id, slug)');
+      const legacySlugConstraint = await database.pool.query<{ count: number }>(`
+        SELECT count(*)::int AS count FROM pg_constraint
+        WHERE conname = 'concept_nodes_slug_key' AND connamespace = 'public'::regnamespace
+      `);
+      expect(legacySlugConstraint.rows[0]?.count).toBe(0);
 
       const adoptedSnapshot = await snapshotSchema(database);
       await withTempDatabase(async (freshDatabase) => {
@@ -234,12 +269,23 @@ describe('Drizzle migrations infrastructure', () => {
         expect(adoptedSnapshot).toEqual(await snapshotSchema(freshDatabase));
       });
 
+      const owner = await database.pool.query<{ id: string }>(
+        "SELECT id FROM users WHERE email = 'existing@example.com'",
+      );
+      await database.pool.query(
+        "INSERT INTO concept_nodes (user_id, slug, title) VALUES ($1, 'owned-concept', '有主概念')",
+        [owner.rows[0]!.id],
+      );
       await runMigrations(database);
-      expect(await migrationRecordCount(database)).toBe(3);
+      expect(await migrationRecordCount(database)).toBe(5);
       const sessionsAfterRestart = await database.pool.query<{ title: string }>(
         'SELECT title FROM learning_sessions',
       );
       expect(sessionsAfterRestart.rows).toEqual([{ title: '已有会话' }]);
+      const nodesAfterRestart = await database.pool.query<{ slug: string }>(
+        'SELECT slug FROM concept_nodes',
+      );
+      expect(nodesAfterRestart.rows).toEqual([{ slug: 'owned-concept' }]);
     });
   });
 
@@ -317,8 +363,8 @@ describe('Drizzle migrations infrastructure', () => {
       const users = await database.pool.query<{ email: string }>('SELECT email FROM users');
       expect(users.rows).toEqual([{ email: 'legacy@example.com' }]);
       const nodes = await database.pool.query<{ slug: string }>('SELECT slug FROM concept_nodes');
-      expect(nodes.rows).toEqual([{ slug: 'legacy-node' }]);
-      expect(await migrationRecordCount(database)).toBe(3);
+      expect(nodes.rows).toEqual([]);
+      expect(await migrationRecordCount(database)).toBe(5);
 
       const upgradedSnapshot = await snapshotSchema(database);
       await withTempDatabase(async (freshDatabase) => {
@@ -350,7 +396,7 @@ describe('Drizzle migrations infrastructure', () => {
         ORDER BY table_name
       `);
       expect(nullCheck.rows).toEqual([{ table_name: 'learning_sessions', is_nullable: 'NO' }]);
-      expect(await migrationRecordCount(database)).toBe(3);
+      expect(await migrationRecordCount(database)).toBe(5);
     });
   });
 
@@ -377,8 +423,8 @@ describe('Drizzle migrations infrastructure', () => {
       await blocker.query('SELECT pg_advisory_unlock($1)', [72_400_101]);
 
       await runs;
-      expect(await migrationRecordCount(first)).toBe(3);
-      expect(await migrationRecordCount(second)).toBe(3);
+      expect(await migrationRecordCount(first)).toBe(5);
+      expect(await migrationRecordCount(second)).toBe(5);
       expect(await listPublicTables(first)).toEqual(EXPECTED_TABLES);
     } finally {
       await Promise.allSettled([blocker.end(), first.close(), second.close()]);
@@ -432,7 +478,7 @@ describe('Drizzle migrations infrastructure', () => {
       });
       expect(result.code).toBe(0);
       expect(result.stdout).toContain('migrations applied');
-      expect(await migrationRecordCount(database)).toBe(3);
+      expect(await migrationRecordCount(database)).toBe(5);
       expect(await listPublicTables(database)).toEqual(EXPECTED_TABLES);
     });
   });
