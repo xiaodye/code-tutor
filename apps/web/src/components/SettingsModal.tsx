@@ -3,12 +3,14 @@ import { Button } from '@heroui/react';
 import {
   Activity,
   KeyRound,
+  LogOut,
   Monitor,
   Moon,
-  Palette,
   RefreshCw,
   Settings,
+  SlidersHorizontal,
   Sun,
+  UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -102,9 +104,8 @@ const SETTINGS_TABS: Array<{
   label: string;
   icon: typeof KeyRound;
 }> = [
+  { id: 'general', label: '通用', icon: SlidersHorizontal },
   { id: 'model', label: '模型配置', icon: KeyRound },
-  { id: 'appearance', label: '外观主题', icon: Palette },
-  { id: 'status', label: '系统状态', icon: Activity },
 ];
 
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
@@ -142,8 +143,8 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
     >
-      <div className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface)">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-(--ct-border) px-6 py-4">
+      <div className="flex h-[min(820px,92vh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface)">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-(--ct-border) px-5 py-4">
           <div className="flex items-center gap-2">
             <Settings className="h-4 w-4 text-(--ct-text-2)" strokeWidth={1.5} />
             <h2 className="text-sm font-medium text-(--ct-text)">设置</h2>
@@ -161,49 +162,113 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="设置分区"
-          className="flex shrink-0 items-center gap-1 border-b border-(--ct-border) bg-(--ct-bg)/50 px-6 py-2"
-        >
-          {SETTINGS_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const selected = settingsTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                data-testid={`settings-tab-${tab.id}`}
-                onClick={() => setSettingsTab(tab.id)}
-                className={`relative flex h-8 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                  selected
-                    ? 'border-(--ct-border-strong) bg-(--ct-surface) text-(--ct-text)'
-                    : 'border-transparent text-(--ct-text-2) hover:bg-(--ct-surface-2)/70 hover:text-(--ct-text)'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>{tab.label}</span>
-                {tab.id === 'status' && isHealthDegraded ? (
-                  <span
-                    data-testid="status-tab-degraded-dot"
-                    aria-label="后端服务异常"
-                    className="h-1.5 w-1.5 rounded-full bg-(--ct-red)"
-                  />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div
+            role="tablist"
+            aria-label="设置分区"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b border-(--ct-border) bg-(--ct-bg)/50 p-2 md:w-44 md:flex-col md:border-r md:border-b-0 md:p-3"
+          >
+            {SETTINGS_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const selected = settingsTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  data-testid={`settings-tab-${tab.id}`}
+                  onClick={() => setSettingsTab(tab.id)}
+                  className={`flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-medium md:w-full ${
+                    selected
+                      ? 'border-(--ct-border-strong) bg-(--ct-surface) text-(--ct-text)'
+                      : 'border-transparent text-(--ct-text-2) hover:bg-(--ct-surface-2)/70 hover:text-(--ct-text)'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                  <span>{tab.label}</span>
+                  {tab.id === 'general' && isHealthDegraded ? (
+                    <span
+                      data-testid="status-tab-degraded-dot"
+                      aria-label="后端服务异常"
+                      className="ml-auto h-1.5 w-1.5 rounded-full bg-(--ct-red)"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-6">
-          {settingsTab === 'model' ? <ModelSettingsTab onClose={onClose} /> : null}
-          {settingsTab === 'appearance' ? <AppearanceSettingsTab /> : null}
-          {settingsTab === 'status' ? <SystemStatusTab /> : null}
+          <div
+            data-testid="settings-content-scroll"
+            className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6"
+          >
+            {settingsTab === 'general' ? <GeneralSettingsTab onClose={onClose} /> : null}
+            {settingsTab === 'model' ? <ModelSettingsTab onClose={onClose} /> : null}
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function GeneralSettingsTab({ onClose }: { onClose: () => void }) {
+  return (
+    <div data-testid="settings-panel-general" className="space-y-6">
+      <section aria-label="外观主题">
+        <AppearanceSettingsSection />
+      </section>
+
+      <AccountSettingsSection onClose={onClose} />
+
+      <section aria-label="系统状态" className="border-t border-(--ct-border) pt-6">
+        <div className="mb-3 flex items-center gap-2">
+          <Activity className="h-3.5 w-3.5 text-(--ct-text-2)" strokeWidth={1.5} />
+          <h3 className="text-xs font-medium text-(--ct-text)">系统状态</h3>
+        </div>
+        <SystemStatusSection />
+      </section>
+    </div>
+  );
+}
+
+function AccountSettingsSection({ onClose }: { onClose: () => void }) {
+  const { user, logout } = useAuth();
+  if (!user) return null;
+
+  return (
+    <section
+      data-testid="settings-account-section"
+      aria-label="账号"
+      className="border-t border-(--ct-border) pt-6"
+    >
+      <h3 className="mb-3 text-xs font-medium text-(--ct-text)">账号</h3>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-(--ct-border) bg-(--ct-bg)/60 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <UserRound className="h-3.5 w-3.5 shrink-0 text-(--ct-accent-ink)" strokeWidth={1.5} />
+          <span
+            data-testid="settings-user-email"
+            title={user.email}
+            className="truncate font-mono text-[11px] text-(--ct-text)"
+          >
+            {user.email}
+          </span>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          data-testid="settings-logout-btn"
+          onPress={() => {
+            void logout();
+            onClose();
+          }}
+          className="h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
+        >
+          <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span>退出登录</span>
+        </Button>
+      </div>
+    </section>
   );
 }
 
@@ -266,6 +331,18 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
           : '配置主流模型提供商或本地 Ollama 后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
       </p>
 
+      <div
+        data-testid="model-current-summary"
+        className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-(--ct-border) bg-(--ct-bg)/60 px-3 py-2 text-xs"
+      >
+        <span className="shrink-0 text-(--ct-text-3)">当前已保存模型</span>
+        <span className="min-w-0 truncate font-mono text-(--ct-text)">
+          {hasModelConfig && modelConfig
+            ? `${modelConfig.provider}/${modelConfig.model}`
+            : '未配置模型'}
+        </span>
+      </div>
+
       {!user ? (
         <div
           data-testid="model-config-auth-required"
@@ -297,6 +374,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
                 size="sm"
                 data-testid={`provider-btn-${item.id}`}
                 variant={provider === item.id ? 'primary' : 'outline'}
+                aria-pressed={provider === item.id}
                 onPress={() => {
                   setProvider(item.id);
                   setModelName(item.defaultModel);
@@ -446,7 +524,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
   );
 }
 
-function AppearanceSettingsTab() {
+function AppearanceSettingsSection() {
   const theme = useResolvedTheme();
   const themePreference = useThemeStore((state) => state.themePreference);
   const setThemePreference = useThemeStore((state) => state.setThemePreference);
@@ -454,9 +532,7 @@ function AppearanceSettingsTab() {
   return (
     <div data-testid="settings-panel-appearance" className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs leading-relaxed text-(--ct-text-2)">
-          选择工作台与交互课件沙箱的明暗主题模式，切换即刻同步并持久保存。
-        </p>
+        <h3 className="text-xs font-medium text-(--ct-text)">外观主题</h3>
         <span
           data-testid="theme-resolved-indicator"
           className="shrink-0 rounded-md border border-(--ct-border) bg-(--ct-surface-2) px-2 py-1 text-[11px] font-medium text-(--ct-text-2)"
@@ -464,6 +540,10 @@ function AppearanceSettingsTab() {
           当前生效：{theme === 'dark' ? '深色' : '浅色'}
         </span>
       </div>
+
+      <p className="text-xs leading-relaxed text-pretty text-(--ct-text-2)">
+        选择工作台与交互课件沙箱的明暗主题模式，切换即刻同步并持久保存。
+      </p>
 
       <div role="group" aria-label="外观主题选择" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {THEME_OPTIONS.map((option) => {
@@ -493,7 +573,7 @@ function AppearanceSettingsTab() {
               </span>
               <div>
                 <div className="text-xs font-medium text-(--ct-text)">{option.label}</div>
-                <p className="mt-0.5 text-[11px] leading-snug text-(--ct-text-3)">
+                <p className="mt-0.5 text-[11px] leading-snug text-pretty text-(--ct-text-3)">
                   {option.description}
                 </p>
               </div>
@@ -555,7 +635,7 @@ function ServiceStatusCard({
   );
 }
 
-function SystemStatusTab() {
+function SystemStatusSection() {
   const {
     health,
     healthError,

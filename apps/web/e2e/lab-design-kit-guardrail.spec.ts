@@ -191,7 +191,7 @@ test.describe('Issue 05: Sandbox Design Kit & trailing theme guardrail', () => {
 
     // 2. Toggle to light theme -> guardrail & Design Kit & Canvas onThemeChange all update live without reload
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
 
@@ -206,7 +206,7 @@ test.describe('Issue 05: Sandbox Design Kit & trailing theme guardrail', () => {
 
     // 3. Switch back to dark theme and open the hardcoded #ffffff lab -> guardrail still locks dark canvas!
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-dark').click();
     await page.getByTestId('close-settings-btn').click();
 

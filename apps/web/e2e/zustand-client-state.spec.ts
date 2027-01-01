@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectSavedModel, logoutFromSettings, openSettingsTab } from './support/settings';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 const TURN_ID = '22222222-2222-4222-8222-222222222222';
@@ -128,7 +129,7 @@ test.describe('Zustand client state', () => {
     await expect(page.getByTestId('stage-panel')).toBeVisible();
 
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('theme-option-system')).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByTestId('theme-option-light').click();
@@ -176,7 +177,7 @@ test.describe('Zustand client state', () => {
     await expect(page.getByTestId('sidebar-rail')).toBeVisible();
 
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-light').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.getByTestId('theme-option-light')).toHaveAttribute('aria-pressed', 'true');
@@ -195,7 +196,7 @@ test.describe('Zustand client state', () => {
     }
 
     await tabA.getByTestId('open-settings-btn').click();
-    await tabA.getByTestId('settings-tab-appearance').click();
+    await tabA.getByTestId('settings-tab-general').click();
     await tabA.getByTestId('theme-option-dark').click();
     await expect(tabB.locator('html')).toHaveAttribute('data-theme', 'dark');
     await tabA.getByTestId('close-settings-btn').click();
@@ -231,7 +232,7 @@ test.describe('Zustand client state', () => {
     const before = apiPaths.length;
 
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-dark').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
@@ -273,9 +274,7 @@ test.describe('Zustand client state', () => {
 
     await page.goto(`/sessions/${SESSION_ID}`);
     await expect(page.getByTestId('chat-input')).toBeVisible();
-    await expect(page.getByTestId('sidebar-model-summary')).toContainText(
-      'deepseek/deepseek-reasoner',
-    );
+    await expectSavedModel(page, 'deepseek/deepseek-reasoner');
     await expect(page.getByTestId(`session-item-${SESSION_ID}`)).toBeVisible();
     const before = { ...requestCounts };
 
@@ -290,9 +289,8 @@ test.describe('Zustand client state', () => {
     await page.getByTestId('expand-chat-btn').click();
     await expect(page.getByTestId('chat-panel')).toBeVisible();
 
-    await page.getByTestId('open-settings-btn').click();
-    await expect(page.getByTestId('settings-panel-model')).toBeVisible();
-    await page.getByTestId('settings-tab-appearance').click();
+    await openSettingsTab(page, 'general');
+    await expect(page.getByTestId('settings-panel-general')).toBeVisible();
     await page.getByTestId('close-settings-btn').click();
     await page.waitForTimeout(300);
 
@@ -385,9 +383,10 @@ test.describe('Zustand client state', () => {
     expect(turnGets).toBe(1);
 
     // 退出登录后运行时状态清空，回到只读示例引导
-    await page.getByTestId('sidebar-logout-btn').click();
-    await expect(page.getByTestId('login-page')).toBeVisible();
-    await page.getByRole('link', { name: '先看内置示例' }).click();
+    await logoutFromSettings(page);
+    await expect(page.getByTestId('session-auth-gate')).toBeVisible();
+    await page.getByTestId('session-auth-demo-btn').click();
+    await expect(page).toHaveURL(/\/app\?demo=dijkstra$/);
     await expect(page.getByTestId('chat-messages')).toContainText('苏格拉底引导');
     await expect(page.getByTestId('chat-messages')).not.toContainText(
       '流式回复在布局切换后仍然完整。',

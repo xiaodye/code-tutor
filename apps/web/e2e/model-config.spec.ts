@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSavedModel, openSettingsTab } from './support/settings';
 
 test('model config saves encrypted via API, shows masked last4, preserves key on edit, never writes localStorage, and clears', async ({
   page,
@@ -121,11 +122,11 @@ test('model config saves encrypted via API, shows masked last4, preserves key on
   await expect(page.getByTestId('sidebar-user-email')).toHaveText('alice@example.com');
 
   // 保存模型配置与 API Key
-  await page.getByTestId('open-settings-btn').click();
+  await openSettingsTab(page, 'model');
   await page.getByTestId('api-key-input').fill('sk-secret-key-4321');
   await page.getByTestId('save-model-settings-btn').click();
   await expect(page.getByTestId('settings-modal')).toBeHidden();
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expectSavedModel(page, 'openai/gpt-4.1');
 
   // localStorage 中绝不写入明文 API Key
   const localStorageDump = await page.evaluate(() => JSON.stringify(window.localStorage));
@@ -133,16 +134,17 @@ test('model config saves encrypted via API, shows masked last4, preserves key on
   expect(localStorageDump).not.toContain('modelConfig');
 
   // 重新打开设置：回显脱敏掩码 ••••4321，且留空 Key 修改模型名可保留原 Key
-  await page.getByTestId('open-settings-btn').click();
+  await openSettingsTab(page, 'model');
   await expect(page.getByTestId('api-key-mask-badge')).toContainText('••••4321');
   await expect(page.getByTestId('api-key-input')).toHaveValue('');
   await page.getByTestId('model-name-input').fill('gpt-4.1-mini');
   await page.getByTestId('save-model-settings-btn').click();
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1-mini');
+  await expectSavedModel(page, 'openai/gpt-4.1-mini');
   expect(storedPlainKey).toBe('sk-secret-key-4321');
 
   // 清除模型配置后回到未配置态
-  await page.getByTestId('open-settings-btn').click();
+  await openSettingsTab(page, 'model');
   await page.getByTestId('switch-to-demo-btn').click();
-  await expect(page.getByTestId('sidebar-model-summary')).toHaveText('未配置模型');
+  await expect(page.getByTestId('settings-modal')).toBeHidden();
+  await expectSavedModel(page, '未配置模型');
 });

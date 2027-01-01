@@ -21,7 +21,7 @@ function formatSse(events: Array<{ id: string; payload: unknown }>): string {
     .join('');
 }
 
-test.describe('SearXNG research trace & system status panel', () => {
+test.describe('SearXNG research trace & General system diagnostics', () => {
   test('renders collapsible research trace card with done/skipped states and separates SearXNG degradation from core storage health', async ({
     page,
   }) => {
@@ -175,9 +175,9 @@ test.describe('SearXNG research trace & system status panel', () => {
     // 1. Core PG/Redis healthy means NO red error dot on settings button even though SearXNG is degraded
     await expect(page.getByTestId('settings-health-dot')).toHaveCount(0);
 
-    // 2. Open Settings -> System Status shows PostgreSQL, Redis, and SearXNG side by side
+    // 2. Open Settings -> General shows PostgreSQL, Redis, and SearXNG side by side
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('health-status-summary')).toContainText(
       'PG + Redis 就绪 · 联网调研降级',
     );
