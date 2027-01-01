@@ -16,3 +16,4 @@
 ## Comments
 
 - 2027-01-02: 文档、依赖审计、全量静态检查、shared/server 测试与 Playwright E2E 已完成；真实 Provider 冒烟待具备凭据的维护者补做。当前环境未配置 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GEMINI_API_KEY` 与 `DEEPSEEK_API_KEY`，因此尚未记录四家 Provider 的文本流与工具调用结果。
+- 2027-01-02: 使用本地 `.env` 中的 DeepSeek 真实 Key 完成 DeepSeek 冒烟。配置为 `MODEL_PROVIDER=deepseek`、`MODEL_ID=deepseek-v4-flash`、`BASE_URL=https://api.deepseek.com`；该模型未收录于 Pi 1.12 目录，按产品回退元数据（`openai-completions`）解析且 `catalogHit=false`。文本流请求真实成功：`stopReason=stop`，输出 `PI1_TEXT_OK`，usage 为 input=25 / output=4 / total=29。Pi 1.x Agent 工具调用冒烟真实成功：模型调用本地 `echo_probe` 工具，工具执行 `isError=false`，参数 `pi-1-smoke` 正确回传，最终助手 `stopReason=stop`。剩余 OpenAI、Anthropic、Google（Gemini）仍需各自真实 API Key 后补做。
