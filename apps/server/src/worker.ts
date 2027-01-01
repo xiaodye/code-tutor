@@ -1,7 +1,6 @@
 import { loadEnv } from './config/env.js';
 import { createDatabaseClient } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
-import { createMemoryDistillWorker } from './queue/memory-distill.worker.js';
 import { createWorkerRuntime } from './queue/worker-runtime.js';
 import { createRedisClient } from './redis/client.js';
 
@@ -22,22 +21,11 @@ const runtime = createWorkerRuntime({
 });
 await runtime.waitUntilReady();
 
-const distillWorker = createMemoryDistillWorker({
-  redisUrl: env.REDIS_URL,
-  database,
-});
-await distillWorker.waitUntilReady();
-
-console.log('[warm-tutor/worker] BullMQ worker runtime ready (memory distillation active)');
+console.log('[warm-tutor/worker] BullMQ worker runtime ready (no background consumers registered)');
 
 async function shutdown(signal: string): Promise<void> {
   console.log(`[warm-tutor/worker] received ${signal}, shutting down...`);
-  await Promise.allSettled([
-    distillWorker.close(),
-    runtime.close(),
-    database.close(),
-    redis.close(),
-  ]);
+  await Promise.allSettled([runtime.close(), database.close(), redis.close()]);
   process.exit(0);
 }
 

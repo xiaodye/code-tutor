@@ -7,7 +7,6 @@ import type { RedisClient } from './redis/client.js';
 import { createSseEventBus } from './redis/sse-bus.js';
 import { createAuthRepository } from './repositories/auth.repository.js';
 import { createLessonRepository } from './repositories/lesson.repository.js';
-import { createMemoryRepository } from './repositories/memory.repository.js';
 import { createModelConfigRepository } from './repositories/model-config.repository.js';
 import { createSessionRepository } from './repositories/session.repository.js';
 import { createAuthRoutes } from './routes/auth.js';
@@ -103,7 +102,6 @@ export function createApp(deps: AppDependencies) {
     redis: deps.redis,
     researchService,
   });
-  const memoryRepo = createMemoryRepository(deps.database);
   const memoryService = createMemoryService(deps.database);
   const lessonRepo = createLessonRepository(deps.database);
   const sessionRepo = createSessionRepository(deps.database);
@@ -118,7 +116,6 @@ export function createApp(deps: AppDependencies) {
   const tutorService = createTutorService({
     sessionRepo,
     lessonRepo,
-    memoryRepo,
     labService,
     researchService,
     sseBus,
