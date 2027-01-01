@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 主 Agent 和课件子 Agent 使用各自的 Pi Agent 实例，共用模型解析、认证、模型流接缝、取消桥接和最终回复提取。主 Agent 继续使用教学历史与工具并输出回合事件。
 - [ ] 课件子 Agent 使用专用提示词、独立任务消息和空工具列表，按生成场景传入所需信息。完整课件 HTML 留在课件链路，主模型只收到课件元数据。

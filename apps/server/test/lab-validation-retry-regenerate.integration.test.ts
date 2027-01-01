@@ -539,6 +539,13 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       expect(genCalls).toHaveLength(1);
       expect(iterCalls).toHaveLength(1);
       expect(healCalls).toHaveLength(1);
+      for (const call of [...genCalls, ...iterCalls, ...healCalls]) {
+        expect(call.context.messages.map((message) => message.role)).toEqual(['system', 'user']);
+        const system = call.context.messages[0];
+        expect(system?.role === 'system' ? (system.toolsAdded ?? []) : null).toEqual([]);
+      }
+      expect(JSON.stringify(iterCalls[0]?.context.messages[1])).toContain('当前 HTML 源码');
+      expect(JSON.stringify(healCalls[0]?.context.messages[1])).toContain('ReferenceError: foo');
     } finally {
       await ctx.cleanup();
     }

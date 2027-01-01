@@ -55,7 +55,6 @@ describe('agent subsystem facade and dependency boundaries', () => {
     expect(typeof agentFacade.resolvePiModel).toBe('function');
     expect(typeof agentFacade.resolvePiApiKey).toBe('function');
     expect(typeof agentFacade.isIncompletePiStopReason).toBe('function');
-    expect(typeof agentFacade.runIndependentPiSubcall).toBe('function');
     expect(typeof agentFacade.runTutorAgent).toBe('function');
     expect(typeof agentFacade.createTutorTools).toBe('function');
     expect(typeof agentFacade.createTutorConvertToLlm).toBe('function');

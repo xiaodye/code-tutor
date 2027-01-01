@@ -1,5 +1,5 @@
+import { runPiAgent } from './model/run-agent.js';
 import type { ModelConfig, TurnRecord, TutorSsePayload } from '@warm-tutor/shared';
-import { Agent } from '@earendil-works/pi-agent-core';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import type { LabService } from '../services/lab.service.js';
 import type { ResearchService } from '../services/research.service.js';
@@ -9,12 +9,7 @@ import {
   type TutorDynamicContext,
 } from './context.js';
 import { createLessonStreamTracker } from './lesson-stream-tracker.js';
-import {
-  isIncompletePiStopReason,
-  resolvePiApiKey,
-  resolvePiModel,
-  type PiStreamFnFactory,
-} from './model/runtime.js';
+import { isIncompletePiStopReason, type PiStreamFnFactory } from './model/runtime.js';
 import { TUTOR_SYSTEM_PROMPT } from './prompts/index.js';
 import {
   createTutorTools,
@@ -105,11 +100,9 @@ function createAsyncEventQueue<T>() {
 export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<TutorAgentEvent> {
   const queue = createAsyncEventQueue<TutorAgentEvent>();
   const turnAbortController = new AbortController();
-  const agentRef: { current: Agent | null } = { current: null };
 
   const onExternalAbort = () => {
     turnAbortController.abort();
-    agentRef.current?.abort();
   };
   if (input.signal) {
     if (input.signal.aborted) {
@@ -184,7 +177,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   };
 
   const producer = (async () => {
-    let unsubscribe: (() => void) | null = null;
     try {
       queue.push({
         type: 'turn_started',
@@ -208,15 +200,15 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         return;
       }
 
-      const model = resolvePiModel(input.modelConfig);
-      const streamFn = input.streamFnFactory('tutor');
-      const agent = new Agent({
+      const { reply, errorMessage } = await runPiAgent({
         sessionId: input.sessionId,
-        streamFn,
-        getApiKey: () => resolvePiApiKey(input.modelConfig),
+        scene: 'tutor',
+        modelConfig: input.modelConfig,
+        streamFnFactory: input.streamFnFactory,
+        signal: turnAbortController.signal,
+        prompt: input.userContent,
         initialState: {
           systemPrompt: TUTOR_SYSTEM_PROMPT,
-          model,
           thinkingLevel: 'low',
           tools,
           messages: hydrateHistoryToPiMessages(input.historyTurns),
@@ -231,137 +223,122 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           currentLesson,
           selectionQuote: input.selectionQuote,
         }),
-      });
-      agentRef.current = agent;
-
-      unsubscribe = agent.subscribe((event) => {
-        if (event.type === 'message_update') {
-          const inner = event.assistantMessageEvent;
-          if (inner.type === 'thinking_delta') {
-            queue.push({
-              type: 'thinking_delta',
-              delta: inner.delta,
-            });
-          } else if (inner.type === 'text_delta') {
-            queue.push({
-              type: 'text_delta',
-              delta: inner.delta,
-            });
-          } else if (inner.type === 'toolcall_delta') {
-            // 流式参数解析阶段即时推送活教材章节增量，实现首轮边写边读体验
-            const block = inner.partial.content[inner.contentIndex];
-            if (
-              block &&
-              block.type === 'toolCall' &&
-              block.name === 'create_living_textbook' &&
-              block.arguments &&
-              typeof block.arguments === 'object'
-            ) {
-              const deltas = lessonStreamTracker.pushPartialArgs(block.arguments);
-              for (const delta of deltas) {
-                if (turnAbortController.signal.aborted) break;
-                queue.push({
-                  type: 'lesson_stream_delta',
-                  delta,
-                });
+        onEvent: (event) => {
+          if (event.type === 'message_update') {
+            const inner = event.assistantMessageEvent;
+            if (inner.type === 'thinking_delta') {
+              queue.push({
+                type: 'thinking_delta',
+                delta: inner.delta,
+              });
+            } else if (inner.type === 'text_delta') {
+              queue.push({
+                type: 'text_delta',
+                delta: inner.delta,
+              });
+            } else if (inner.type === 'toolcall_delta') {
+              // 流式参数解析阶段即时推送活教材章节增量，实现首轮边写边读体验
+              const block = inner.partial.content[inner.contentIndex];
+              if (
+                block &&
+                block.type === 'toolCall' &&
+                block.name === 'create_living_textbook' &&
+                block.arguments &&
+                typeof block.arguments === 'object'
+              ) {
+                const deltas = lessonStreamTracker.pushPartialArgs(block.arguments);
+                for (const delta of deltas) {
+                  if (turnAbortController.signal.aborted) break;
+                  queue.push({
+                    type: 'lesson_stream_delta',
+                    delta,
+                  });
+                }
               }
             }
-          }
-        } else if (event.type === 'tool_execution_start') {
-          queue.push({
-            type: 'tool_start',
-            toolCallId: event.toolCallId,
-            toolName: event.toolName,
-            label: toolLabels.get(event.toolName) ?? `正在调用工具 ${event.toolName}...`,
-          });
-        } else if (event.type === 'tool_execution_update') {
-          const partialDetails = event.partialResult?.details as TutorToolDetails | undefined;
-          if (partialDetails?.researchStep) {
+          } else if (event.type === 'tool_execution_start') {
             queue.push({
-              type: 'research_step',
-              step: partialDetails.researchStep,
+              type: 'tool_start',
+              toolCallId: event.toolCallId,
+              toolName: event.toolName,
+              label: toolLabels.get(event.toolName) ?? `正在调用工具 ${event.toolName}...`,
             });
-          }
-        } else if (event.type === 'tool_execution_end') {
-          const details = event.result?.details as TutorToolDetails | undefined;
-          if (!event.isError && details) {
-            if (details.lessonStreamFinal) {
-              const remainingDeltas = lessonStreamTracker.flushFinal(details.lessonStreamFinal);
-              for (const delta of remainingDeltas) {
-                if (turnAbortController.signal.aborted) break;
-                queue.push({
-                  type: 'lesson_stream_delta',
-                  delta,
-                });
-              }
-            }
-            if (details.lessonUpdate) {
-              queue.push({
-                type: 'lesson_updated',
-                lesson: details.lessonUpdate.lesson,
-                affectedSectionIds: details.lessonUpdate.affectedSectionIds,
-                changeKind: details.lessonUpdate.changeKind,
-                summary: details.lessonUpdate.summary,
-              });
-            }
-            if (details.lab) {
-              activeLabId = details.lab.id;
-              queue.push({
-                type: 'lab_generated',
-                lab: details.lab,
-              });
-            }
-            if (details.labUpdated) {
-              activeLabId = details.labUpdated.lab.id;
-              queue.push({
-                type: 'lab_updated',
-                lab: details.labUpdated.lab,
-                summary: details.labUpdated.summary,
-              });
-            }
-            if (details.changeCard) {
-              queue.push({
-                type: 'lesson_change_card',
-                card: details.changeCard,
-              });
-            }
-            if (details.backgroundLab) {
-              forwardBackgroundLab(event.toolCallId, details.backgroundLab);
-            }
-            if (details.researchStep) {
+          } else if (event.type === 'tool_execution_update') {
+            const partialDetails = event.partialResult?.details as TutorToolDetails | undefined;
+            if (partialDetails?.researchStep) {
               queue.push({
                 type: 'research_step',
-                step: details.researchStep,
+                step: partialDetails.researchStep,
               });
             }
+          } else if (event.type === 'tool_execution_end') {
+            const details = event.result?.details as TutorToolDetails | undefined;
+            if (!event.isError && details) {
+              if (details.lessonStreamFinal) {
+                const remainingDeltas = lessonStreamTracker.flushFinal(details.lessonStreamFinal);
+                for (const delta of remainingDeltas) {
+                  if (turnAbortController.signal.aborted) break;
+                  queue.push({
+                    type: 'lesson_stream_delta',
+                    delta,
+                  });
+                }
+              }
+              if (details.lessonUpdate) {
+                queue.push({
+                  type: 'lesson_updated',
+                  lesson: details.lessonUpdate.lesson,
+                  affectedSectionIds: details.lessonUpdate.affectedSectionIds,
+                  changeKind: details.lessonUpdate.changeKind,
+                  summary: details.lessonUpdate.summary,
+                });
+              }
+              if (details.lab) {
+                activeLabId = details.lab.id;
+                queue.push({
+                  type: 'lab_generated',
+                  lab: details.lab,
+                });
+              }
+              if (details.labUpdated) {
+                activeLabId = details.labUpdated.lab.id;
+                queue.push({
+                  type: 'lab_updated',
+                  lab: details.labUpdated.lab,
+                  summary: details.labUpdated.summary,
+                });
+              }
+              if (details.changeCard) {
+                queue.push({
+                  type: 'lesson_change_card',
+                  card: details.changeCard,
+                });
+              }
+              if (details.backgroundLab) {
+                forwardBackgroundLab(event.toolCallId, details.backgroundLab);
+              }
+              if (details.researchStep) {
+                queue.push({
+                  type: 'research_step',
+                  step: details.researchStep,
+                });
+              }
+            }
+
+            const summary =
+              details?.summary ??
+              (event.isError ? `工具 ${event.toolName} 执行失败` : `已完成 ${event.toolName}`);
+            queue.push({
+              type: 'tool_end',
+              toolCallId: event.toolCallId,
+              toolName: event.toolName,
+              summary,
+              isError: event.isError,
+            });
           }
-
-          const summary =
-            details?.summary ??
-            (event.isError ? `工具 ${event.toolName} 执行失败` : `已完成 ${event.toolName}`);
-          queue.push({
-            type: 'tool_end',
-            toolCallId: event.toolCallId,
-            toolName: event.toolName,
-            summary,
-            isError: event.isError,
-          });
-        }
+        },
       });
-
-      await agent.prompt(input.userContent);
-
-      let lastAssistant = undefined;
-      for (let i = agent.state.messages.length - 1; i >= 0; i -= 1) {
-        const candidate = agent.state.messages[i];
-        if (candidate && candidate.role === 'assistant') {
-          lastAssistant = candidate;
-          break;
-        }
-      }
-
-      const stopReason =
-        lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.stopReason : 'stop';
+      const stopReason = reply?.stopReason ?? 'error';
 
       if (turnAbortController.signal.aborted || stopReason === 'aborted') {
         if (!turnAbortController.signal.aborted) {
@@ -377,9 +354,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       if (isIncompletePiStopReason(stopReason)) {
         await Promise.allSettled(backgroundLabTasks);
         const errMessage =
-          (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
-          agent.state.errorMessage ||
-          `模型输出未完整结束（stopReason=${stopReason}）`;
+          reply?.errorMessage || errorMessage || `模型输出未完整结束（stopReason=${stopReason}）`;
         queue.push({
           type: 'error',
           code: 'MODEL_STREAM_ERROR',
@@ -416,7 +391,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         });
       }
     } finally {
-      unsubscribe?.();
       input.signal?.removeEventListener('abort', onExternalAbort);
       queue.close();
     }
@@ -428,7 +402,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
     }
   } finally {
     turnAbortController.abort();
-    agentRef.current?.abort();
     queue.close();
     await producer;
   }
