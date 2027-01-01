@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectSavedModel, logoutFromSettings, openSettingsTab } from './support/settings';
 import { expectMermaidRendered } from './support/waits';
 
 interface MockSession {
@@ -205,7 +206,7 @@ test('模型配置在有效期内不因设置弹窗重开而重复请求', async
   await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
   await expect.poll(() => modelConfigGets).toBe(1);
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expectSavedModel(page, 'openai/gpt-4.1');
 
   for (let i = 0; i < 2; i += 1) {
     await page.getByTestId('open-settings-btn').click();
@@ -431,13 +432,13 @@ test('切换账号时不会闪现上一账号的会话与模型配置', async ({
 
   await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId(`session-item-${SESSION_A}`)).toContainText('A 的私有会话');
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expectSavedModel(page, 'openai/gpt-4.1');
   await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER_A.email);
 
   // 退出后上一账号的数据立即消失
   const sessionGetsBeforeLogout = sessionGets;
   const modelConfigGetsBeforeLogout = modelConfigGets;
-  await page.getByTestId('sidebar-logout-btn').click();
+  await logoutFromSettings(page);
   await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
   await expect(page.getByText('A 的私有会话')).toHaveCount(0);
   await page.waitForTimeout(500);
@@ -452,18 +453,20 @@ test('切换账号时不会闪现上一账号的会话与模型配置', async ({
   await page.getByTestId('auth-modal-submit-btn').click();
   await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER_B.email);
   await expect(page.getByText('A 的私有会话')).toHaveCount(0);
-  await expect(page.getByTestId('sidebar-model-summary')).not.toContainText('openai/gpt-4.1');
+  await openSettingsTab(page, 'model');
+  await expect(page.getByTestId('model-current-summary')).not.toContainText('openai/gpt-4.1');
+  await page.getByTestId('close-settings-btn').click();
   await expect(page.getByTestId(`session-item-${SESSION_B}`)).toHaveCount(0);
 
   releaseBData?.();
 
   await expect(page.getByTestId(`session-item-${SESSION_B}`)).toContainText('B 的私有会话');
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1-mini');
+  await expectSavedModel(page, 'openai/gpt-4.1-mini');
   expect(sessionGets).toBeGreaterThanOrEqual(1);
   expect(modelConfigGets).toBeGreaterThanOrEqual(1);
 
   // 退出后刷新页面，不再请求任何私有资源
-  await page.getByTestId('sidebar-logout-btn').click();
+  await logoutFromSettings(page);
   await expect(page.getByTestId('sidebar-login-btn')).toBeVisible();
   const sessionGetsAfterLogout = sessionGets;
   const modelConfigGetsAfterLogout = modelConfigGets;
@@ -687,30 +690,31 @@ test('保存模型配置失败时显示服务端错误、不回写缓存且不�
   });
 
   await page.goto('/app?demo=dijkstra');
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
+  await expectSavedModel(page, 'openai/gpt-4.1');
 
-  await page.getByTestId('open-settings-btn').click();
+  await openSettingsTab(page, 'model');
   await page.getByTestId('model-name-input').fill('gpt-4.1-mini');
   await page.getByTestId('save-model-settings-btn').click();
   await expect(page.getByTestId('settings-error-notice')).toContainText(
     '模型配置校验失败，请检查参数',
   );
   await expect(page.getByTestId('settings-modal')).toBeVisible();
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expect(page.getByTestId('model-current-summary')).toContainText('openai/gpt-4.1');
 
   await page.waitForTimeout(1500);
   expect(putAttempts).toBe(1);
 
   await page.getByTestId('close-settings-btn').click();
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expectSavedModel(page, 'openai/gpt-4.1');
 
   // 清除配置失败时同样不得把「未配置」写进缓存
-  await page.getByTestId('open-settings-btn').click();
+  await openSettingsTab(page, 'model');
   await page.getByTestId('switch-to-demo-btn').click();
   await expect(page.getByTestId('settings-modal')).toBeHidden();
   await page.waitForTimeout(1200);
   expect(clearAttempts).toBe(1);
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expectSavedModel(page, 'openai/gpt-4.1');
 });
 
 test('未登录的只读示例不请求会话与模型配置', async ({ page }) => {
@@ -775,9 +779,9 @@ test('保存模型配置后列表读取失败仍会尝试新建会话', async ({
   await page.goto('/app?demo=dijkstra');
   await expect(page.getByTestId('sessions-empty-hint')).toBeVisible();
   await expect(page.getByTestId('sidebar-user-email')).toHaveText(USER.email);
-  await expect(page.getByTestId('sidebar-model-summary')).toContainText('openai/gpt-4.1');
+  await expectSavedModel(page, 'openai/gpt-4.1');
 
-  await page.getByTestId('open-settings-btn').click();
+  await openSettingsTab(page, 'model');
   await page.getByTestId('model-name-input').fill('gpt-4.1-mini');
   await page.getByTestId('save-model-settings-btn').click();
   await expect(page.getByTestId('settings-modal')).toBeHidden();

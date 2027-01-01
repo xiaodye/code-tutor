@@ -69,7 +69,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
     // 3. Live theme synchronization without reloading the iframe
     await expect(frame.locator('#theme-badge')).toHaveText('theme: dark');
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
     await expect(frame.locator('#theme-badge')).toHaveText('theme: light');
@@ -100,7 +100,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
     // 5. High-frequency burst of 20 syncState calls coalesces via debounce and never spams chat
     await frame.locator('#btn-burst-sync').click();
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('同步 1 次');
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('burst_sync_20');
     await page.getByTestId('close-settings-btn').click();
@@ -111,7 +111,7 @@ test.describe('Safe iframe sandbox, offline vendor assets & TutorBridge', () => 
     await expect(page.getByTestId('chat-message-milestone')).toBeVisible();
     await expect(page.getByTestId('chat-message-milestone')).toContainText('卡壳求助');
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('bridge-milestone-count')).toHaveText('1 次');
     await page.getByTestId('close-settings-btn').click();
 

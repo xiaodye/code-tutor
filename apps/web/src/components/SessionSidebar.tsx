@@ -67,7 +67,7 @@ function SettingsTriggerButton({
 }
 
 export function SessionSidebar() {
-  const { hasModelConfig, modelConfig } = useModelConfigView();
+  const { hasModelConfig } = useModelConfigView();
   const { isHealthDegraded } = useHealthStatusView();
   const { sessions, sessionsLoaded } = useSessionListView();
   const { sidebarOpen, setSidebarOpen, openStagePanel } = useLayoutStore(
@@ -270,15 +270,12 @@ export function SessionSidebar() {
           )}
           <SettingsTriggerButton
             isHealthDegraded={isHealthDegraded}
-            onPress={() => openSettings(isHealthDegraded ? 'status' : 'model')}
+            onPress={() => openSettings('general')}
           />
         </div>
       </aside>
     );
   }
-
-  const modelSummary =
-    hasModelConfig && modelConfig ? `${modelConfig.provider}/${modelConfig.model}` : '未配置模型';
 
   return (
     <>
@@ -583,36 +580,23 @@ export function SessionSidebar() {
         </div>
 
         <div className="shrink-0 border-t border-(--ct-border) px-2 py-2">
-          <div data-testid="sidebar-account-section" className="mb-1.5 flex items-center gap-1.5">
+          <div data-testid="sidebar-account-section" className="flex items-center gap-1">
             {user ? (
-              <>
-                <div
-                  title={user.email}
-                  className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-xs text-(--ct-text-2)"
+              <div
+                title={user.email}
+                className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-xs text-(--ct-text-2)"
+              >
+                <UserRound
+                  className="h-3.5 w-3.5 shrink-0 text-(--ct-accent-ink)"
+                  strokeWidth={1.5}
+                />
+                <span
+                  data-testid="sidebar-user-email"
+                  className="truncate text-xs font-medium text-(--ct-text)"
                 >
-                  <UserRound
-                    className="h-3.5 w-3.5 shrink-0 text-(--ct-accent-ink)"
-                    strokeWidth={1.5}
-                  />
-                  <span
-                    data-testid="sidebar-user-email"
-                    className="truncate font-mono text-[11px] text-(--ct-text)"
-                  >
-                    {user.email}
-                  </span>
-                </div>
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant="ghost"
-                  data-testid="sidebar-logout-btn"
-                  aria-label="退出登录"
-                  onPress={() => void logout()}
-                  className="h-8 w-8 shrink-0 rounded-lg text-(--ct-text-2) hover:text-(--ct-text)"
-                >
-                  <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </Button>
-              </>
+                  {user.email}
+                </span>
+              </div>
             ) : (
               <button
                 type="button"
@@ -621,43 +605,17 @@ export function SessionSidebar() {
                   openAuthModal('login');
                   closeCompactDrawer();
                 }}
-                className="flex h-8 w-full items-center gap-2 rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-2.5 text-left text-xs font-medium text-(--ct-text) transition-colors hover:border-(--ct-border-strong)"
+                className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-xs font-medium text-(--ct-text-2) transition-colors hover:border-(--ct-border) hover:bg-(--ct-surface-2) hover:text-(--ct-text)"
               >
                 <LogIn className="h-3.5 w-3.5 shrink-0 text-(--ct-text-2)" strokeWidth={1.5} />
                 <span className="truncate">登录 / 注册</span>
               </button>
             )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="sidebar-model-btn"
-              onClick={() => {
-                openSettings('model');
-                closeCompactDrawer();
-              }}
-              title={modelSummary}
-              className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent px-2 text-left text-xs text-(--ct-text-2) transition-colors hover:border-(--ct-border) hover:bg-(--ct-surface-2) hover:text-(--ct-text)"
-            >
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  hasModelConfig ? 'bg-(--ct-accent-ink)' : 'bg-(--ct-text-3)'
-                }`}
-              />
-              <span
-                data-testid="sidebar-model-summary"
-                className={`truncate ${hasModelConfig ? 'font-mono text-(--ct-text)' : ''}`}
-              >
-                {modelSummary}
-              </span>
-            </button>
 
             <SettingsTriggerButton
               isHealthDegraded={isHealthDegraded}
               onPress={() => {
-                openSettings(isHealthDegraded ? 'status' : 'model');
+                openSettings('general');
                 closeCompactDrawer();
               }}
             />

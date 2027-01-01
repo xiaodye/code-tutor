@@ -122,7 +122,7 @@ test.describe('No-Key Demo expansion: Raft election & JS Event Loop labs', () =>
 
     // Theme switch syncs cleanly into Event Loop iframe
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-appearance').click();
+    await page.getByTestId('settings-tab-general').click();
     await page.getByTestId('theme-option-light').click();
     await page.getByTestId('close-settings-btn').click();
     const bgLight = await elFrame

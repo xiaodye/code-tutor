@@ -21,7 +21,7 @@ export interface AuthContextValue {
   authReady: boolean;
   /** 是否正在执行注册/登录/退出请求 */
   isSubmitting: boolean;
-  /** 侧边栏认证弹窗是否打开 */
+  /** 全局认证弹窗是否打开 */
   authModalOpen: boolean;
   /** 认证弹窗当前激活模式（login | register） */
   authModalMode: AuthModalMode;

@@ -176,7 +176,8 @@ test.describe('Lab in-place iteration & multi-section labs', () => {
       timeout: 15_000,
     });
 
-    await page.getByTestId('sidebar-model-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-model').click();
     await page.getByTestId('provider-btn-deepseek').click();
     await page.getByTestId('api-key-input').fill('sk-test-iter');
     await page.getByTestId('save-model-settings-btn').click();

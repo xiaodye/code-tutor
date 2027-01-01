@@ -221,7 +221,8 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
     await page.goto('/memory');
     await expect(page.getByTestId('memory-graph-root')).toBeVisible();
 
-    await page.getByTestId('sidebar-model-btn').click();
+    await page.getByTestId('open-settings-btn').click();
+    await page.getByTestId('settings-tab-model').click();
     await page.getByTestId('provider-btn-anthropic').click();
     await page.getByTestId('api-key-input').fill('sk-ant-e2e');
     await page.getByTestId('save-model-settings-btn').click();
@@ -238,7 +239,7 @@ test.describe('Issue 06: Independent lab generation auto-switch & TutorBridge sy
     // syncState silently persists snapshot without triggering LLM turn
     await frame.locator('#btn-sync').click();
     await page.getByTestId('open-settings-btn').click();
-    await page.getByTestId('settings-tab-status').click();
+    await page.getByTestId('settings-tab-general').click();
     await expect(page.getByTestId('bridge-sync-summary')).toContainText('slider_adjust');
     await page.getByTestId('close-settings-btn').click();
     await expect.poll(() => snapshotPatchPayloads.length).toBe(1);

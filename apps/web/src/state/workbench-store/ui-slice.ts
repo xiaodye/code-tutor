@@ -10,10 +10,10 @@ export type WorkbenchUiSlice = WorkbenchUiState & WorkbenchUiActions;
 export const createWorkbenchUiSlice: WorkbenchSliceCreator<WorkbenchUiSlice> = (set) => ({
   compactDrawerOpen: false,
   isSettingsOpen: false,
-  settingsTab: 'model',
+  settingsTab: 'general',
   setCompactDrawerOpen: (open) => set({ compactDrawerOpen: open }),
   setIsSettingsOpen: (open) => set({ isSettingsOpen: open }),
   setSettingsTab: (tab) => set({ settingsTab: tab }),
-  openSettings: (tab = 'model') => set({ isSettingsOpen: true, settingsTab: tab }),
+  openSettings: (tab = 'general') => set({ isSettingsOpen: true, settingsTab: tab }),
   closeSettings: () => set({ isSettingsOpen: false }),
 });

@@ -181,7 +181,7 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
     await expect(html).toHaveAttribute('data-theme', 'dark');
   });
 
-  test('主 CTA 进入真实内置示例，页头登录入口与登录页示例入口指向正确', async ({ page }) => {
+  test('主 CTA 进入真实内置示例，落地页不再提供登录注册入口', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('landing-hero').getByRole('link', { name: '免登录体验示例' }).click();
 
@@ -191,12 +191,10 @@ test.describe('公开 SSR 落地页与工作台入口切换', () => {
     await expect(page.getByTestId('living-textbook-reader')).toBeVisible();
 
     await page.goto('/');
-    await page.getByTestId('landing-header').getByRole('link', { name: '登录 / 注册' }).click();
-    await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByTestId('login-page')).toBeVisible();
-
-    await page.getByRole('link', { name: '先看内置示例' }).click();
-    await expect(page).toHaveURL(/\/app\?demo=dijkstra$/);
+    await expect(page.getByTestId('landing-page').locator('a[href^="/login"]')).toHaveCount(0);
+    await expect(
+      page.getByTestId('landing-header').getByRole('link', { name: '打开工作台' }),
+    ).toBeVisible();
   });
 
   test('已登录访客仍看到落地页，并可一键打开工作台', async ({ page }) => {
