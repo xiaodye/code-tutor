@@ -154,7 +154,7 @@ pnpm dev
 ### 项目结构
 
 ```text
-apps/web           TanStack Start SSR 前端（落地页、工作台、Beta 记忆图谱、认证页）
+apps/web           TanStack Start SSR 前端（落地页、工作台、Beta 记忆图谱、认证弹窗）
 apps/server        独立 Hono API 与 BullMQ Worker 运行时（Agent、SSE、鉴权、Beta 知识图谱）
 packages/shared    Zod 共享契约、领域类型与常量（前后端单一真相源）
 apps/server/drizzle  Drizzle 生成并版本化的 SQL 迁移与快照
