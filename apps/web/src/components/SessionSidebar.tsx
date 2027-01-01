@@ -222,7 +222,7 @@ export function SessionSidebar() {
             size="sm"
             variant={isMemoryActive ? 'primary' : 'ghost'}
             data-testid="nav-memory-btn"
-            aria-label="记忆图谱"
+            aria-label="记忆图谱（Beta）"
             onPress={() => {
               openStagePanel();
               void navigate({ to: '/memory' });
@@ -239,6 +239,13 @@ export function SessionSidebar() {
                 {dueReviewCount}
               </span>
             ) : null}
+            {/* 图标条没有文字标签，Beta 徽标贴在按钮下沿居中，避开右上角到期角标 */}
+            <span
+              data-testid="nav-memory-beta-badge"
+              className="pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-(--ct-border) bg-(--ct-surface-2) px-1 font-mono text-[9px] leading-3 font-medium text-(--ct-text-3)"
+            >
+              Beta
+            </span>
           </Button>
         </div>
 
@@ -341,6 +348,7 @@ export function SessionSidebar() {
             type="button"
             data-testid="nav-memory-btn"
             data-active={isMemoryActive ? 'true' : 'false'}
+            aria-label="记忆图谱（Beta）"
             onClick={() => {
               openStagePanel();
               void navigate({ to: '/memory' });
@@ -360,6 +368,12 @@ export function SessionSidebar() {
                 strokeWidth={1.5}
               />
               <span className="truncate">记忆图谱</span>
+              <span
+                data-testid="nav-memory-beta-badge"
+                className="inline-flex shrink-0 items-center rounded-full border border-(--ct-border) bg-(--ct-surface-2) px-1.5 text-[10px] leading-4 font-medium text-(--ct-text-3)"
+              >
+                Beta
+              </span>
             </span>
             {dueReviewCount > 0 ? (
               <span
