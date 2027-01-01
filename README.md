@@ -4,11 +4,11 @@
 
 # WarmTutor
 
-> 面向硬核概念的跨学科学习工作台：用苏格拉底式私教、双向交互课件与可审查记忆图谱，把「追问 → 动手推演 → 记住」连成一个学习闭环。
+> 面向硬核概念的跨学科学习工作台：用苏格拉底式私教与双向交互课件把「追问 → 动手推演」连成学习闭环，并以独立的 Beta 记忆图谱扩展复习能力。
 
 [在线体验](https://tutor.x-pages.cc.cd) · [设计说明](docs/design-rationale.md) · [品牌规范](docs/brand.md) · [部署文档](docs/deploy-mac-mini.md) · [MIT License](LICENSE)
 
-WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验的硬核概念展开学习。它不是只给答案的聊天框，也不是覆盖所有学科课程的通用平台：私教会结合你正在操作的课件继续追问，交互课件会把你的操作状态回流给私教并在沙箱报错时尝试自修复，关键结论则沉淀为带前置依赖与证据链的记忆节点，按 FSRS 安排复习。
+WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验的硬核概念展开学习。它不是只给答案的聊天框，也不是覆盖所有学科课程的通用平台：私教会结合你正在操作的课件继续追问，交互课件会把你的操作状态回流给私教并在沙箱报错时尝试自修复。另有一个独立的 Beta 记忆图谱（知识图谱），用前置依赖、证据链与 FSRS 记录和安排复习；它不从私教回合自动收集内容，私教也不会读取它。
 
 **在线体验**：访问 [https://tutor.x-pages.cc.cd](https://tutor.x-pages.cc.cd)，`/` 是公开落地页（可在页面内直接试用内置交互课件），`/app` 是学习工作台。
 
@@ -16,9 +16,9 @@ WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验
 
 - **苏格拉底式私教**：主对话 Agent 结合活教材内容与交互课件的实时状态发起追问；遇到卡住、完成实验、重复出错等里程碑时给出针对性点拨，而不是一次性抛出整段讲解。
 - **双向交互课件与自修复**：课件运行在隔离沙箱中，通过 `window.TutorBridge` 把拖拽、调参、步进等操作状态回流给私教；沙箱异常会被捕获并回传后端尝试修复（最多 2 次自动修复），避免生成式界面直接白屏。课件生成与修复由独立的 `pi-ai` 子调用完成，完整 HTML 不会写入主对话历史。
-- **可审查的记忆图谱**：在 PostgreSQL 中维护带前置依赖的概念节点、掌握度与证据链，使用 `ts-fsrs` 计算复习时间；复习推荐会沿依赖边回溯更底层的前置弱项，每个节点都可查看证据链并手动修正掌握度。
+- **知识图谱（Beta，独立模块）**：服务端图谱需要登录并按用户隔离（所有 `/api/memory/*` 接口未登录返回 401），与私教回合无耦合——私教 prompt 不读取图谱，教学回合也不会自动写入图谱。每个用户首次读取时获得一份演示种子；图谱维护带前置依赖的概念节点、掌握度与证据链，用 `ts-fsrs` 计算复习时间，节点可查看证据链并手动修正掌握度。
 
-一次学习按 **诊断 → 实验 → 记忆 → 复习** 流转：先用问题与既有掌握度暴露缺口，再在可单步推演、可调参的交互课件里动手验证，随后把关键结论沉淀为记忆节点，最后按 FSRS 记忆曲线复习并补齐前置弱项。
+核心学习按 **诊断 → 实验** 流转：先用问题与既有掌握度暴露缺口，再在可单步推演、可调参的交互课件里动手验证。独立的 Beta 记忆图谱另外提供 FSRS 复习与证据链查看，但目前不会从私教回合自动沉淀内容。
 
 ## 内置示例
 
@@ -37,7 +37,7 @@ WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验
 
 ## 界面预览
 
-以下截图来自真实应用的内置示例访客模式，不包含个人会话、账号或密钥信息。
+以下截图来自真实应用的内置示例访客模式，不包含个人会话、账号或密钥信息。记忆图谱是独立 Beta 模块：服务端图谱需要登录并按用户隔离，访客模式的图谱截图展示的是浏览器本地的免 Key 演示种子，不代表服务端用户图谱。
 
 _*学习工作台 · Dijkstra / A* 内置示例_*
 
@@ -47,13 +47,13 @@ _*学习工作台 · Dijkstra / A* 内置示例_*
 
 ![交互课件：Dijkstra 单步推演网格](docs/screenshots/demo-dijkstra-lab.png)
 
-**记忆图谱 · FSRS 掌握度与前置依赖**
+**记忆图谱（Beta）· FSRS 掌握度与前置依赖**
 
-![记忆图谱：FSRS 掌握度与前置依赖](docs/screenshots/memory-graph.png)
+![记忆图谱（Beta）：FSRS 掌握度与前置依赖](docs/screenshots/memory-graph.png)
 
-**记忆图谱节点 · 证据链与手动修正**
+**记忆图谱节点（Beta）· 证据链与手动修正**
 
-![记忆图谱节点详情：证据链与手动修正](docs/screenshots/memory-graph-detail.png)
+![记忆图谱节点详情（Beta）：证据链与手动修正](docs/screenshots/memory-graph-detail.png)
 
 **跨学科示例 · 复利增长与 72 法则**
 
@@ -88,7 +88,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 # 3. 启动基础设施（PostgreSQL、Redis、SearXNG）
 pnpm dev:infra
 
-# 4. 同时启动 Hono API、BullMQ Worker 与前端（监听 4000）
+# 4. 同时启动 Hono API、BullMQ Worker 运行时与前端（监听 4000）
 pnpm dev
 ```
 
@@ -111,8 +111,8 @@ pnpm dev
 | 变量                  | 默认值                                                         | 说明                                                                                                                                                                                                                                                        |
 | --------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_ENCRYPTION_KEY`  | 无（**必填**）                                                 | 32 字节对称加密主密钥（64 位 hex 或标准 base64），用于 AES-256-GCM 加密存储用户的大模型 API Key。生成方式：`node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`。生产环境一旦启用请勿随意更换，否则已落库的旧 API Key 将无法解密 |
-| `DATABASE_URL`        | `postgresql://warm-tutor:warm-tutor@127.0.0.1:5433/warm-tutor` | PostgreSQL 连接串，保存用户、会话、活教材、记忆图谱、课件与 Token 账本等数据                                                                                                                                                                                |
-| `REDIS_URL`           | `redis://127.0.0.1:6380`                                       | Redis 连接串，用于 SSE Stream 断线重放与 BullMQ 异步记忆蒸馏队列                                                                                                                                                                                            |
+| `DATABASE_URL`        | `postgresql://warm-tutor:warm-tutor@127.0.0.1:5433/warm-tutor` | PostgreSQL 连接串，保存用户、会话、活教材、按用户隔离的知识图谱与课件等数据                                                                                                                                                                                 |
+| `REDIS_URL`           | `redis://127.0.0.1:6380`                                       | Redis 连接串，用于 SSE Stream 断线重放与 BullMQ Worker 运行时                                                                                                                                                                                               |
 | `SEARXNG_BASE_URL`    | `http://127.0.0.1:8888`                                        | 自托管 SearXNG 基础地址，用于学习过程中的联网调研，无需第三方搜索 API Key                                                                                                                                                                                   |
 | `SERVER_PORT`         | `3001`                                                         | Hono API 监听端口                                                                                                                                                                                                                                           |
 | `SERVER_HOST`         | `127.0.0.1`                                                    | Hono API 绑定地址                                                                                                                                                                                                                                           |
@@ -141,9 +141,10 @@ pnpm dev
   └─ /api/* 与 SSE 直接透传（开发代理 / 生产 nginx）
         └─ Hono API（独立进程，默认 3001）
              ├─ PostgreSQL（Drizzle ORM；启动/worker 共用 runMigrations）
+             │    └─ 含按用户隔离的 Beta 知识图谱
              ├─ Redis Stream + BullMQ
              │    ├─ SSE 事件缓冲、Last-Event-ID 断线重放、AbortController 中断
-             │    └─ 异步记忆蒸馏 Worker（指数退避重试 + 死信隔离）
+             │    └─ BullMQ Worker 运行时骨架（当前无后台消费者）
              ├─ pi-agent-core / pi-ai
              │    ├─ 主对话 Agent：苏格拉底式教学引导
              │    └─ 独立课件子调用：生成 / 校验 / 自修复，不污染主对话上下文
@@ -153,8 +154,8 @@ pnpm dev
 ### 项目结构
 
 ```text
-apps/web           TanStack Start SSR 前端（落地页、工作台、记忆图谱、认证页）
-apps/server        独立 Hono API 与 BullMQ Worker（Agent、SSE、记忆、鉴权）
+apps/web           TanStack Start SSR 前端（落地页、工作台、Beta 记忆图谱、认证页）
+apps/server        独立 Hono API 与 BullMQ Worker 运行时（Agent、SSE、鉴权、Beta 知识图谱）
 packages/shared    Zod 共享契约、领域类型与常量（前后端单一真相源）
 apps/server/drizzle  Drizzle 生成并版本化的 SQL 迁移与快照
 docs/              设计说明、品牌规范与部署文档
@@ -165,19 +166,19 @@ scripts/           部署与运维脚本
 
 ### 主要技术栈与边界
 
-- **前端**：TanStack Start（SSR + Nitro 产物）、TanStack Router、TanStack Query（服务端状态）、Zustand（本地 UI 与运行时状态）、HeroUI v3、Tailwind CSS v4、React Flow（记忆图谱）、Mermaid / KaTeX / highlight.js / Chart.js（活教材与交互课件）。
+- **前端**：TanStack Start（SSR + Nitro 产物）、TanStack Router、TanStack Query（服务端状态）、Zustand（本地 UI 与运行时状态）、HeroUI v3、Tailwind CSS v4、React Flow（Beta 记忆图谱）、Mermaid / KaTeX / highlight.js / Chart.js（活教材与交互课件）。
 - **后端**：Hono、`@mariozechner/pi-agent-core` 与 `@mariozechner/pi-ai`、Drizzle ORM、PostgreSQL、`ioredis`、BullMQ、`ts-fsrs`。
 - **共享契约**：请求 / 响应 Zod Schema 与领域类型放在 `packages/shared`，前端与后端共用，避免接口口径漂移。
-- **认证与密钥保护**：邮箱 + 密码注册登录，基于 Cookie 会话；所有业务资源按用户隔离；模型 API Key 使用 AES-256-GCM 加密落库，接口只返回脱敏信息。
+- **认证与密钥保护**：邮箱 + 密码注册登录，基于 Cookie 会话；所有业务资源按用户隔离（知识图谱同样按 `concept_nodes.user_id` 隔离，所有 `/api/memory/*` 需要登录）；模型 API Key 使用 AES-256-GCM 加密落库，接口只返回脱敏信息。
 - **SSE 流式对话**：独立 Hono 后端输出结构化 SSE，后端事件经 Redis Stream 缓冲，支持 `Last-Event-ID` 断线续传与中断；前端直接连接 SSE，不通过 TanStack Server Functions 二次中转。
-- **异步记忆蒸馏**：每轮教学后通过 BullMQ 交给独立 Worker 消费，幂等更新概念节点与证据链，耗尽重试的任务进入死信队列；记忆图谱使用 PostgreSQL 递归 DAG 做写入前环检测与前置依赖溯源。
+- **知识图谱（Beta，独立模块）**：所有图谱 API 需要登录且只能读写当前用户自己的图谱；概念节点按 `user_id` 归属，证据与依赖边随节点继承所有权。它不参与私教回合，私教 prompt 不读取图谱，也没有教学结束后自动写入图谱的后台任务。图谱使用 PostgreSQL 递归 DAG 做写入前环检测，并实时计算 FSRS 可提取性。
 - **部署形态**：`pnpm build` 产出前端 Nitro SSR 产物、共享包与后端编译产物；生产使用 Docker Compose 的 `deploy` profile 运行 `server`、`worker`、`web` 与 nginx `gateway`，由 Cloudflare Tunnel 暴露公网入口。详见 [部署文档](docs/deploy-mac-mini.md)。
 
 ## 常用命令
 
 | 命令                                              | 作用                                                          |
 | ------------------------------------------------- | ------------------------------------------------------------- |
-| `pnpm dev`                                        | 同时启动 Hono API、BullMQ Worker 与前端（4000 端口）          |
+| `pnpm dev`                                        | 同时启动 Hono API、BullMQ Worker 运行时与前端（4000 端口）    |
 | `pnpm dev:infra`                                  | 用 Docker Compose 启动 PostgreSQL、Redis 与 SearXNG           |
 | `pnpm dev:all`                                    | 先启动基础设施，再启动全栈开发服务                            |
 | `pnpm build`                                      | 依次构建 `shared`、`server`、`web`（含 Nitro SSR 产物）       |
@@ -194,7 +195,7 @@ scripts/           部署与运维脚本
 
 ## 测试说明
 
-- **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL、Redis 与 BullMQ；只在最外层 `pi-ai` 模型流边界注入确定性的 Fake Stream，不 mock 数据库或队列。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
+- **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL 与 Redis；只在最外层 `pi-ai` 模型流边界注入确定性的 Fake Stream，不 mock 数据库或 Redis。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
 - **前端 E2E**：`pnpm test:e2e` 使用真实 DOM、React Flow 与 `iframe srcDoc`，只在 HTTP/SSE 网络边界拦截响应；E2E 自带 API 桩 [apps/web/e2e/stub-api.mjs](apps/web/e2e/stub-api.mjs)，不需要启动真实后端。本地需要 Chrome，或先执行 `pnpm --filter @warm-tutor/web exec playwright install chromium`。
 - **CI 覆盖**：见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
   - `check-and-build`：Drizzle 迁移漂移检查、oxlint、oxfmt 格式校验、`pnpm build`（含路由树生成）与 `pnpm typecheck`。
