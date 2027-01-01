@@ -153,7 +153,41 @@ test.describe('FSRS Knowledge Graph & React Flow visualization', () => {
     await page.goto('/memory');
 
     // 1. React Flow canvas mounts cleanly client-side with red / amber / green nodes
-    await expect(page.getByTestId('memory-graph-root')).toBeVisible();
+    const graphRoot = page.getByTestId('memory-graph-root');
+    await expect(graphRoot).toBeVisible();
+
+    // Beta 标识：图谱工具栏与侧边栏入口均可见，入口无障碍名称明确标注 Beta
+    await expect(graphRoot.getByTestId('memory-beta-badge')).toBeVisible();
+    await expect(graphRoot.getByTestId('memory-beta-badge')).toHaveText('Beta');
+
+    const sidebarNav = page.getByTestId('session-sidebar').getByTestId('nav-memory-btn');
+    await expect(sidebarNav).toBeVisible();
+    await expect(sidebarNav).toHaveAttribute('aria-label', '记忆图谱（Beta）');
+    await expect(sidebarNav.getByTestId('nav-memory-beta-badge')).toBeVisible();
+    await expect(page.getByTestId('nav-memory-badge')).toBeVisible();
+
+    // 侧栏收起为 52px 图标条后 Beta 标记仍可见，且不与到期复习角标重叠
+    await page.getByTestId('collapse-sidebar-btn').click();
+    const railNav = page.getByTestId('sidebar-rail').getByTestId('nav-memory-btn');
+    await expect(railNav).toBeVisible();
+    await expect(railNav).toHaveAttribute('aria-label', '记忆图谱（Beta）');
+    await expect(railNav.getByTestId('nav-memory-beta-badge')).toBeVisible();
+    await expect(railNav.getByTestId('nav-memory-badge')).toBeVisible();
+    const betaBox = await railNav.getByTestId('nav-memory-beta-badge').boundingBox();
+    const dueBox = await railNav.getByTestId('nav-memory-badge').boundingBox();
+    expect(betaBox).not.toBeNull();
+    expect(dueBox).not.toBeNull();
+    if (betaBox && dueBox) {
+      const overlaps =
+        betaBox.x < dueBox.x + dueBox.width &&
+        dueBox.x < betaBox.x + betaBox.width &&
+        betaBox.y < dueBox.y + dueBox.height &&
+        dueBox.y < betaBox.y + betaBox.height;
+      expect(overlaps).toBe(false);
+    }
+    await page.getByTestId('expand-sidebar-btn').click();
+    await expect(sidebarNav).toBeVisible();
+
     await expect(page.getByTestId('memory-source-badge')).toContainText('PostgreSQL 实时同步');
     await expect(page.getByTestId('concept-node-min-heap')).toHaveAttribute(
       'data-mastery',
@@ -195,6 +229,15 @@ test.describe('FSRS Knowledge Graph & React Flow visualization', () => {
       'data-mastery',
       'green',
     );
+
+    // 5. Compact viewport: graph toolbar and mobile drawer memory entry both carry a visible Beta marker
+    await page.setViewportSize({ width: 640, height: 800 });
+    await expect(graphRoot.getByTestId('memory-beta-badge')).toBeVisible();
+    await page.getByTestId('compact-open-sidebar-btn').click();
+    const compactNav = page.getByTestId('session-sidebar').getByTestId('nav-memory-btn');
+    await expect(compactNav).toBeVisible();
+    await expect(compactNav).toHaveAttribute('aria-label', '记忆图谱（Beta）');
+    await expect(compactNav.getByTestId('nav-memory-beta-badge')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

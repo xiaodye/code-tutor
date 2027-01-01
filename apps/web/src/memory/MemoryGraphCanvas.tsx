@@ -482,7 +482,16 @@ export function MemoryGraphCanvas() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--ct-border) bg-(--ct-surface) px-4 py-2">
         <div className="flex flex-wrap items-center gap-4 text-xs">
-          <span className="font-medium text-(--ct-text)">FSRS 知识掌握度图谱</span>
+          <span className="inline-flex items-center gap-2">
+            <span className="font-medium text-(--ct-text)">FSRS 知识掌握度图谱</span>
+            <span
+              data-testid="memory-beta-badge"
+              title="Beta 功能：仍在迭代完善中"
+              className="inline-flex items-center rounded-full border border-(--ct-border) bg-(--ct-surface-2) px-1.5 text-[10px] leading-4 font-medium text-(--ct-text-3)"
+            >
+              Beta
+            </span>
+          </span>
           <div className="flex items-center gap-3 font-mono tabular-nums text-(--ct-text-2)">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-(--ct-red)" />
