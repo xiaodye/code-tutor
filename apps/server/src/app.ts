@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { defaultPiStreamFn } from './agent/pi-runtime.js';
+import { defaultPiStreamFn, type PiStreamFnFactory } from './agent/model/runtime.js';
 import { cors } from 'hono/cors';
 import type { DatabaseClient } from './db/client.js';
 import { createResolveAuthMiddleware, type AuthVariables } from './middleware/auth.js';
@@ -23,7 +23,6 @@ import { createMemoryService } from './services/memory.service.js';
 import { createModelConfigService } from './services/model-config.service.js';
 import { createResearchService, type ResearchServiceDeps } from './services/research.service.js';
 import { createTutorService } from './services/tutor.service.js';
-import type { PiStreamFnFactory } from './agent/pi-stream.js';
 
 /** 组装 Hono 应用实例所需的外部基础设施与最外层 LLM/网络 Seam 依赖 */
 export interface AppDependencies {

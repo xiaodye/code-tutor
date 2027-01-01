@@ -1,7 +1,7 @@
 import type { ModelConfig } from '@warm-tutor/shared';
 import type { StreamFn } from '@earendil-works/pi-agent-core';
 import { normalizeContext, type StopReason, type TextContent } from '@earendil-works/pi-ai';
-import { resolvePiApiKey, resolvePiModel } from './pi-model-factory.js';
+import { resolvePiApiKey, resolvePiModel } from './runtime.js';
 
 /** 独立 pi-ai 子调用的输入参数（用于课件生成与 Self-Healing，隔离于主对话上下文） */
 export interface IndependentSubcallInput {
