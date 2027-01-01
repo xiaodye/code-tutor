@@ -84,6 +84,11 @@ export function createLabRoutes(labService: LabService) {
         stream.onAbort(() => disconnect.abort());
         const repairSignal = AbortSignal.any([signal, disconnect.signal]);
         let seq = 0;
+        /**
+         * 给课件修复进度附上事件信封并写入 SSE 流。
+         * @param payload 修复进度或终态
+         * @returns
+         */
         const emit = async (payload: TutorSsePayload) => {
           if (repairSignal.aborted) return;
           const prefix = payload.type === 'error' ? 'heal-err' : 'heal';

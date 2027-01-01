@@ -186,7 +186,7 @@ export function createSessionRoutes(deps: {
     const id = c.req.valid('param').id;
     const existing = await deps.sessionRepo.getSessionById(id, user.id);
     if (!existing) throw new SessionNotFoundError(id);
-    await deps.tutorService.abortSessionTurns(id);
+    await deps.tutorService.abortSessionTurns(existing.id);
     const deleted = await deps.sessionRepo.deleteSession(id, user.id);
     if (!deleted) throw new SessionNotFoundError(id);
     return c.json({ deleted: true, id }, 200);
@@ -220,7 +220,7 @@ export function createSessionRoutes(deps: {
     if (!turn) throw new TurnNotFoundError(turnId);
 
     const lastEventId = c.req.header('Last-Event-ID') ?? c.req.query('lastEventId') ?? null;
-    return createTurnSseResponse(deps.sseBus, turnId, lastEventId, c.req.raw.signal);
+    return createTurnSseResponse(deps.sseBus, turn.id, lastEventId, c.req.raw.signal);
   });
 
   router.post('/turns/:turnId/abort', validateTurnId, async (c) => {

@@ -1,6 +1,6 @@
 # WarmTutor 后端主链路清理规格
 
-Status: in-progress
+Status: done
 
 ## Problem Statement
 

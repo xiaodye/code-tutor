@@ -26,7 +26,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 可以把运行时分四个角色：
 
-> **主 Agent 负责教学对话，独立子调用负责生成和修复课件，PostgreSQL 保存可恢复状态，Redis 承载事件流与队列，TanStack Start 负责页面与路由。**
+> **主 Agent 负责教学对话，独立课件子 Agent 负责生成、迭代和修复课件，PostgreSQL 保存可恢复状态，Redis 承载事件流与队列，TanStack Start 负责页面与路由。**
 
 ![WarmTutor 系统架构](architecture/01-system-architecture.svg)
 
@@ -35,7 +35,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 几个贯穿全局的设计取舍：
 
 - **浏览器直连 Hono**：TanStack Start 只做 UI、路由和 SSR，`/api/*` 与 SSE 直接透传到独立 Hono 进程，不写 BFF，也不通过 TanStack Server Function 二次中转流式响应。
-- **主 Agent 与课件生成分离**：课件由独立 `@earendil-works/pi-ai` 子调用生成，主对话只收到 `labId`、标题、目标、状态等精简元数据。
+- **主 Agent 与课件生成分离**：课件由独立 `@earendil-works/pi-agent-core` 课件子 Agent生成，主对话只收到 `labId`、标题、目标、状态等精简元数据。
 - **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照和自修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
 - **共享协议是前后端接口约定的唯一来源**：请求、响应、SSE 事件、TutorBridge 消息都定义在 `packages/shared`，前后端共用。
 - **数据库结构只有一个修改入口**：所有表定义位于 `schema.ts`，迁移经 `db:generate` 生成并随代码提交。
@@ -66,7 +66,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 1. **不写 BFF**：SSE 流必须直接连通 Hono 和浏览器。
 2. **浏览器专有组件只在客户端挂载**：`iframe` 沙箱、React Flow、Mermaid 等避免在 SSR 阶段渲染。
-3. **独立课件子调用防上下文污染**：完整 HTML 不写入主对话历史。
+3. **独立课件子 Agent 防上下文污染**：完整 HTML 不写入主对话历史。
 4. **数据库结构只改 [`schema.ts`](../apps/server/src/db/schema.ts)**：变更必须伴随生成迁移，禁止启动时手写 DDL。
 5. **权限隔离依赖用户归属与登录校验**：会话、回合、课件查询按 `userId` 校验；知识图谱由 `concept_nodes.user_id` 归属，`/api/memory/*` 统一挂载 `requireAuth`，跨用户访问按不存在处理。接口层仍需各自挂载鉴权中间件。
 
@@ -216,7 +216,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 ### 课件独立子管线
 
-教材正文和课件 HTML 都很大，不能每轮都放进主对话历史。课件的提示词组装、独立 `@earendil-works/pi-ai` 子调用（与主 Agent 共用同一个 `Models` 运行时和模型流接缝）、HTML 强校验与失败定向重试封装在独立子 Agent [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) 中；[`lab.service.ts`](../apps/server/src/services/lab.service.ts) 只负责数据库持久化、状态机流转与 `maxRepairs` 自动修复熔断协调：
+教材正文和课件 HTML 都很大，不能每轮都放进主对话历史。课件的提示词组装、独立 `@earendil-works/pi-agent-core` 课件子 Agent（专用提示词、空工具列表和独立任务消息，与主 Agent 共用运行入口、`Models` 和模型流接缝）、HTML 强校验与失败定向重试封装在独立子 Agent [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) 中；[`lab.service.ts`](../apps/server/src/services/lab.service.ts) 只负责数据库持久化、状态机流转与 `maxRepairs` 自动修复熔断协调：
 
 ```text
 需求 prompt
@@ -227,11 +227,11 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
   → 仍失败：写为 failed，html 留空，等待用户重新生成
 ```
 
-校验包括：输出不得处于 `length`、`pending`、`deferred` 等未完成结束原因、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab-subagent.ts:136`](../apps/server/src/agent/lab-subagent.ts#L136)、[`lab-html-validator.ts:144`](../apps/server/src/agent/lab-html-validator.ts#L144) 与 [`subcall.ts:36`](../apps/server/src/agent/model/subcall.ts#L36)。
+校验包括：输出不得处于 `length`、`pending`、`deferred` 等未完成结束原因、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab-subagent.ts:136`](../apps/server/src/agent/lab-subagent.ts#L136)、[`lab-html-validator.ts:144`](../apps/server/src/agent/lab-html-validator.ts#L144) 与 [`run-agent.ts`](../apps/server/src/agent/model/run-agent.ts)。
 
 ### “异步”的准确边界
 
-`create_interactive_lab` 会先写一条 `generating` 占位记录，马上把精简元数据返回给主 Agent，后台独立子调用继续生成。但主回合在结束前会等待这些后台任务完成。
+`create_interactive_lab` 会先写一条 `generating` 占位记录，马上把精简元数据返回给主 Agent，课件服务立即启动后台子 Agent 生成。但主回合在结束前会等待这些后台任务完成。
 
 因此这里的“异步”是**不让课件生成阻塞模型的工具循环**，不是脱离当前回合生命周期的任务；中止当前回合会级联取消它启动的课件子调用。
 
@@ -295,7 +295,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 5. 成功则写回 `html`、`status=ready`，通过 SSE 发送 `lab_healed`；前端替换课件并重建 `iframe`。
 6. 失败则保留已知可用 HTML，标记 `failed`，由用户手动重试或重新生成。
 
-自动修复最多 2 次。手动重试不会绕过 HTML 校验，但会绕过自动熔断检查；重新生成会通过 `replaceLabHtml` 把修复计数重置为 0。核心实现见 [`lab.service.ts:325`](../apps/server/src/services/lab.service.ts#L325)、[`lab-subagent.ts:237`](../apps/server/src/agent/lab-subagent.ts#L237) 与 [`workbench-provider.tsx:1172`](../apps/web/src/state/workbench-provider.tsx#L1172)。
+自动修复最多 2 次。手动重试不会绕过 HTML 校验，但会绕过自动熔断检查；重新生成成功后将修复计数重置为 0。核心实现见 [`lab.service.ts:325`](../apps/server/src/services/lab.service.ts#L325)、[`lab-subagent.ts:237`](../apps/server/src/agent/lab-subagent.ts#L237) 与 [`workbench-provider.tsx:1172`](../apps/web/src/state/workbench-provider.tsx#L1172)。
 
 ### 主题与 CSS 变量
 
@@ -347,7 +347,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 独立课件子 Agent 管线 | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
 | HTML 强校验 | [`agent/lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts) |
 | Pi 1.x 模型运行时与配置适配 | [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) |
-| 独立 Pi 1.x 子调用基座 | [`agent/model/subcall.ts`](../apps/server/src/agent/model/subcall.ts) |
+| 主 Agent 与子 Agent 共用入口 | [`agent/model/run-agent.ts`](../apps/server/src/agent/model/run-agent.ts) |
 | 提示词资产与模板展开 | [`agent/prompts/index.ts`](../apps/server/src/agent/prompts/index.ts) |
 | 私教回合生命周期与 SSE 归并 | [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) |
 | 课件持久化、状态机与自愈熔断 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |

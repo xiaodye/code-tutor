@@ -102,6 +102,7 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
         {
           scene: 'lab_generate',
           text: '好的，我为你编写了如下交互式课件：\n```html\n<!DOCTYPE html><html><body><div>Broken',
+          toolCalls: [{ id: 'unexpected-lab-tool', name: 'unexpected_tool', arguments: {} }],
           usage: { input: 100, output: 50 },
         },
         // Lab attempt 2 (targeted retry): valid complete HTML with custom visualization colors
@@ -539,6 +540,13 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
       expect(genCalls).toHaveLength(1);
       expect(iterCalls).toHaveLength(1);
       expect(healCalls).toHaveLength(1);
+      for (const call of [...genCalls, ...iterCalls, ...healCalls]) {
+        expect(call.context.messages.map((message) => message.role)).toEqual(['system', 'user']);
+        const system = call.context.messages[0];
+        expect(system?.role === 'system' ? (system.toolsAdded ?? []) : null).toEqual([]);
+      }
+      expect(JSON.stringify(iterCalls[0]?.context.messages[1])).toContain('当前 HTML 源码');
+      expect(JSON.stringify(healCalls[0]?.context.messages[1])).toContain('ReferenceError: foo');
     } finally {
       await ctx.cleanup();
     }

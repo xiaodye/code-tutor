@@ -1,7 +1,7 @@
 import type { ModelConfig } from '@warm-tutor/shared';
 import { validateAndExtractLabHtml } from './lab-html-validator.js';
 import type { PiStreamFnFactory } from './model/runtime.js';
-import { runIndependentPiSubcall } from './model/subcall.js';
+import { runPiAgent } from './model/run-agent.js';
 import {
   LAB_GENERATOR_SYSTEM_PROMPT,
   LAB_HEALER_SYSTEM_PROMPT,
@@ -129,7 +129,7 @@ function buildTargetedRetryPrompt(
 /**
  * 创建交互课件独立子 Agent 管线：
  * 统一封装首次生成/重新生成、原地增量迭代与 Self-Healing 自修复三条子调用路径，
- * 共用「独立 `pi-ai` 子调用 → HTML 强校验 → 失败携带违规清单定向重试 1 次」防线，隔离于主对话上下文。
+ * 共用「独立 Pi Agent 执行 → HTML 强校验 → 失败携带违规清单定向重试 1 次」防线，隔离于主对话上下文。
  * @param deps 模型流工厂与单次子调用超时配置
  * @returns
  */
@@ -150,15 +150,32 @@ export function createLabSubagent(deps: LabSubagentDependencies) {
     timeoutMs: number;
     signal?: AbortSignal;
   }): Promise<LabSubagentResult> => {
-    const invokeOnce = async (promptText: string) =>
-      runIndependentPiSubcall({
-        streamFn: deps.streamFnFactory(params.purpose),
+    /**
+     * 在无工具、无历史的独立 Agent 中生成一份候选课件。
+     * @param promptText 本次任务消息
+     * @returns 候选 HTML 与模型停止原因
+     */
+    const invokeOnce = async (promptText: string) => {
+      const { reply, errorMessage } = await runPiAgent({
+        scene: params.purpose,
+        streamFnFactory: deps.streamFnFactory,
         modelConfig: params.modelConfig,
-        systemPrompt: params.systemPrompt,
+        initialState: { systemPrompt: params.systemPrompt, tools: [] },
+        singleTurn: true,
         prompt: promptText,
         signal: params.signal,
         timeoutMs: params.timeoutMs,
       });
+      params.signal?.throwIfAborted();
+      if (reply?.stopReason === 'aborted') throw new DOMException('Aborted', 'AbortError');
+      if (!reply || reply.stopReason === 'error') {
+        throw new Error(reply?.errorMessage || errorMessage || '独立课件 Agent 执行失败');
+      }
+      const text = reply.content
+        .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+        .join('');
+      return { text, stopReason: reply.stopReason };
+    };
 
     const first = await invokeOnce(params.prompt);
     const firstCheck = validateAndExtractLabHtml(first.text, { stopReason: first.stopReason });
