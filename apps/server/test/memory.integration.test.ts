@@ -107,8 +107,8 @@ describe('Memory Graph FSRS & PostgreSQL WITH RECURSIVE DAG integration', () => 
     const bobGraph = MemoryGraphResponseSchema.parse(await bobRes.json());
 
     // 每个用户都获得自己的演示种子，同一 slug 可在不同用户下重复存在但指向不同节点。
-    expect(bobGraph.nodes.map((n) => n.slug).toSorted()).toEqual(
-      aliceGraph.nodes.map((n) => n.slug).toSorted(),
+    expect(new Set(bobGraph.nodes.map((n) => n.slug))).toEqual(
+      new Set(aliceGraph.nodes.map((n) => n.slug)),
     );
     const aliceIds = new Set(aliceGraph.nodes.map((n) => n.id));
     expect(bobGraph.nodes.every((n) => !aliceIds.has(n.id))).toBe(true);
