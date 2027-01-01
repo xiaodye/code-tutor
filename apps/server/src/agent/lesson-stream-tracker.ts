@@ -131,7 +131,7 @@ export function createLessonStreamTracker() {
     },
 
     /**
-     * 在 `create_living_textbook.execute` 执行时补齐尚未通过 `toolcall_delta` 推送的剩余元数据与正文尾段。
+     * 在 `create_living_textbook` 执行结束时补齐尚未通过 `toolcall_delta` 推送的剩余元数据与正文尾段。
      * @param finalPayload 工具执行时收到的完整校验参数
      * @returns
      */
