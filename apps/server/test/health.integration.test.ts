@@ -12,6 +12,7 @@ describe('GET /api/health (real PostgreSQL + Redis integration)', () => {
   it('returns 200 with ok status for live PostgreSQL and Redis', async () => {
     const res = await ctx.app.request('/api/health');
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
 
     const payload = HealthResponseSchema.parse(await res.json());
     expect(payload.status).toBe('ok');

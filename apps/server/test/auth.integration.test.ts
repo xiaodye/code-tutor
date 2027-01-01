@@ -92,6 +92,7 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
 
     const unauthedMe = await ctx.app.request('/api/auth/me');
     expect(unauthedMe.status).toBe(401);
+    expect(unauthedMe.headers.get('cache-control')).toBe('private, no-store');
 
     const registerRes = await ctx.app.request('/api/auth/register', {
       method: 'POST',
@@ -150,6 +151,7 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
       headers: { Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}` },
     });
     expect(meRes.status).toBe(200);
+    expect(meRes.headers.get('cache-control')).toBe('private, no-store');
     const meBody = (await meRes.json()) as { user: { id: string; email: string } };
     expect(meBody.user.email).toBe(normalizedEmail);
 
@@ -212,5 +214,15 @@ describe('Slice 01: Auth & Crypto Foundation', () => {
       headers: { Origin: 'https://evil.example.net' },
     });
     expect(deniedCors.headers.get('access-control-allow-origin')).toBeNull();
+
+    const preflight = await ctx.app.request('/api/health', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://tutor.example.com',
+        'Access-Control-Request-Method': 'GET',
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('cache-control')).toBeNull();
   }, 15_000);
 });

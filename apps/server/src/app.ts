@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { DatabaseClient } from './db/client.js';
 import { createResolveAuthMiddleware, type AuthVariables } from './middleware/auth.js';
+import { noStoreApiResponses } from './middleware/cache-control.js';
 import type { RedisClient } from './redis/client.js';
 import { createSseEventBus } from './redis/sse-bus.js';
 import { createAuthRepository } from './repositories/auth.repository.js';
@@ -86,6 +87,7 @@ export function createApp(deps: AppDependencies) {
       exposeHeaders: ['X-Turn-Id'],
     }),
   );
+  app.use('/api/*', noStoreApiResponses);
 
   const authRepo = createAuthRepository(deps.database);
   const authService = createAuthService(authRepo);
