@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installE2eApiFixture } from './support/api-fixtures';
 import { collectBrowserErrors } from './support/browser-errors';
+import { openSettingsTab } from './support/settings';
 import { expectMermaidRendered } from './support/waits';
 
 async function mockHealthyBackend(page: Page, latency = { pg: 4, redis: 2 }) {
@@ -21,6 +22,36 @@ async function mockHealthyBackend(page: Page, latency = { pg: 4, redis: 2 }) {
 }
 
 test.describe('Workbench shell redesign', () => {
+  test('keeps General panel copy readable and scroll-free at medium desktop width', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 818, height: 900 });
+    await installE2eApiFixture(page);
+    await page.goto('/app?demo=dijkstra');
+    await expect(page.getByTestId('sidebar-user-email')).toBeVisible();
+    await openSettingsTab(page, 'general');
+
+    const lineCounts = await page.locator('[data-testid^="theme-option-"] p').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const lineHeight = Number.parseFloat(getComputedStyle(node).lineHeight);
+        return Math.round(node.getBoundingClientRect().height / lineHeight);
+      }),
+    );
+    expect(lineCounts).toEqual([1, 1, 1]);
+
+    const introLineCount = await page
+      .locator('[data-testid="settings-panel-appearance"] > p')
+      .evaluate((node) => {
+        const lineHeight = Number.parseFloat(getComputedStyle(node).lineHeight);
+        return Math.round(node.getBoundingClientRect().height / lineHeight);
+      });
+    expect(introLineCount).toBe(1);
+    const overflow = await page
+      .getByTestId('settings-content-scroll')
+      .evaluate((node) => node.scrollHeight - node.clientHeight);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+
   test('supports three-state theme (system/light/dark), live OS colorScheme sync, zero-FOUC light reload, and unified settings tabs', async ({
     page,
   }) => {

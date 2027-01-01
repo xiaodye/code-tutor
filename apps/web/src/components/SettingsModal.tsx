@@ -151,7 +151,7 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
     >
-      <div className="flex h-[min(640px,88vh)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface)">
+      <div className="flex h-[min(820px,92vh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-(--ct-border-strong) bg-(--ct-surface)">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-(--ct-border) px-5 py-4">
           <div className="flex items-center gap-2">
             <Settings className="h-4 w-4 text-(--ct-text-2)" strokeWidth={1.5} />
@@ -170,11 +170,11 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div
             role="tablist"
             aria-label="设置分区"
-            className="flex shrink-0 gap-1 overflow-x-auto border-b border-(--ct-border) bg-(--ct-bg)/50 p-2 sm:w-44 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b border-(--ct-border) bg-(--ct-bg)/50 p-2 md:w-44 md:flex-col md:border-r md:border-b-0 md:p-3"
           >
             {SETTINGS_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -187,7 +187,7 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
                   aria-selected={selected}
                   data-testid={`settings-tab-${tab.id}`}
                   onClick={() => setSettingsTab(tab.id)}
-                  className={`flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-medium sm:w-full ${
+                  className={`flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-xs font-medium md:w-full ${
                     selected
                       ? 'border-(--ct-border-strong) bg-(--ct-surface) text-(--ct-text)'
                       : 'border-transparent text-(--ct-text-2) hover:bg-(--ct-surface-2)/70 hover:text-(--ct-text)'
@@ -207,7 +207,10 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
             })}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          <div
+            data-testid="settings-content-scroll"
+            className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6"
+          >
             {settingsTab === 'general' ? <GeneralSettingsTab onClose={onClose} /> : null}
             {settingsTab === 'model' ? <ModelSettingsTab onClose={onClose} /> : null}
             {settingsTab === 'token' ? <TokenSettingsTab /> : null}
@@ -222,7 +225,6 @@ function GeneralSettingsTab({ onClose }: { onClose: () => void }) {
   return (
     <div data-testid="settings-panel-general" className="space-y-6">
       <section aria-label="外观主题">
-        <h3 className="mb-3 text-xs font-medium text-(--ct-text)">外观主题</h3>
         <AppearanceSettingsSection />
       </section>
 
@@ -539,9 +541,7 @@ function AppearanceSettingsSection() {
   return (
     <div data-testid="settings-panel-appearance" className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs leading-relaxed text-(--ct-text-2)">
-          选择工作台与交互课件沙箱的明暗主题模式，切换即刻同步并持久保存。
-        </p>
+        <h3 className="text-xs font-medium text-(--ct-text)">外观主题</h3>
         <span
           data-testid="theme-resolved-indicator"
           className="shrink-0 rounded-md border border-(--ct-border) bg-(--ct-surface-2) px-2 py-1 text-[11px] font-medium text-(--ct-text-2)"
@@ -549,6 +549,10 @@ function AppearanceSettingsSection() {
           当前生效：{theme === 'dark' ? '深色' : '浅色'}
         </span>
       </div>
+
+      <p className="text-xs leading-relaxed text-pretty text-(--ct-text-2)">
+        选择工作台与交互课件沙箱的明暗主题模式，切换即刻同步并持久保存。
+      </p>
 
       <div role="group" aria-label="外观主题选择" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {THEME_OPTIONS.map((option) => {
@@ -578,7 +582,7 @@ function AppearanceSettingsSection() {
               </span>
               <div>
                 <div className="text-xs font-medium text-(--ct-text)">{option.label}</div>
-                <p className="mt-0.5 text-[11px] leading-snug text-(--ct-text-3)">
+                <p className="mt-0.5 text-[11px] leading-snug text-pretty text-(--ct-text-3)">
                   {option.description}
                 </p>
               </div>
@@ -630,7 +634,7 @@ function TokenSettingsTab() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-(--ct-text)">累计 Token 用量与场景账本</p>
-            <p className="mt-0.5 text-[11px] text-(--ct-text-3)">
+            <p className="mt-0.5 text-[11px] leading-snug text-pretty text-(--ct-text-3)">
               区分主对话、活教材、课件迭代、自修复与记忆蒸馏开销
             </p>
           </div>
