@@ -4,6 +4,8 @@ import {
   LessonChangeKindSchema,
   LessonDocumentSchema,
   LessonStageModeSchema,
+  ModelConfigSchema,
+  ModelProviderSchema,
   ThemeModeSchema,
 } from '../src/index.js';
 
@@ -61,5 +63,27 @@ describe('shared contracts', () => {
     expect(parsed.sections[0]?.sectionId).toBe('relaxation');
     expect(parsed.citations[0]?.index).toBe(1);
     expect(LessonChangeKindSchema.safeParse('undone').success).toBe(false);
+  });
+
+  it('accepts only the four Pi provider ids and rejects removed legacy values', () => {
+    expect(ModelProviderSchema.options).toEqual(['openai', 'anthropic', 'google', 'deepseek']);
+    expect(ModelProviderSchema.safeParse('openai').success).toBe(true);
+    expect(ModelProviderSchema.safeParse('anthropic').success).toBe(true);
+    expect(ModelProviderSchema.safeParse('google').success).toBe(true);
+    expect(ModelProviderSchema.safeParse('deepseek').success).toBe(true);
+    expect(ModelProviderSchema.safeParse('gemini').success).toBe(false);
+    expect(ModelProviderSchema.safeParse('ollama').success).toBe(false);
+
+    expect(
+      ModelConfigSchema.safeParse({ provider: 'google', model: 'gemini-2.5-pro', apiKey: 'sk-x' })
+        .success,
+    ).toBe(true);
+    expect(
+      ModelConfigSchema.safeParse({ provider: 'gemini', model: 'gemini-2.5-pro', apiKey: 'sk-x' })
+        .success,
+    ).toBe(false);
+    expect(
+      ModelConfigSchema.safeParse({ provider: 'ollama', model: 'qwen2.5-coder:14b' }).success,
+    ).toBe(false);
   });
 });

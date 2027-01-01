@@ -8,8 +8,8 @@ import {
   LessonStreamDeltaSchema,
 } from './lesson.js';
 
-/** 支持的大模型提供商枚举（含本地 Ollama） */
-export const ModelProviderSchema = z.enum(['openai', 'anthropic', 'gemini', 'deepseek', 'ollama']);
+/** 支持的大模型提供商枚举（与 Pi Provider 标识保持一致：OpenAI、Anthropic、Google、DeepSeek） */
+export const ModelProviderSchema = z.enum(['openai', 'anthropic', 'google', 'deepseek']);
 /** 大模型提供商标识类型 */
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
 
@@ -17,11 +17,11 @@ export type ModelProvider = z.infer<typeof ModelProviderSchema>;
 export const ModelConfigSchema = z.object({
   /** 目标模型提供商标识 */
   provider: ModelProviderSchema,
-  /** 具体模型名称（如 gpt-4.1、claude-sonnet-4-5、qwen2.5-coder:14b） */
+  /** 具体模型名称（如 gpt-4.1、claude-sonnet-4-5、gemini-2.5-pro） */
   model: z.string().min(1).max(160),
-  /** 提供商 API Key（本地 Ollama 可留空） */
+  /** 提供商 API Key（所有受支持 Provider 均需要） */
   apiKey: z.string().max(512).optional(),
-  /** 可选自定义兼容接口地址（例如本地 Ollama 端口或代理网关） */
+  /** 可选自定义兼容接口地址（例如自建代理或兼容网关） */
   baseUrl: z.string().url().optional(),
 });
 /** 模型调用配置对象 */

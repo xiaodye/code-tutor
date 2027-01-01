@@ -15,7 +15,7 @@ WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验
 ## 核心能力
 
 - **苏格拉底式私教**：主对话 Agent 结合活教材内容与交互课件的实时状态发起追问；遇到卡住、完成实验、重复出错等里程碑时给出针对性点拨，而不是一次性抛出整段讲解。
-- **双向交互课件与自修复**：课件运行在隔离沙箱中，通过 `window.TutorBridge` 把拖拽、调参、步进等操作状态回流给私教；沙箱异常会被捕获并回传后端尝试修复（最多 2 次自动修复），避免生成式界面直接白屏。课件生成与修复由独立的 `pi-ai` 子调用完成，完整 HTML 不会写入主对话历史。
+- **双向交互课件与自修复**：课件运行在隔离沙箱中，通过 `window.TutorBridge` 把拖拽、调参、步进等操作状态回流给私教；沙箱异常会被捕获并回传后端尝试修复（最多 2 次自动修复），避免生成式界面直接白屏。课件生成与修复由独立的 `@earendil-works/pi-ai` 子调用完成，完整 HTML 不会写入主对话历史。
 - **知识图谱（Beta，独立模块）**：服务端图谱需要登录并按用户隔离（所有 `/api/memory/*` 接口未登录返回 401），与私教回合无耦合——私教 prompt 不读取图谱，教学回合也不会自动写入图谱。每个用户首次读取时获得一份演示种子；图谱维护带前置依赖的概念节点、掌握度与证据链，用 `ts-fsrs` 计算复习时间，节点可查看证据链并手动修正掌握度。
 
 核心学习按 **诊断 → 实验** 流转：先用问题与既有掌握度暴露缺口，再在可单步推演、可调参的交互课件里动手验证。独立的 Beta 记忆图谱另外提供 FSRS 复习与证据链查看，但目前不会从私教回合自动沉淀内容。
@@ -33,7 +33,7 @@ WarmTutor 围绕**计算机、数学、物理、金融**等需要推演与实验
 | 简谐振动与阻尼衰减模拟       | 物理                               | 调节刚度、质量与阻尼系数，对比欠阻尼、临界阻尼与过阻尼衰减曲线          |
 | 地球自转、公转与四季成因     | 天文学与地球科学                   | 在 3D 太阳-地球系统中调节地轴倾角与公转日期，对比太阳直射点与二分二至   |
 
-> **能力边界**：免 API Key 仅限内置示例。内置示例使用本地引导回复，不调用真实模型；真实 AI 教学需要注册并登录账号，在设置中配置模型提供商、模型名称与 API Key。模型 API Key 会在服务端用 `APP_ENCRYPTION_KEY` 做 AES-256-GCM 加密后落库，接口只返回脱敏配置。
+> **能力边界**：免 API Key 仅限内置示例。内置示例使用本地引导回复，不调用真实模型；真实 AI 教学需要注册并登录账号，在设置中配置模型提供商、模型名称与 API Key。当前支持 OpenAI、Anthropic、Google（Gemini）与 DeepSeek 四种 Provider，均要求填写 API Key；每种 Provider 都可选填自定义 Base URL，用于自建代理或兼容网关。OpenAI Provider 走 Pi 1.x 官方 Responses API（`/v1/responses`），自定义兼容网关需支持该协议；Anthropic、Google 与 DeepSeek 分别使用 Pi 官方对应的 Provider 协议。模型 API Key 会在服务端用 `APP_ENCRYPTION_KEY` 做 AES-256-GCM 加密后落库，接口只返回脱敏配置。
 
 ## 界面预览
 
@@ -67,7 +67,7 @@ _*学习工作台 · Dijkstra / A* 内置示例_*
 
 ### 前置条件
 
-- **Node.js 22+**（根包 `engines` 要求 `>=22.0.0`）
+- **Node.js 22.19+**（根包 `engines` 要求 `>=22.19.0`，Pi 1.x 的最低运行时要求）
 - **pnpm 11.23**（根包 `packageManager` 固定为 `pnpm@11.23.0`）
 - **Docker 与 Docker Compose**（启动本地 PostgreSQL、Redis 与 SearXNG）
 
@@ -145,7 +145,7 @@ pnpm dev
              ├─ Redis Stream + BullMQ
              │    ├─ SSE 事件缓冲、Last-Event-ID 断线重放、AbortController 中断
              │    └─ BullMQ Worker 运行时骨架（当前无后台消费者）
-             ├─ pi-agent-core / pi-ai
+             ├─ Pi 1.x 原生模型运行时（@earendil-works/pi-ai Models / pi-agent-core）
              │    ├─ 主对话 Agent：苏格拉底式教学引导
              │    └─ 独立课件子调用：生成 / 校验 / 自修复，不污染主对话上下文
              └─ SearXNG：自托管联网调研
@@ -167,7 +167,7 @@ scripts/           部署与运维脚本
 ### 主要技术栈与边界
 
 - **前端**：TanStack Start（SSR + Nitro 产物）、TanStack Router、TanStack Query（服务端状态）、Zustand（本地 UI 与运行时状态）、HeroUI v3、Tailwind CSS v4、React Flow（Beta 记忆图谱）、Mermaid / KaTeX / highlight.js / Chart.js（活教材与交互课件）。
-- **后端**：Hono、`@mariozechner/pi-agent-core` 与 `@mariozechner/pi-ai`、Drizzle ORM、PostgreSQL、`ioredis`、BullMQ、`ts-fsrs`。
+- **后端**：Hono、`@earendil-works/pi-agent-core`、`@earendil-works/pi-ai` 与 `@earendil-works/pi-schema`（Pi 1.x 原生模型运行时，仅注册 OpenAI、Anthropic、Google、DeepSeek 四个 Provider）、Drizzle ORM、PostgreSQL、`ioredis`、BullMQ、`ts-fsrs`。
 - **共享契约**：请求 / 响应 Zod Schema 与领域类型放在 `packages/shared`，前端与后端共用，避免接口口径漂移。
 - **认证与密钥保护**：邮箱 + 密码注册登录，基于 Cookie 会话；所有业务资源按用户隔离（知识图谱同样按 `concept_nodes.user_id` 隔离，所有 `/api/memory/*` 需要登录）；模型 API Key 使用 AES-256-GCM 加密落库，接口只返回脱敏信息。
 - **SSE 流式对话**：独立 Hono 后端输出结构化 SSE，后端事件经 Redis Stream 缓冲，支持 `Last-Event-ID` 断线续传与中断；前端直接连接 SSE，不通过 TanStack Server Functions 二次中转。
@@ -197,7 +197,7 @@ VS Code 中保存文件时会由 oxc 扩展按 `.oxfmtrc.json` 自动格式化�
 
 ## 测试说明
 
-- **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL、Redis 与 BullMQ（含 Worker 运行时的队列连接与死信任务）；只在最外层 `pi-ai` 模型流边界注入确定性的 Fake Stream，不 mock 数据库、Redis 或 BullMQ。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
+- **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL、Redis 与 BullMQ（含 Worker 运行时的队列连接与死信任务）；只在最外层 Pi 1.x 模型流边界注入确定性的 Fake Stream，不 mock 数据库、Redis 或 BullMQ。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
 - **前端 E2E**：`pnpm test:e2e` 使用真实 DOM、React Flow 与 `iframe srcDoc`，只在 HTTP/SSE 网络边界拦截响应；E2E 自带 API 桩 [apps/web/e2e/stub-api.mjs](apps/web/e2e/stub-api.mjs)，不需要启动真实后端。本地需要 Chrome，或先执行 `pnpm --filter @warm-tutor/web exec playwright install chromium`。
 - **CI 覆盖**：见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
   - `check-and-build`：Drizzle 迁移漂移检查、oxlint、oxfmt 格式校验、`pnpm build`（含路由树生成）与 `pnpm typecheck`。

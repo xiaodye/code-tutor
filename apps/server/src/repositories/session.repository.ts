@@ -1,18 +1,19 @@
-import type {
-  BridgeSnapshot,
-  CreateSessionInput,
-  InteractiveLab,
-  InteractiveLabStatus,
-  LearningSession,
-  LessonChangeCard,
-  LessonSelectionQuote,
-  MilestoneKind,
-  ModelProvider,
-  ResearchStepRecord,
-  SessionDetailResponse,
-  TurnRecord,
-  TurnStatus,
-  TurnToolCallRecord,
+import {
+  ModelProviderSchema,
+  type BridgeSnapshot,
+  type CreateSessionInput,
+  type InteractiveLab,
+  type InteractiveLabStatus,
+  type LearningSession,
+  type LessonChangeCard,
+  type LessonSelectionQuote,
+  type MilestoneKind,
+  type ModelProvider,
+  type ResearchStepRecord,
+  type SessionDetailResponse,
+  type TurnRecord,
+  type TurnStatus,
+  type TurnToolCallRecord,
 } from '@warm-tutor/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { DatabaseClient } from '../db/client.js';
@@ -47,16 +48,8 @@ export class LabNotFoundError extends Error {
  * @returns
  */
 function toProvider(raw: string | null): ModelProvider | null {
-  if (
-    raw === 'openai' ||
-    raw === 'anthropic' ||
-    raw === 'gemini' ||
-    raw === 'deepseek' ||
-    raw === 'ollama'
-  ) {
-    return raw;
-  }
-  return null;
+  const parsed = ModelProviderSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 /**

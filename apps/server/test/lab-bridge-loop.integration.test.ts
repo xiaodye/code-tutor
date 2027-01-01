@@ -5,6 +5,7 @@ import {
   TutorSseEnvelopeSchema,
   type TutorSseEnvelope,
 } from '@warm-tutor/shared';
+import { getCurrentSystemPrompt } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
@@ -43,6 +44,7 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
               title: '二分查找边界不变量实验',
               objective: '理解左闭右开区间与死循环根因',
               prompt: '构建可视化数组指针与单步推进按钮',
+              unexpectedParam: 'should be ignored by the tool executor',
             },
           },
         ],
@@ -58,6 +60,9 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
       },
       {
         text: '你在第 4 步卡壳了：当 low===mid 时若不收缩左边界就会死循环。',
+      },
+      {
+        text: '继续沿着区间收敛的方向分析即可。',
       },
     ],
     { defaultAuth: true },
@@ -113,8 +118,9 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
 
     // Main Pi Agent follow-up MUST NOT contain raw HTML sentinel
     expect(ctx.fakeLlm.requests[1]?.scene).toBe('lab_generate');
-    expect(ctx.fakeLlm.requests[1]?.context.systemPrompt).toContain('伪代码');
-    expect(ctx.fakeLlm.requests[1]?.context.systemPrompt).toContain('同步高亮');
+    const labSystemPrompt = getCurrentSystemPrompt(ctx.fakeLlm.requests[1]?.context.messages ?? []);
+    expect(labSystemPrompt).toContain('伪代码');
+    expect(labSystemPrompt).toContain('同步高亮');
     expect(ctx.fakeLlm.requests[2]?.scene).toBe('tutor');
     const serializedMainAfterTool = JSON.stringify(ctx.fakeLlm.requests[2]?.context.messages ?? []);
     expect(serializedMainAfterTool).toContain(generatedLab.id);
@@ -177,5 +183,28 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
     expect(detail.turns.some((t) => t.role === 'milestone' && t.milestoneKind === 'stuck')).toBe(
       true,
     );
+
+    // 5. Existing domain turns (including milestone) are projected to Pi 1.x messages only at request time
+    const followUpRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: '基于刚才的里程碑继续分析', modelConfig }),
+    });
+    expect(followUpRes.status).toBe(200);
+    await followUpRes.text();
+    const followUpCall = ctx.fakeLlm.requests.at(-1);
+    expect(followUpCall?.scene).toBe('tutor');
+    const projectedMessages = JSON.stringify(followUpCall?.context.messages ?? []);
+    expect(projectedMessages).toContain('交互课件里程碑');
+    expect(projectedMessages).toContain('在第 4 步卡住');
+
+    const afterFollowUp = SessionDetailResponseSchema.parse(
+      await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+    );
+    const milestoneTurn = afterFollowUp.turns.find((turn) => turn.role === 'milestone');
+    expect(milestoneTurn).toMatchObject({ role: 'milestone', milestoneKind: 'stuck' });
+    expect(milestoneTurn?.content).toContain('交互课件里程碑');
+    expect(afterFollowUp.turns.every((turn) => !('stopReason' in turn))).toBe(true);
+    expect(afterFollowUp.turns.every((turn) => !('usage' in turn))).toBe(true);
   });
 });

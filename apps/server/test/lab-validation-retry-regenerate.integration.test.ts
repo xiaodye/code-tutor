@@ -235,6 +235,59 @@ describe('Issue 04: Lab HTML strict validation, 1x targeted retry, failure guard
     }
   });
 
+  it('rejects the deferred unfinished stop reason and succeeds on a targeted retry', async () => {
+    const ctx = createIntegrationTestContext(
+      [
+        {
+          toolCalls: [
+            {
+              id: 'tc-gen-deferred',
+              name: 'generate_interactive_lab',
+              arguments: {
+                title: '延迟结束拦截测试',
+                objective: '测试 deferred 未完成结束原因',
+                prompt: 'deferred test',
+              },
+            },
+          ],
+        },
+        {
+          text: VALID_LAB_HTML,
+          stopReason: 'deferred',
+        },
+        {
+          text: VALID_LAB_HTML,
+        },
+        { text: '课件已就绪。' },
+      ],
+      { defaultAuth: true },
+    );
+
+    try {
+      const session = await createSession(ctx, '延迟结束拦截测试');
+      const res = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '测试 deferred', modelConfig: MODEL_CONFIG }),
+      });
+      await res.text();
+
+      const labCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate');
+      expect(labCalls).toHaveLength(2);
+      const retryPrompt = JSON.stringify(labCalls[1]?.context.messages ?? []);
+      expect(retryPrompt).toContain('stopReason=deferred');
+      expect(retryPrompt).not.toContain('长度截断定向精简');
+
+      const detail = SessionDetailResponseSchema.parse(
+        await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      expect(detail.labs).toHaveLength(1);
+      expect(detail.labs[0]?.status).toBe('ready');
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it('intercepts inline JS SyntaxError, marks failed with empty html when retry also fails, and recovers via POST /api/labs/:id/regenerate', async () => {
     const SYNTAX_ERROR_HTML = `<!DOCTYPE html>
 <html>

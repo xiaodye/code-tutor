@@ -117,8 +117,9 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
       body: JSON.stringify({
         message: '因为剩下的边权都是非负的，所以不可能通过未访问节点绕出更短路径。',
         modelConfig: {
-          provider: 'ollama',
-          model: 'qwen2.5-coder:14b',
+          provider: 'google',
+          model: 'gemini-2.5-pro',
+          apiKey: 'sk-google-test-key',
         },
       }),
     });
@@ -256,6 +257,70 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
         ]);
       }
       await errorCtx.cleanup();
+    }
+  });
+
+  it('persists an error instead of a completed turn for unfinished length and deferred stop reasons', async () => {
+    const unfinishedCtx = createIntegrationTestContext(
+      [
+        { text: '被长度上限截断的部分回答', stopReason: 'length' },
+        { text: '尚未完成的延迟回答', stopReason: 'deferred' },
+      ],
+      { defaultAuth: true },
+    );
+    let unfinishedSessionId: string | null = null;
+    try {
+      await runMigrations(unfinishedCtx.database);
+      const createRes = await unfinishedCtx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '未完成结束原因测试会话' }),
+      });
+      const session = LearningSessionSchema.parse(await createRes.json());
+      unfinishedSessionId = session.id;
+
+      for (const [message, stopReason] of [
+        ['触发 length 结束原因', 'length'],
+        ['触发 deferred 结束原因', 'deferred'],
+      ] as const) {
+        const streamRes = await unfinishedCtx.app.request(`/api/sessions/${session.id}/turns`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message,
+            modelConfig: {
+              provider: 'openai',
+              model: 'gpt-4.1',
+              apiKey: 'sk-test-unfinished-reason',
+            },
+          }),
+        });
+        expect(streamRes.status).toBe(200);
+        const turnId = streamRes.headers.get('x-turn-id')!;
+        const events = parseSseFrames(await streamRes.text());
+        const errorEvent = events.find((event) => event.payload.type === 'error');
+        expect(errorEvent?.payload).toMatchObject({
+          type: 'error',
+          code: 'MODEL_STREAM_ERROR',
+        });
+        if (errorEvent?.payload.type === 'error') {
+          expect(errorEvent.payload.message).toContain(`stopReason=${stopReason}`);
+        }
+        expect(events.some((event) => event.payload.type === 'turn_completed')).toBe(false);
+
+        const detail = SessionDetailResponseSchema.parse(
+          await (await unfinishedCtx.app.request(`/api/sessions/${session.id}`)).json(),
+        );
+        expect(detail.turns.find((turn) => turn.id === turnId)?.status).toBe('error');
+      }
+    } finally {
+      if (unfinishedSessionId) {
+        await unfinishedCtx.database.pool.query(
+          'DELETE FROM learning_sessions WHERE id = $1::uuid',
+          [unfinishedSessionId],
+        );
+      }
+      await unfinishedCtx.cleanup();
     }
   });
 });

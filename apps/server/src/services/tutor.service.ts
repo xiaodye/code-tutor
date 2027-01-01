@@ -11,10 +11,12 @@ import type {
   TurnRecord,
   TurnToolCallRecord,
 } from '@warm-tutor/shared';
-import { Agent, type AgentTool } from '@mariozechner/pi-agent-core';
-import { Type, type Message, type TextContent } from '@mariozechner/pi-ai';
+import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
+import type { Message, TextContent } from '@earendil-works/pi-ai';
+import { arr, num, obj, oneOf, opt, str, type Properties } from '@earendil-works/pi-schema';
 import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
+import { isIncompletePiStopReason } from '../agent/pi-stop-reason.js';
 import { TUTOR_SYSTEM_PROMPT } from '../prompts/index.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
@@ -36,6 +38,15 @@ const TOOL_LABELS: Record<string, string> = {
   fetch_webpage: '正在精读目标网页正文...',
 };
 
+/**
+ * 创建允许额外字段的工具参数对象 schema，保持与旧 TypeBox 对象一致的宽松校验行为。
+ * @param properties 对象字段定义
+ * @returns 允许额外字段的工具参数 schema
+ */
+function openToolObject<const P extends Properties>(properties: P) {
+  return obj(properties, { open: true });
+}
+
 /** 创建 Pi 私教流式对话编排服务所需依赖 */
 export interface TutorServiceDependencies {
   /** 会话与回合 PostgreSQL 仓储 */
@@ -48,7 +59,7 @@ export interface TutorServiceDependencies {
   researchService?: ResearchService;
   /** 基于 Redis Stream 的 SSE 事件总线 */
   sseBus: SseEventBus;
-  /** 按业务场景返回 pi-ai 原生 StreamFn 的工厂 */
+  /** 按业务场景返回 Pi 1.x 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
 }
 
@@ -112,7 +123,7 @@ function summarizeToolExecution(input: {
 }
 
 /**
- * 将 PostgreSQL 历史回合记录还原为 `pi-agent-core` 所需的初始消息数组。
+ * 将 PostgreSQL 历史回合记录还原为 Pi 1.x Agent 所需的初始消息数组。
  * @param turns 按时间正序排列的历史回合记录
  * @returns
  */
@@ -421,10 +432,10 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const model = resolvePiModel(input.modelConfig);
       const streamFn = deps.streamFnFactory('tutor');
 
-      const generateLabParams = Type.Object({
-        title: Type.String({ description: '课件标题' }),
-        objective: Type.String({ description: '核心教学目标' }),
-        prompt: Type.String({
+      const generateLabParams = openToolObject({
+        title: str({ description: '课件标题' }),
+        objective: str({ description: '核心教学目标' }),
+        prompt: str({
           description:
             '交互参数、步进控制与可视化细节要求；涉及三维空间几何、天体运动、分子构型或三维物理场时，明确三维观察视角与可调空间参数并使用 window.THREE，其余概念保持 2D 表达',
         }),
@@ -479,11 +490,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
       };
 
       // 构造主 Pi Agent 工具集合：交互课件生成/迭代 + 活教材构建/修订 + 零额外 Key 自主联网调研工具
-      const createInteractiveLabParams = Type.Object({
-        sectionId: Type.String({ description: '锚定在活教材中的目标章节 sectionId' }),
-        title: Type.String({ description: '实验标题' }),
-        objective: Type.String({ description: '实验教学目标摘要' }),
-        prompt: Type.String({
+      const createInteractiveLabParams = openToolObject({
+        sectionId: str({ description: '锚定在活教材中的目标章节 sectionId' }),
+        title: str({ description: '实验标题' }),
+        objective: str({ description: '实验教学目标摘要' }),
+        prompt: str({
           description:
             '交互参数、动态图表、模拟器或测验详细要求；确需三维空间直觉时写明三维观察视角与空间参数并使用 window.THREE，否则优先 2D',
         }),
@@ -526,15 +537,13 @@ export function createTutorService(deps: TutorServiceDependencies) {
         },
       };
 
-      const updateInteractiveLabParams = Type.Object({
-        labId: Type.Optional(
-          Type.String({ description: '目标交互课件 UUID（省略时默认当前活跃实验）' }),
-        ),
-        instruction: Type.String({
+      const updateInteractiveLabParams = openToolObject({
+        labId: opt(str({ description: '目标交互课件 UUID（省略时默认当前活跃实验）' })),
+        instruction: str({
           description:
             '对现有实验的具体增量改动要求（如新增滑块、对比模式、测验，或 2D 与 3D 视角之间的原地升级）',
         }),
-        summary: Type.String({ description: '面向学习者的简短修改摘要' }),
+        summary: str({ description: '面向学习者的简短修改摘要' }),
       });
 
       const updateInteractiveLabTool: AgentTool<typeof updateInteractiveLabParams> = {
@@ -599,40 +608,35 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       if (deps.lessonRepo) {
         const lessonRepo = deps.lessonRepo;
-        const createLessonParams = Type.Object({
-          title: Type.String({ description: '活教材主标题' }),
-          subtitle: Type.Optional(Type.String({ description: '导读副标题' })),
-          discipline: Type.Optional(
-            Type.String({ description: '学科分类，如“物理学”“金融学”“分布式系统”' }),
-          ),
-          sections: Type.Array(
-            Type.Object({
-              sectionId: Type.String({ description: '稳定唯一的章节 ID（kebab-case）' }),
-              title: Type.String({ description: '章节标题' }),
-              level: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)])),
-              markdown: Type.String({
+        const lessonCitationSchema = openToolObject({
+          index: num({ minimum: 1 }),
+          title: str(),
+          url: str(),
+          domain: str(),
+          snippet: opt(str()),
+        });
+        const createLessonParams = openToolObject({
+          title: str({ description: '活教材主标题' }),
+          subtitle: opt(str({ description: '导读副标题' })),
+          discipline: opt(str({ description: '学科分类，如“物理学”“金融学”“分布式系统”' })),
+          sections: arr(
+            openToolObject({
+              sectionId: str({ description: '稳定唯一的章节 ID（kebab-case）' }),
+              title: str({ description: '章节标题' }),
+              level: opt(oneOf([1, 2, 3])),
+              markdown: str({
                 description: '章节 Markdown 正文（可含公式、代码块、Mermaid 与 [n] 角标）',
               }),
             }),
             { minItems: 1 },
           ),
-          citations: Type.Optional(
-            Type.Array(
-              Type.Object({
-                index: Type.Number({ minimum: 1 }),
-                title: Type.String(),
-                url: Type.String(),
-                domain: Type.String(),
-                snippet: Type.Optional(Type.String()),
-              }),
-            ),
-          ),
-          lab: Type.Optional(
-            Type.Object({
-              sectionId: Type.String({ description: '锚定实验的目标章节 sectionId' }),
-              title: Type.String({ description: '交互实验标题' }),
-              objective: Type.String({ description: '实验教学目标摘要' }),
-              prompt: Type.String({ description: '独立子调用生成 HTML 交互实验的详细要求' }),
+          citations: opt(arr(lessonCitationSchema)),
+          lab: opt(
+            openToolObject({
+              sectionId: str({ description: '锚定实验的目标章节 sectionId' }),
+              title: str({ description: '交互实验标题' }),
+              objective: str({ description: '实验教学目标摘要' }),
+              prompt: str({ description: '独立子调用生成 HTML 交互实验的详细要求' }),
             }),
           ),
         });
@@ -743,34 +747,20 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
         tools.push(createLessonTool);
 
-        const patchLessonParams = Type.Object({
-          operation: Type.Union([
-            Type.Literal('update_section'),
-            Type.Literal('insert_section'),
-            Type.Literal('append_to_section'),
-            Type.Literal('remove_section'),
+        const patchLessonParams = openToolObject({
+          operation: oneOf([
+            'update_section',
+            'insert_section',
+            'append_to_section',
+            'remove_section',
           ]),
-          sectionId: Type.String({ description: '目标章节稳定 sectionId' }),
-          afterSectionId: Type.Optional(
-            Type.String({ description: 'insert_section 时指定插入在哪个章节之后' }),
-          ),
-          title: Type.Optional(Type.String({ description: '修订或新建章节标题' })),
-          level: Type.Optional(Type.Union([Type.Literal(1), Type.Literal(2), Type.Literal(3)])),
-          markdown: Type.Optional(
-            Type.String({ description: '修订后完整章节正文，或 append_to_section 追加片段' }),
-          ),
-          citations: Type.Optional(
-            Type.Array(
-              Type.Object({
-                index: Type.Number({ minimum: 1 }),
-                title: Type.String(),
-                url: Type.String(),
-                domain: Type.String(),
-                snippet: Type.Optional(Type.String()),
-              }),
-            ),
-          ),
-          summary: Type.String({ description: '面向学习者的简短局部修改摘要' }),
+          sectionId: str({ description: '目标章节稳定 sectionId' }),
+          afterSectionId: opt(str({ description: 'insert_section 时指定插入在哪个章节之后' })),
+          title: opt(str({ description: '修订或新建章节标题' })),
+          level: opt(oneOf([1, 2, 3])),
+          markdown: opt(str({ description: '修订后完整章节正文，或 append_to_section 追加片段' })),
+          citations: opt(arr(lessonCitationSchema)),
+          summary: str({ description: '面向学习者的简短局部修改摘要' }),
         });
 
         const patchLessonTool: AgentTool<typeof patchLessonParams> = {
@@ -844,11 +834,9 @@ export function createTutorService(deps: TutorServiceDependencies) {
       if (deps.researchService) {
         const research = deps.researchService;
 
-        const webSearchParams = Type.Object({
-          query: Type.String({ description: '精炼的检索关键词' }),
-          maxResults: Type.Optional(
-            Type.Number({ description: '返回结果数量上限（1~8）', minimum: 1, maximum: 8 }),
-          ),
+        const webSearchParams = openToolObject({
+          query: str({ description: '精炼的检索关键词' }),
+          maxResults: opt(num({ description: '返回结果数量上限（1~8）', minimum: 1, maximum: 8 })),
         });
         const webSearchTool: AgentTool<typeof webSearchParams> = {
           name: 'web_search',
@@ -882,8 +870,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
           },
         };
 
-        const fetchWebpageParams = Type.Object({
-          url: Type.String({ description: '需要精读的 HTTP/HTTPS 网页地址' }),
+        const fetchWebpageParams = openToolObject({
+          url: str({ description: '需要精读的 HTTP/HTTPS 网页地址' }),
         });
         const fetchWebpageTool: AgentTool<typeof fetchWebpageParams> = {
           name: 'fetch_webpage',
@@ -951,7 +939,10 @@ export function createTutorService(deps: TutorServiceDependencies) {
         convertToLlm: (agentMessages) => {
           const standard = agentMessages.filter(
             (m): m is Message =>
-              m.role === 'user' || m.role === 'assistant' || m.role === 'toolResult',
+              m.role === 'system' ||
+              m.role === 'user' ||
+              m.role === 'assistant' ||
+              m.role === 'toolResult',
           );
 
           const contextLines: string[] = [];
@@ -1165,11 +1156,11 @@ export function createTutorService(deps: TutorServiceDependencies) {
           return;
         }
 
-        if (stopReason === 'error') {
+        if (isIncompletePiStopReason(stopReason)) {
           const errMessage =
             (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
             agent.state.errorMessage ||
-            '模型流式推理失败';
+            `模型输出未完整结束（stopReason=${stopReason}）`;
           await persistTurnUpdate('error');
           await deps.sseBus.publish(turnId, sessionId, {
             type: 'error',

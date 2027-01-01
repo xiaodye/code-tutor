@@ -2,7 +2,7 @@
 
 > 面向想快速理解仓库的开发者与评审者。本文以当前仓库代码为准；README 或设计文档中先于实现的部分，统一列在[当前实现边界](#8-当前实现边界)一节。
 >
-> 最后整理：2027-01-01
+> 最后整理：2027-01-02
 
 ## 目录
 
@@ -35,7 +35,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 几个贯穿全局的设计取舍：
 
 - **浏览器直连 Hono**：TanStack Start 只做 UI、路由和 SSR，`/api/*` 与 SSE 直接透传到独立 Hono 进程，不写 BFF，也不通过 TanStack Server Function 二次中转流式响应。
-- **主 Agent 与课件生成分离**：课件由独立 `pi-ai` 子调用生成，主对话只收到 `labId`、标题、目标、状态等精简元数据。
+- **主 Agent 与课件生成分离**：课件由独立 `@earendil-works/pi-ai` 子调用生成，主对话只收到 `labId`、标题、目标、状态等精简元数据。
 - **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照和自修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
 - **共享协议是前后端接口约定的唯一来源**：请求、响应、SSE 事件、TutorBridge 消息都定义在 `packages/shared`，前后端共用。
 - **数据库结构只有一个修改入口**：所有表定义位于 `schema.ts`，迁移经 `db:generate` 生成并随代码提交。
@@ -59,6 +59,8 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 | Worker | [`worker.ts`](../apps/server/src/worker.ts) | 仅保留 BullMQ 运行时骨架（死信队列连接与优雅停机），当前不注册任何后台消费者 |
 
 开发时根脚本会同时启动 server、worker 和 web。前端代理配置见 [`vite.config.ts`](../apps/web/vite.config.ts)；服务端启动与 `worker` 启动都会先执行迁移，迁移失败即终止。
+
+开发、CI 与构建运行时要求 Node 版本 `>=22.19.0`（Pi 1.x 的最低要求）；容器默认使用 `node:22-alpine`，CI 固定使用 Node 22.19.0。
 
 ### 关键不变量
 
@@ -126,7 +128,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 | 分组 | 核心接口 | 说明 |
 | :--- | :--- | :--- |
 | 鉴权 | `POST /api/auth/register`、`login`、`logout`；`GET /api/auth/me` | Cookie Session；Token 在服务端只存 SHA-256 |
-| 模型配置 | `GET` / `PUT` / `DELETE /api/model-config` | 每个用户一份；API Key 用 AES-256-GCM 加密存储，接口只回传脱敏信息 |
+| 模型配置 | `GET` / `PUT` / `DELETE /api/model-config` | 每个用户一份；仅支持 OpenAI、Anthropic、Google、DeepSeek 四种 Provider，首次配置或切换 Provider 均要求 API Key；API Key 用 AES-256-GCM 加密存储，接口只回传脱敏信息 |
 | 会话 | `GET` / `POST /api/sessions`；`GET` / `PATCH` / `DELETE /api/sessions/:id` | 会话列表、详情、标题/当前课件更新、删除 |
 | 对话 | `POST /api/sessions/:id/turns`；`GET /api/turns/:turnId/stream`；`POST /api/turns/:turnId/abort` | 发起回合返回 SSE；支持断线重连与中断 |
 | 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照、重新生成、自修复 |
@@ -183,7 +185,11 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 ### 内层：Pi Agent 工具循环
 
-主 Agent 是单个 `pi-agent-core` 的 `Agent`，工具通过 `AgentTool` 注册。它读取历史回合正文，按模型决策执行工具，再把工具结果回传给模型，直到不再调用工具。
+主 Agent 是单个 `@earendil-works/pi-agent-core` 的 `Agent`，工具通过 `AgentTool` 注册。它读取历史回合正文，按模型决策执行工具，再把工具结果回传给模型，直到不再调用工具。
+
+模型调用统一经由进程级 `@earendil-works/pi-ai` 的 `Models` 集合：只注册 OpenAI、Anthropic、Google、DeepSeek 四个 Provider，模型目录、Provider 协议、鉴权解析与流式调度由 Pi 负责。产品侧的 [`pi-model-factory.ts`](../apps/server/src/agent/pi-model-factory.ts) 只负责把用户保存的 Provider、模型名称与可选 Base URL 转换为 Pi 模型（内置目录命中时复用元数据，目录外使用产品回退元数据，并保留有效的 DeepSeek 别名语义）。每个模型请求都显式注入当前用户解密后的 API Key，不解析服务器环境变量作为用户 Key。工具参数使用 `@earendil-works/pi-schema` 定义，由 Pi Agent 运行时统一校验与转换。
+
+会话历史仍以 WarmTutor 的领域回合保存在 PostgreSQL；用户、里程碑与助手正文回合只在发起模型请求时投影为 Pi 1.x 消息，Pi 的 API、Provider、模型名称、Usage 与停止原因不会写入会话表。
 
 可用工具按职责分三类：
 
@@ -209,7 +215,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 ### 课件独立子管线
 
-教材正文和课件 HTML 都很大，不能每轮都放进主对话历史。课件生成由独立 `pi-ai` 子调用完成：
+教材正文和课件 HTML 都很大，不能每轮都放进主对话历史。课件生成由独立 `@earendil-works/pi-ai` 子调用完成（与主 Agent 共用同一个 `Models` 运行时和模型流接缝）：
 
 ```text
 需求 prompt
@@ -220,7 +226,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
   → 仍失败：写为 failed，html 留空，等待用户重新生成
 ```
 
-校验包括：输出不得被长度截断、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab.service.ts:177`](../apps/server/src/services/lab.service.ts#L177)、[`lab-html-validator.ts:142`](../apps/server/src/services/lab-html-validator.ts#L142) 与 [`independent-subcall.ts:40`](../apps/server/src/agent/independent-subcall.ts#L40)。
+校验包括：输出不得处于 `length`、`pending`、`deferred` 等未完成结束原因、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab.service.ts:177`](../apps/server/src/services/lab.service.ts#L177)、[`lab-html-validator.ts:142`](../apps/server/src/services/lab-html-validator.ts#L142) 与 [`independent-subcall.ts:40`](../apps/server/src/agent/independent-subcall.ts#L40)。
 
 ### “异步”的准确边界
 
@@ -335,7 +341,9 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | Agent 回合与工具编排 | [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) |
 | 课件生成、校验、自愈 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
 | HTML 强校验 | [`lab-html-validator.ts`](../apps/server/src/services/lab-html-validator.ts) |
-| 独立 `pi-ai` 子调用 | [`independent-subcall.ts`](../apps/server/src/agent/independent-subcall.ts) |
+| 进程级 Pi 1.x 模型运行时 | [`pi-runtime.ts`](../apps/server/src/agent/pi-runtime.ts) |
+| 产品侧模型配置适配 | [`pi-model-factory.ts`](../apps/server/src/agent/pi-model-factory.ts) |
+| 独立 Pi 1.x 子调用 | [`independent-subcall.ts`](../apps/server/src/agent/independent-subcall.ts) |
 | SSE 事件总线 | [`sse-bus.ts`](../apps/server/src/redis/sse-bus.ts) |
 | 记忆图谱仓储与 DAG | [`memory.repository.ts`](../apps/server/src/repositories/memory.repository.ts) |
 | 工作台状态与网络编排 | [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx) |

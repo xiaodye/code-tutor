@@ -1,11 +1,11 @@
 import type { ModelConfig } from '@warm-tutor/shared';
-import type { StreamFn } from '@mariozechner/pi-agent-core';
-import { type Context, type StopReason, type TextContent } from '@mariozechner/pi-ai';
+import type { StreamFn } from '@earendil-works/pi-agent-core';
+import { normalizeContext, type StopReason, type TextContent } from '@earendil-works/pi-ai';
 import { resolvePiApiKey, resolvePiModel } from './pi-model-factory.js';
 
 /** 独立 pi-ai 子调用的输入参数（用于课件生成与 Self-Healing，隔离于主对话上下文） */
 export interface IndependentSubcallInput {
-  /** 已按业务场景绑定的 pi-ai 原生流函数 */
+  /** 已按业务场景绑定的 Pi 1.x 原生流函数 */
   streamFn: StreamFn;
   /** 模型配置 */
   modelConfig: ModelConfig;
@@ -23,7 +23,7 @@ export interface IndependentSubcallInput {
 export interface IndependentSubcallResult {
   /** 完整模型输出正文 */
   text: string;
-  /** 模型流式结束原因（stop / length / toolUse / error / aborted，用于检测长度截断） */
+  /** Pi 模型流式结束原因（含 pending / deferred 等未完成原因，用于检测截断或未完成输出） */
   stopReason: StopReason;
 }
 
@@ -57,7 +57,7 @@ export async function runIndependentPiSubcall(
 
   try {
     const model = resolvePiModel(input.modelConfig);
-    const context: Context = {
+    const context = normalizeContext({
       systemPrompt: input.systemPrompt,
       messages: [
         {
@@ -66,7 +66,7 @@ export async function runIndependentPiSubcall(
           timestamp: Date.now(),
         },
       ],
-    };
+    });
 
     const eventStream = await input.streamFn(model, context, {
       apiKey: resolvePiApiKey(input.modelConfig),

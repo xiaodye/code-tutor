@@ -75,7 +75,7 @@ test('model config saves encrypted via API, shows masked last4, preserves key on
       const sameProvider = savedConfig?.provider === body.provider;
       if (body.apiKey && body.apiKey.trim()) {
         storedPlainKey = body.apiKey.trim();
-      } else if (!sameProvider && body.provider !== 'ollama') {
+      } else if (!sameProvider) {
         await route.fulfill({
           status: 400,
           contentType: 'application/json',
@@ -147,4 +147,34 @@ test('model config saves encrypted via API, shows masked last4, preserves key on
   await page.getByTestId('switch-to-demo-btn').click();
   await expect(page.getByTestId('settings-modal')).toBeHidden();
   await expectSavedModel(page, '未配置模型');
+
+  // 设置界面只展示四种受支持 Provider，不再出现 Ollama 或旧 gemini 标识
+  await openSettingsTab(page, 'model');
+  for (const provider of ['openai', 'anthropic', 'google', 'deepseek']) {
+    await expect(page.getByTestId(`provider-btn-${provider}`)).toBeVisible();
+  }
+  await expect(page.getByTestId('provider-btn-ollama')).toHaveCount(0);
+  await expect(page.getByTestId('provider-btn-gemini')).toHaveCount(0);
+  const visibleModal = page.getByTestId('settings-modal').filter({ visible: true });
+  await expect(visibleModal).not.toContainText('Ollama');
+  await expect(visibleModal).not.toContainText('本地模型');
+  await page.getByTestId('provider-btn-google').click();
+  await expect(page.getByTestId('model-name-input')).toHaveValue('gemini-2.5-pro');
+  await expect(page.getByTestId('base-url-input')).not.toHaveAttribute('placeholder', /11434/);
+
+  // Google（Gemini）无 Key 保存被拒绝，填写 Key 与自定义 Base URL 后可保存
+  await page.getByTestId('save-model-settings-btn').click();
+  await expect(page.getByTestId('settings-error-notice')).toContainText(
+    '请填写 Google Gemini API Key',
+  );
+  await expect(page.getByTestId('settings-modal')).toBeVisible();
+  await page.getByTestId('api-key-input').fill('sk-google-key-2468');
+  await page.getByTestId('base-url-input').fill('https://gateway.example.com/v1');
+  await page.getByTestId('save-model-settings-btn').click();
+  await expect(page.getByTestId('settings-modal')).toBeHidden();
+  await expectSavedModel(page, 'google/gemini-2.5-pro');
+  expect(savedConfig).toMatchObject({
+    provider: 'google',
+    baseUrl: 'https://gateway.example.com/v1',
+  });
 });

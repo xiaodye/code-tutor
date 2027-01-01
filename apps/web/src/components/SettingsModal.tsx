@@ -35,42 +35,30 @@ const PROVIDERS: Array<{
   label: string;
   defaultModel: string;
   placeholder: string;
-  requiresKey: boolean;
 }> = [
   {
     id: 'openai',
     label: 'OpenAI',
     defaultModel: 'gpt-4.1',
     placeholder: 'gpt-4.1 / o3-mini',
-    requiresKey: true,
   },
   {
     id: 'anthropic',
     label: 'Anthropic',
     defaultModel: 'claude-sonnet-4-5',
     placeholder: 'claude-sonnet-4-5',
-    requiresKey: true,
   },
   {
-    id: 'gemini',
-    label: 'Gemini',
+    id: 'google',
+    label: 'Google Gemini',
     defaultModel: 'gemini-2.5-pro',
     placeholder: 'gemini-2.5-pro',
-    requiresKey: true,
   },
   {
     id: 'deepseek',
     label: 'DeepSeek',
     defaultModel: 'deepseek-reasoner',
     placeholder: 'deepseek-flash / deepseek-reasoner',
-    requiresKey: true,
-  },
-  {
-    id: 'ollama',
-    label: 'Ollama (本地)',
-    defaultModel: 'qwen2.5-coder:14b',
-    placeholder: 'qwen2.5-coder:14b',
-    requiresKey: false,
   },
 ];
 
@@ -297,8 +285,8 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
     }
     const trimmedModel = modelName.trim() || activeProvider.defaultModel;
     const trimmedKey = apiKey.trim();
-    if (activeProvider.requiresKey && !trimmedKey && !hasSavedKeyForCurrentProvider) {
-      setErrorMsg(`请填写 ${activeProvider.label} API Key，或选择本地 Ollama 模式`);
+    if (!trimmedKey && !hasSavedKeyForCurrentProvider) {
+      setErrorMsg(`请填写 ${activeProvider.label} API Key`);
       return;
     }
 
@@ -329,7 +317,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
       <p className="text-xs leading-relaxed text-(--ct-text-2)">
         {hasModelConfig
           ? 'API Key 已在服务端通过 AES-256-GCM 加密保存，浏览器仅展示脱敏掩码。'
-          : '配置主流模型提供商或本地 Ollama 后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
+          : '配置任一受支持的模型提供商后即可创建个人实时私教会话；暂不配置也可直接体验左侧内置示例。'}
       </p>
 
       <div
@@ -415,7 +403,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label htmlFor="api-key-input" className="block text-xs font-medium text-(--ct-text-2)">
-              API Key（本地 Ollama 可留空）
+              API Key
             </label>
             {hasSavedKeyForCurrentProvider ? (
               <span
@@ -439,9 +427,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
             placeholder={
               hasSavedKeyForCurrentProvider
                 ? '留空保留已保存的加密 Key，或输入新 Key 覆盖'
-                : activeProvider.requiresKey
-                  ? 'sk-...'
-                  : '本地 Ollama 无需填写'
+                : 'sk-...'
             }
             className="h-9 w-full rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-3 font-mono text-xs text-(--ct-text) placeholder:text-(--ct-text-3) transition-colors focus:border-(--ct-accent) focus:outline-none"
           />
@@ -460,9 +446,7 @@ function ModelSettingsTab({ onClose }: { onClose: () => void }) {
             type="url"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder={
-              provider === 'ollama' ? 'http://127.0.0.1:11434/v1' : '留空使用官方默认端点'
-            }
+            placeholder="留空使用官方默认端点"
             className="h-9 w-full rounded-lg border border-(--ct-border) bg-(--ct-surface-2) px-3 font-mono text-xs text-(--ct-text) placeholder:text-(--ct-text-3) transition-colors focus:border-(--ct-accent) focus:outline-none"
           />
         </div>

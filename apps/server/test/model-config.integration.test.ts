@@ -169,23 +169,64 @@ describe('Slice 02: Encrypted User Model Config', () => {
     expect(bobRes.status).toBe(200);
     expect(await bobRes.json()).toEqual({ configured: false });
 
-    // 本地 Ollama 允许无 Key 保存
-    const ollamaRes = await ctx.app.request('/api/model-config', {
+    // ollama 与旧 gemini 值直接在参数校验阶段被拒绝，不进入业务服务
+    for (const provider of ['ollama', 'gemini']) {
+      const invalidRes = await ctx.app.request('/api/model-config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
+        body: JSON.stringify({ provider, model: 'legacy-model', apiKey: 'sk-legacy-1234' }),
+      });
+      expect(invalidRes.status).toBe(400);
+      expect(((await invalidRes.json()) as { code: string }).code).toBe('VALIDATION_ERROR');
+    }
+
+    // 四种受支持 Provider 首次配置均要求 API Key
+    for (const provider of ['openai', 'anthropic', 'google', 'deepseek']) {
+      const noKeyRes = await ctx.app.request('/api/model-config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
+        body: JSON.stringify({ provider, model: 'target-model' }),
+      });
+      expect(noKeyRes.status).toBe(400);
+      expect(((await noKeyRes.json()) as { code: string }).code).toBe('API_KEY_REQUIRED');
+    }
+
+    // 非法值与缺 Key 请求均未落库
+    const bobBeforeSave = await ctx.app.request('/api/model-config', {
+      headers: { Cookie: bob.cookie },
+    });
+    expect(await bobBeforeSave.json()).toEqual({ configured: false });
+
+    // Google（Gemini）使用 google 标识保存，并保留可选自定义 Base URL
+    const googleRes = await ctx.app.request('/api/model-config', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
       body: JSON.stringify({
-        provider: 'ollama',
-        model: 'qwen2.5-coder:14b',
-        baseUrl: 'http://127.0.0.1:11434/v1',
+        provider: 'google',
+        model: 'gemini-2.5-pro',
+        apiKey: 'sk-google-secret-2468',
+        baseUrl: 'https://gateway.example.com/v1',
       }),
     });
-    expect(ollamaRes.status).toBe(200);
-    const ollamaBody = (await ollamaRes.json()) as {
+    expect(googleRes.status).toBe(200);
+    const googleText = await googleRes.text();
+    expect(googleText).not.toContain('sk-google-secret-2468');
+    const googleBody = JSON.parse(googleText) as {
       configured: boolean;
-      config: { hasApiKey: boolean; apiKeyLast4: string | null };
+      config: {
+        provider: string;
+        model: string;
+        baseUrl?: string;
+        hasApiKey: boolean;
+        apiKeyLast4: string | null;
+      };
     };
-    expect(ollamaBody.config.hasApiKey).toBe(false);
-    expect(ollamaBody.config.apiKeyLast4).toBeNull();
+    expect(googleBody.configured).toBe(true);
+    expect(googleBody.config.provider).toBe('google');
+    expect(googleBody.config.model).toBe('gemini-2.5-pro');
+    expect(googleBody.config.baseUrl).toBe('https://gateway.example.com/v1');
+    expect(googleBody.config.hasApiKey).toBe(true);
+    expect(googleBody.config.apiKeyLast4).toBe('2468');
 
     // 删除配置后恢复未配置状态
     const delRes = await ctx.app.request('/api/model-config', {

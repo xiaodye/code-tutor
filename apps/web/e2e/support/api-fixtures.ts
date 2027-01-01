@@ -133,7 +133,7 @@ export async function installE2eApiFixture(
       const model = body.model ?? 'gpt-4.1';
       const apiKey = body.apiKey?.trim() ?? '';
       const isProviderSwitch = !modelConfig || modelConfig.provider !== provider;
-      if (!apiKey && isProviderSwitch && provider !== 'ollama') {
+      if (!apiKey && isProviderSwitch) {
         await route.fulfill({
           status: 400,
           contentType: 'application/json',
