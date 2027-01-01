@@ -22,6 +22,20 @@
       "when": 1798785800388,
       "tag": "0002_clever_bloodstorm",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798786473729,
+      "tag": "0003_clear-legacy-memory-graph",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798786479889,
+      "tag": "0004_spotty_triton",
+      "breakpoints": true
     }
   ]
 }
