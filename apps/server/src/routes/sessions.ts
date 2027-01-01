@@ -9,11 +9,11 @@ import { z } from 'zod';
 import { requireAuth, type AuthVariables } from '../middleware/auth.js';
 import { formatSseFrame, isTerminalSsePayload, type SseEventBus } from '../redis/sse-bus.js';
 import {
+  LabNotFoundError,
   SessionNotFoundError,
   type SessionRepository,
 } from '../repositories/session.repository.js';
-import type { ModelConfigService } from '../services/model-config.service.js';
-import type { TutorService } from '../services/tutor.service.js';
+import { TurnModelConfigRequiredError, type TutorService } from '../services/tutor.service.js';
 
 const UuidParamSchema = z.string().uuid();
 
@@ -144,7 +144,6 @@ export function createSessionRoutes(deps: {
   sessionRepo: SessionRepository;
   tutorService: TutorService;
   sseBus: SseEventBus;
-  modelConfigService: ModelConfigService;
 }) {
   const router = new Hono<{ Variables: AuthVariables }>();
 
@@ -233,27 +232,15 @@ export function createSessionRoutes(deps: {
       );
     }
 
-    // 先验证会话归属（防止越权请求探测模型配置状态）
-    const existing = await deps.sessionRepo.getSessionById(id, user.id);
-    if (!existing) {
-      const err = new SessionNotFoundError(id);
-      return c.json({ code: err.code, message: err.message }, 404);
-    }
-
-    const modelConfig = await deps.modelConfigService.getDecryptedConfig(user.id);
-    if (!modelConfig) {
-      return c.json(
-        { code: 'MODEL_CONFIG_REQUIRED', message: '请先在设置中配置大模型后再发起对话' },
-        400,
-      );
-    }
-
     try {
-      const started = await deps.tutorService.startTurn(id, { ...input, modelConfig }, user.id);
+      const started = await deps.tutorService.startTurn(id, input, user.id);
       return createTurnSseResponse(deps.sseBus, started.turnId, null, c.req.raw.signal);
     } catch (err) {
-      if (err instanceof SessionNotFoundError) {
+      if (err instanceof SessionNotFoundError || err instanceof LabNotFoundError) {
         return c.json({ code: err.code, message: err.message }, 404);
+      }
+      if (err instanceof TurnModelConfigRequiredError) {
+        return c.json({ code: err.code, message: err.message }, 400);
       }
       throw err;
     }
