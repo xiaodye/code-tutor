@@ -1,13 +1,7 @@
-import {
-  TokenLedgerResponseSchema,
-  type ModelProvider,
-  type SaveModelConfigInput,
-  type TokenLedgerResponse,
-} from '@warm-tutor/shared';
+import type { ModelProvider, SaveModelConfigInput } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import {
   Activity,
-  Gauge,
   KeyRound,
   LogOut,
   Monitor,
@@ -24,7 +18,6 @@ import { useAuth } from '../auth/auth-context';
 import { useHealthStatusView, useModelConfigView } from '../query/use-server-state';
 import { useResolvedTheme, useThemeStore, type ThemePreference } from '../state/theme-store';
 import {
-  useChatState,
   useStageState,
   useWorkbenchActions,
   useWorkbenchUiState,
@@ -113,7 +106,6 @@ const SETTINGS_TABS: Array<{
 }> = [
   { id: 'general', label: '通用', icon: SlidersHorizontal },
   { id: 'model', label: '模型配置', icon: KeyRound },
-  { id: 'token', label: 'Token', icon: Gauge },
 ];
 
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
@@ -213,7 +205,6 @@ function SettingsModalDialog({ onClose }: { onClose: () => void }) {
           >
             {settingsTab === 'general' ? <GeneralSettingsTab onClose={onClose} /> : null}
             {settingsTab === 'model' ? <ModelSettingsTab onClose={onClose} /> : null}
-            {settingsTab === 'token' ? <TokenSettingsTab /> : null}
           </div>
         </div>
       </div>
@@ -594,81 +585,6 @@ function AppearanceSettingsSection() {
   );
 }
 
-function TokenSettingsTab() {
-  const totalTokens = useChatState((state) => state.totalTokens);
-  const { user } = useAuth();
-  const [ledgerState, setLedgerState] = useState<{
-    userId: string;
-    data: TokenLedgerResponse;
-  } | null>(null);
-  const ledger = user && ledgerState?.userId === user.id ? ledgerState.data : null;
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    void fetch('/api/observability/ledger', { headers: { Accept: 'application/json' } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: unknown) => {
-        if (!active || !json) return;
-        const parsed = TokenLedgerResponseSchema.safeParse(json);
-        if (parsed.success) setLedgerState({ userId: user.id, data: parsed.data });
-      })
-      .catch(() => {
-        // 离线免 Key 模式降级展示前端本地累计 Token
-      });
-    return () => {
-      active = false;
-    };
-  }, [user]);
-
-  return (
-    <div data-testid="settings-panel-token" className="space-y-4">
-      <p className="text-xs leading-relaxed text-(--ct-text-2)">
-        登录后汇总账号下各场景的真实模型调用；未登录或离线时仅展示当前浏览器累计用量。
-      </p>
-
-      <div
-        data-testid="token-usage-stat"
-        className="space-y-3 rounded-xl border border-(--ct-border) bg-(--ct-bg)/60 px-4 py-3"
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-(--ct-text)">累计 Token 用量与场景账本</p>
-            <p className="mt-0.5 text-[11px] leading-snug text-pretty text-(--ct-text-3)">
-              区分主对话、活教材、课件迭代、自修复与记忆蒸馏开销
-            </p>
-          </div>
-          <span className="font-mono text-sm font-medium tabular-nums text-(--ct-text)">
-            {ledger ? ledger.totalTokens : totalTokens} tokens
-          </span>
-        </div>
-
-        {ledger ? (
-          <div
-            data-testid="token-ledger-breakdown"
-            className="grid grid-cols-1 gap-1.5 border-t border-(--ct-border) pt-2.5 sm:grid-cols-2"
-          >
-            {ledger.byScene.map((entry) => (
-              <div
-                key={entry.scene}
-                data-testid={`ledger-scene-${entry.scene}`}
-                className="flex items-center justify-between rounded-lg bg-(--ct-surface) px-2.5 py-1.5 text-[11px]"
-              >
-                <span className="text-(--ct-text-2)">
-                  {LEDGER_SCENE_LABELS[entry.scene] ?? entry.scene}
-                </span>
-                <span className="font-mono tabular-nums text-(--ct-text)">
-                  {entry.totalTokens} tok · {entry.totalDurationMs}ms
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function ServiceStatusCard({
   testId,
   name,
@@ -718,16 +634,6 @@ function ServiceStatusCard({
     </div>
   );
 }
-
-const LEDGER_SCENE_LABELS: Record<string, string> = {
-  tutor: '主私教对话',
-  lesson_create: '活教材撰写',
-  lesson_patch: '活教材局部修订',
-  lab_generate: '交互课件生成',
-  lab_iterate: '课件增量迭代',
-  lab_heal: '沙箱自修复',
-  memory_distill: '异步记忆蒸馏',
-};
 
 function SystemStatusSection() {
   const {

@@ -9,7 +9,8 @@ import {
   type MemoryGraphResponse,
   type UpdateConceptNodeInput,
 } from '@warm-tutor/shared';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { DatabaseClient } from '../db/client.js';
 import { conceptEdges, conceptNodes, learningEvidences } from '../db/schema.js';
 import {
@@ -367,35 +368,56 @@ function mapConceptRow(
 
 /**
  * 创建基于 PostgreSQL + Drizzle ORM 的知识图谱仓储（含 WITH RECURSIVE DAG 环检测）。
+ * @param database PostgreSQL 客户端实例
+ * @returns
  */
 export function createMemoryRepository(database: DatabaseClient) {
   const { db } = database;
+  const prerequisiteNode = alias(conceptNodes, 'prerequisite_node');
+  const dependentNode = alias(conceptNodes, 'dependent_node');
 
   return {
     /**
-     * 读取完整知识图谱（概念节点、前置依赖边与按时间倒序排列的证据链）。
+     * 读取指定用户的完整知识图谱（概念节点、前置依赖边与按时间倒序排列的证据链）。
+     * @param userId 当前登录用户 UUID
+     * @returns
      */
-    async listGraph(): Promise<MemoryGraphResponse> {
+    async listGraph(userId: string): Promise<MemoryGraphResponse> {
       const [nodeRows, edgeRows, evidenceRows] = await Promise.all([
-        db.select().from(conceptNodes).orderBy(conceptNodes.createdAt),
-        db.select().from(conceptEdges).orderBy(conceptEdges.createdAt),
-        db.select().from(learningEvidences).orderBy(desc(learningEvidences.createdAt)),
+        db
+          .select()
+          .from(conceptNodes)
+          .where(eq(conceptNodes.userId, userId))
+          .orderBy(conceptNodes.createdAt),
+        db
+          .select({ edge: conceptEdges })
+          .from(conceptEdges)
+          .innerJoin(prerequisiteNode, eq(conceptEdges.prerequisiteId, prerequisiteNode.id))
+          .innerJoin(dependentNode, eq(conceptEdges.dependentId, dependentNode.id))
+          .where(and(eq(prerequisiteNode.userId, userId), eq(dependentNode.userId, userId)))
+          .orderBy(conceptEdges.createdAt),
+        db
+          .select({ evidence: learningEvidences })
+          .from(learningEvidences)
+          .innerJoin(conceptNodes, eq(learningEvidences.conceptId, conceptNodes.id))
+          .where(eq(conceptNodes.userId, userId))
+          .orderBy(desc(learningEvidences.createdAt)),
       ]);
 
       const evidencesByConcept = new Map<string, LearningEvidence[]>();
-      for (const ev of evidenceRows) {
-        const list = evidencesByConcept.get(ev.conceptId) ?? [];
-        list.push(mapEvidenceRow(ev));
-        evidencesByConcept.set(ev.conceptId, list);
+      for (const { evidence } of evidenceRows) {
+        const list = evidencesByConcept.get(evidence.conceptId) ?? [];
+        list.push(mapEvidenceRow(evidence));
+        evidencesByConcept.set(evidence.conceptId, list);
       }
 
       const nodes: ConceptNode[] = nodeRows.map((row) =>
         mapConceptRow(row, evidencesByConcept.get(row.id) ?? []),
       );
-      const edges: ConceptEdge[] = edgeRows.map((row) => ({
-        id: row.id,
-        prerequisiteId: row.prerequisiteId,
-        dependentId: row.dependentId,
+      const edges: ConceptEdge[] = edgeRows.map(({ edge }) => ({
+        id: edge.id,
+        prerequisiteId: edge.prerequisiteId,
+        dependentId: edge.dependentId,
       }));
 
       return { nodes, edges };
@@ -403,11 +425,15 @@ export function createMemoryRepository(database: DatabaseClient) {
 
     /**
      * 创建一个新的概念节点并初始化默认 FSRS 参数。
+     * @param userId 当前登录用户 UUID
+     * @param input 概念节点创建入参
+     * @returns
      */
-    async createNode(input: CreateConceptNodeInput): Promise<ConceptNode> {
+    async createNode(userId: string, input: CreateConceptNodeInput): Promise<ConceptNode> {
       const [inserted] = await db
         .insert(conceptNodes)
         .values({
+          userId,
           slug: input.slug,
           title: input.title,
           category: input.category,
@@ -427,23 +453,51 @@ export function createMemoryRepository(database: DatabaseClient) {
 
     /**
      * 写前通过 PostgreSQL WITH RECURSIVE 执行有向无环图（DAG）环检测；若无环则写入前置依赖边。
+     * 边两端必须都属于当前用户，跨用户或不存在按概念节点不存在处理。
+     * @param userId 当前登录用户 UUID
+     * @param prerequisiteId 前置概念节点 UUID
+     * @param dependentId 依赖该前置概念的高阶概念节点 UUID
+     * @returns
      */
-    async createEdge(prerequisiteId: string, dependentId: string): Promise<ConceptEdge> {
-      if (prerequisiteId === dependentId) {
-        throw new DagCycleError('概念节点不能将自身作为前置依赖（检测到自环）。');
-      }
-
+    async createEdge(
+      userId: string,
+      prerequisiteId: string,
+      dependentId: string,
+    ): Promise<ConceptEdge> {
       return db.transaction(async (tx) => {
-        // 检查从 dependentId 出发顺着前置依赖边是否能到达 prerequisiteId；若可达，则新增反向边必成环
+        const ownedRows = await tx
+          .select({ id: conceptNodes.id })
+          .from(conceptNodes)
+          .where(
+            and(
+              eq(conceptNodes.userId, userId),
+              inArray(conceptNodes.id, [prerequisiteId, dependentId]),
+            ),
+          );
+        const ownedIds = new Set(ownedRows.map((row) => row.id));
+        if (!ownedIds.has(prerequisiteId)) {
+          throw new ConceptNotFoundError(prerequisiteId);
+        }
+        if (!ownedIds.has(dependentId)) {
+          throw new ConceptNotFoundError(dependentId);
+        }
+        if (prerequisiteId === dependentId) {
+          throw new DagCycleError('概念节点不能将自身作为前置依赖（检测到自环）。');
+        }
+
+        // 检查从 dependentId 出发顺着当前用户的前置依赖边是否能到达 prerequisiteId；若可达，则新增反向边必成环
         const cycleCheck = await tx.execute(sql`
           WITH RECURSIVE reachable(node_id) AS (
-            SELECT dependent_id
-            FROM concept_edges
-            WHERE prerequisite_id = ${dependentId}::uuid
+            SELECT e.dependent_id
+            FROM concept_edges e
+            INNER JOIN concept_nodes p ON p.id = e.prerequisite_id AND p.user_id = ${userId}::uuid
+            INNER JOIN concept_nodes d ON d.id = e.dependent_id AND d.user_id = ${userId}::uuid
+            WHERE e.prerequisite_id = ${dependentId}::uuid
             UNION
             SELECT e.dependent_id
             FROM concept_edges e
             INNER JOIN reachable r ON e.prerequisite_id = r.node_id
+            INNER JOIN concept_nodes d ON d.id = e.dependent_id AND d.user_id = ${userId}::uuid
           )
           SELECT 1 AS has_cycle
           FROM reachable
@@ -469,15 +523,20 @@ export function createMemoryRepository(database: DatabaseClient) {
           };
         }
 
-        const existing = await tx
-          .select()
+        const [existing] = await tx
+          .select({ edge: conceptEdges })
           .from(conceptEdges)
+          .innerJoin(conceptNodes, eq(conceptEdges.prerequisiteId, conceptNodes.id))
           .where(
-            sql`${conceptEdges.prerequisiteId} = ${prerequisiteId}::uuid AND ${conceptEdges.dependentId} = ${dependentId}::uuid`,
+            and(
+              eq(conceptNodes.userId, userId),
+              eq(conceptEdges.prerequisiteId, prerequisiteId),
+              eq(conceptEdges.dependentId, dependentId),
+            ),
           )
           .limit(1);
 
-        const match = existing[0];
+        const match = existing?.edge;
         if (!match) {
           throw new Error('Failed to upsert concept edge');
         }
@@ -491,13 +550,22 @@ export function createMemoryRepository(database: DatabaseClient) {
 
     /**
      * 手动覆盖概念掌握状态或更新学习备注，并在同一事务中同步 FSRS 卡片参数与审计证据记录。
+     * 目标节点不属于当前用户时按概念节点不存在处理。
+     * @param userId 当前登录用户 UUID
+     * @param id 概念节点 UUID
+     * @param patch 手动修正字段
+     * @returns
      */
-    async updateNode(id: string, patch: UpdateConceptNodeInput): Promise<ConceptNode> {
+    async updateNode(
+      userId: string,
+      id: string,
+      patch: UpdateConceptNodeInput,
+    ): Promise<ConceptNode> {
       return db.transaction(async (tx) => {
         const existingRows = await tx
           .select()
           .from(conceptNodes)
-          .where(eq(conceptNodes.id, id))
+          .where(and(eq(conceptNodes.id, id), eq(conceptNodes.userId, userId)))
           .limit(1);
         const current = existingRows[0];
         if (!current) {
@@ -557,7 +625,7 @@ export function createMemoryRepository(database: DatabaseClient) {
             ...fsrsFields,
             updatedAt: now,
           })
-          .where(eq(conceptNodes.id, id))
+          .where(and(eq(conceptNodes.id, id), eq(conceptNodes.userId, userId)))
           .returning();
 
         if (!updated) {
@@ -584,22 +652,31 @@ export function createMemoryRepository(database: DatabaseClient) {
         }
 
         const evRows = await tx
-          .select()
+          .select({ evidence: learningEvidences })
           .from(learningEvidences)
-          .where(eq(learningEvidences.conceptId, id))
+          .innerJoin(conceptNodes, eq(learningEvidences.conceptId, conceptNodes.id))
+          .where(and(eq(learningEvidences.conceptId, id), eq(conceptNodes.userId, userId)))
           .orderBy(desc(learningEvidences.createdAt));
 
-        const evidences: LearningEvidence[] = evRows.map(mapEvidenceRow);
+        const evidences: LearningEvidence[] = evRows.map(({ evidence }) =>
+          mapEvidenceRow(evidence),
+        );
 
         return mapConceptRow(updated, evidences);
       });
     },
 
     /**
-     * 当图谱尚为空时幂等写入免 Key 预置 CS 知识图谱与示例证据链。
+     * 当当前用户图谱尚为空时，幂等写入该用户专属的免 Key 预置 CS 知识图谱与示例证据链。
+     * @param userId 当前登录用户 UUID
+     * @returns 本次调用是否触发了种子写入
      */
-    async seedDemoGraphIfEmpty(): Promise<boolean> {
-      const existing = await db.select({ id: conceptNodes.id }).from(conceptNodes).limit(1);
+    async seedDemoGraphIfEmpty(userId: string): Promise<boolean> {
+      const existing = await db
+        .select({ id: conceptNodes.id })
+        .from(conceptNodes)
+        .where(eq(conceptNodes.userId, userId))
+        .limit(1);
       if (existing.length > 0) return false;
 
       const nowMs = Date.now();
@@ -612,6 +689,7 @@ export function createMemoryRepository(database: DatabaseClient) {
           const [inserted] = await tx
             .insert(conceptNodes)
             .values({
+              userId,
               slug: spec.slug,
               title: spec.title,
               category: spec.category,

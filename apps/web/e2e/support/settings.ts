@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-export type SettingsTab = 'general' | 'model' | 'token';
+export type SettingsTab = 'general' | 'model';
 
 export async function openSettingsTab(page: Page, tab: SettingsTab = 'general') {
   const trigger = page.getByTestId('open-settings-btn').filter({ visible: true });

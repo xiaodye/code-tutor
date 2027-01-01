@@ -399,14 +399,6 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     lab: InteractiveLabSchema,
   }),
   z.object({
-    /** Token 用量上报事件 */
-    type: z.literal('usage'),
-    /** 输入 Token 数量 */
-    inputTokens: z.number().int().nonnegative(),
-    /** 输出 Token 数量 */
-    outputTokens: z.number().int().nonnegative(),
-  }),
-  z.object({
     /** 回合正常完成事件 */
     type: z.literal('turn_completed'),
     /** 已完成的助手回合 UUID */

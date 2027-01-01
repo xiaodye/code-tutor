@@ -7,7 +7,6 @@ import type { RedisClient } from './redis/client.js';
 import { createSseEventBus } from './redis/sse-bus.js';
 import { createAuthRepository } from './repositories/auth.repository.js';
 import { createLessonRepository } from './repositories/lesson.repository.js';
-import { createMemoryRepository } from './repositories/memory.repository.js';
 import { createModelConfigRepository } from './repositories/model-config.repository.js';
 import { createSessionRepository } from './repositories/session.repository.js';
 import { createAuthRoutes } from './routes/auth.js';
@@ -15,12 +14,10 @@ import { createHealthRoutes } from './routes/health.js';
 import { createLabRoutes } from './routes/labs.js';
 import { createMemoryRoutes } from './routes/memory.js';
 import { createModelConfigRoutes } from './routes/model-config.js';
-import { createObservabilityRoutes } from './routes/observability.js';
 import { createSessionRoutes } from './routes/sessions.js';
 import { createAuthService } from './services/auth.service.js';
 import { createHealthService } from './services/health.service.js';
 import { createLabService } from './services/lab.service.js';
-import { createLedgerService } from './services/ledger.service.js';
 import { createMemoryService } from './services/memory.service.js';
 import { createModelConfigService } from './services/model-config.service.js';
 import { createResearchService, type ResearchServiceDeps } from './services/research.service.js';
@@ -105,16 +102,13 @@ export function createApp(deps: AppDependencies) {
     redis: deps.redis,
     researchService,
   });
-  const memoryRepo = createMemoryRepository(deps.database);
   const memoryService = createMemoryService(deps.database);
   const lessonRepo = createLessonRepository(deps.database);
-  const ledgerService = createLedgerService(deps.database);
   const sessionRepo = createSessionRepository(deps.database);
   const sseBus = createSseEventBus(deps.redis);
   const streamFnFactory: PiStreamFnFactory = deps.streamFnFactory ?? (() => streamSimple);
   const labService = createLabService({
     sessionRepo,
-    ledgerService,
     streamFnFactory,
     labGenTimeoutMs: deps.labGenTimeoutMs,
     healTimeoutMs: deps.healTimeoutMs,
@@ -122,8 +116,6 @@ export function createApp(deps: AppDependencies) {
   const tutorService = createTutorService({
     sessionRepo,
     lessonRepo,
-    ledgerService,
-    memoryRepo,
     labService,
     researchService,
     sseBus,
@@ -136,7 +128,6 @@ export function createApp(deps: AppDependencies) {
   app.route('/api', createMemoryRoutes(memoryService));
   app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus, modelConfigService }));
   app.route('/api', createLabRoutes(labService, modelConfigService));
-  app.route('/api', createObservabilityRoutes(ledgerService));
 
   return app;
 }

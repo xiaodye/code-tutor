@@ -55,11 +55,6 @@ const server = createServer((req, res) => {
     return;
   }
 
-  if (method === 'GET' && url.pathname === '/api/observability/ledger') {
-    sendJson(res, 200, { totalTokens: 0, totalDurationMs: 0, byScene: [] });
-    return;
-  }
-
   console.warn(`[e2e-stub-api] unhandled ${method} ${url.pathname}`);
   sendJson(res, 404, {
     code: 'NOT_FOUND',

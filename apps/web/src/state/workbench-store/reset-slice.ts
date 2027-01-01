@@ -24,7 +24,6 @@ export const createResetSlice: WorkbenchSliceCreator<ResetActions> = (set) => ({
       bridge: INITIAL_BRIDGE,
       lastAutoSwitchedLabId: null,
       isStreaming: false,
-      totalTokens: 0,
       hasUnreadChat: false,
     } satisfies Partial<WorkbenchDataState>;
 

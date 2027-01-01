@@ -61,10 +61,37 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     expect(
       (await ctx.app.request(`/api/labs/${fakeId}/regenerate`, { method: 'POST' })).status,
     ).toBe(401);
-    expect((await ctx.app.request('/api/observability/ledger')).status).toBe(401);
+    expect((await ctx.app.request('/api/memory/graph')).status).toBe(401);
+    expect(
+      (
+        await ctx.app.request('/api/memory/nodes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: 'unauthenticated-node', title: '未登录节点' }),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await ctx.app.request('/api/memory/edges', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prerequisiteId: fakeId, dependentId: fakeId }),
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await ctx.app.request(`/api/memory/nodes/${fakeId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mastery: 'green' }),
+        })
+      ).status,
+    ).toBe(401);
   });
 
-  it('isolates sessions, turns, labs, and ledger across users and returns 404 on cross-user access', async () => {
+  it('isolates sessions, turns, and labs across users and returns 404 on cross-user access', async () => {
     const suffix = randomUUID();
     const alice = await ctx.authenticate(`alice-${suffix}@example.com`);
     createdUserIds.push(alice.userId);
@@ -79,6 +106,20 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     });
     expect(aliceSessionRes.status).toBe(201);
     const aliceSession = (await aliceSessionRes.json()) as { id: string };
+
+    // Alice 创建一个私有概念节点，作为下面跨用户图谱访问的目标。
+    const aliceNodeRes = await ctx.app.request('/api/memory/nodes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: alice.cookie },
+      body: JSON.stringify({
+        slug: `alice-isolation-${suffix}`,
+        title: 'Alice 私有概念',
+        category: '隔离测试',
+        mastery: 'red',
+      }),
+    });
+    expect(aliceNodeRes.status).toBe(201);
+    const aliceNode = (await aliceNodeRes.json()) as { id: string };
 
     const noModelTurnRes = await ctx.app.request(`/api/sessions/${aliceSession.id}/turns`, {
       method: 'POST',
@@ -114,24 +155,57 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     expect(turnId).toBeTruthy();
     await turnRes.text();
 
-    // 验证 Token 账本写入归属 Alice
-    const aliceLedgerRes = await ctx.app.request('/api/observability/ledger', {
-      headers: { Cookie: alice.cookie },
-    });
-    expect(aliceLedgerRes.status).toBe(200);
-    const aliceLedger = (await aliceLedgerRes.json()) as { totalTokens: number };
-    expect(aliceLedger.totalTokens).toBeGreaterThanOrEqual(60);
-
-    // Bob 列表为空，且账本为 0
+    // Bob 列表为空
     const bobListRes = await ctx.app.request('/api/sessions', {
       headers: { Cookie: bob.cookie },
     });
     expect(await bobListRes.json()).toEqual({ sessions: [] });
 
-    const bobLedgerRes = await ctx.app.request('/api/observability/ledger', {
+    // Bob 拥有自己的概念节点，但读取不到 Alice 的节点，也无法修改或用 Alice 的节点建边。
+    const bobNodeRes = await ctx.app.request('/api/memory/nodes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
+      body: JSON.stringify({
+        slug: `bob-isolation-${suffix}`,
+        title: 'Bob 私有概念',
+        category: '隔离测试',
+        mastery: 'amber',
+      }),
+    });
+    expect(bobNodeRes.status).toBe(201);
+    const bobNode = (await bobNodeRes.json()) as { id: string };
+    const bobGraphRes = await ctx.app.request('/api/memory/graph?seed=false', {
       headers: { Cookie: bob.cookie },
     });
-    expect(((await bobLedgerRes.json()) as { totalTokens: number }).totalTokens).toBe(0);
+    expect(bobGraphRes.status).toBe(200);
+    const bobGraph = (await bobGraphRes.json()) as { nodes: Array<{ id: string }> };
+    expect(bobGraph.nodes.some((n) => n.id === aliceNode.id)).toBe(false);
+    expect(bobGraph.nodes.some((n) => n.id === bobNode.id)).toBe(true);
+    const crossMemoryPatchRes = await ctx.app.request(`/api/memory/nodes/${aliceNode.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
+      body: JSON.stringify({ mastery: 'green', notes: 'hacked' }),
+    });
+    expect(crossMemoryPatchRes.status).toBe(404);
+    const crossMemoryEdgeRes = await ctx.app.request('/api/memory/edges', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
+      body: JSON.stringify({ prerequisiteId: bobNode.id, dependentId: aliceNode.id }),
+    });
+    expect(crossMemoryEdgeRes.status).toBe(404);
+    const crossMemoryEdgeReverseRes = await ctx.app.request('/api/memory/edges', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
+      body: JSON.stringify({ prerequisiteId: aliceNode.id, dependentId: bobNode.id }),
+    });
+    expect(crossMemoryEdgeReverseRes.status).toBe(404);
+    const aliceGraphRes = await ctx.app.request('/api/memory/graph?seed=false', {
+      headers: { Cookie: alice.cookie },
+    });
+    const aliceGraph = (await aliceGraphRes.json()) as {
+      nodes: Array<{ id: string; mastery: string }>;
+    };
+    expect(aliceGraph.nodes.find((n) => n.id === aliceNode.id)?.mastery).toBe('red');
 
     // Bob 越权访问 Alice 的全部资源统一返回 404
     expect(

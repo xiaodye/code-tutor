@@ -7,30 +7,21 @@ import type {
   LessonCitation,
   LessonDocument,
   LessonSection,
-  LlmUsageScene,
   ResearchStepRecord,
   TurnRecord,
   TurnToolCallRecord,
 } from '@warm-tutor/shared';
 import { Agent, type AgentTool } from '@mariozechner/pi-agent-core';
-import {
-  Type,
-  type AssistantMessage,
-  type Message,
-  type TextContent,
-  type ToolCall,
-} from '@mariozechner/pi-ai';
+import { Type, type Message, type TextContent } from '@mariozechner/pi-ai';
 import { resolvePiApiKey, resolvePiModel } from '../agent/pi-model-factory.js';
 import type { PiStreamFnFactory } from '../agent/pi-stream.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
-import type { createMemoryRepository } from '../repositories/memory.repository.js';
 import {
   SessionNotFoundError,
   type SessionRepository,
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
-import type { LedgerService } from './ledger.service.js';
 import { createLessonStreamTracker } from './lesson-stream-tracker.js';
 import { extractUrlsFromText, type ResearchService } from './research.service.js';
 
@@ -58,10 +49,6 @@ export interface TutorServiceDependencies {
   sessionRepo: SessionRepository;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
-  /** 可选细粒度 Token 观测账本服务 */
-  ledgerService?: LedgerService;
-  /** 知识图谱仓储（用于在 convertToLlm 钩子中召回薄弱概念上下文） */
-  memoryRepo: ReturnType<typeof createMemoryRepository>;
   /** 独立课件生成与自修复服务 */
   labService: LabService;
   /** 可选自主联网调研服务（SearXNG 搜索 + SSRF 安全网页抓取） */
@@ -90,22 +77,6 @@ function formatMilestonePrompt(input: NonNullable<CreateTurnInput['milestone']>)
     checkpoint: '关键检查点',
   };
   return `[交互课件里程碑 · ${kindLabel[input.kind]}] ${input.summary}`;
-}
-
-/**
- * 根据单步助手消息中发起的工具调用类型，归因该推理步对应的 Token 账本场景标签。
- * @param message 单轮助手完整消息
- * @returns 归因后的观测场景标签
- */
-function inferAssistantStepScene(message: AssistantMessage): LlmUsageScene {
-  const toolNames = new Set(
-    message.content
-      .filter((item): item is ToolCall => item.type === 'toolCall')
-      .map((tc) => tc.name),
-  );
-  if (toolNames.has('create_living_textbook')) return 'lesson_create';
-  if (toolNames.has('patch_living_textbook')) return 'lesson_patch';
-  return 'tutor';
 }
 
 /**
@@ -361,7 +332,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
       const backgroundLabTasks: Array<Promise<void>> = [];
       const turnAbortController = new AbortController();
       const lessonStreamTracker = createLessonStreamTracker();
-      let currentAssistantStepStartMs = performance.now();
       let abortedByUser = false;
 
       const emitChangeCard = async (card: LessonChangeCard) => {
@@ -403,8 +373,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
         const task = deps.labService
           .populateLabPlaceholder(placeholder.id, {
-            sessionId,
-            turnId,
             title: labInput.title,
             objective: labInput.objective,
             prompt: labInput.prompt,
@@ -591,7 +559,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
           }
           const updated = await deps.labService.iterateLab({
             labId: targetLabId,
-            turnId,
             instruction: params.instruction,
             modelConfig: input.modelConfig,
             signal,
@@ -971,21 +938,10 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       const detectedUrls = extractUrlsFromText(ctx.userContent);
 
-      // 预拉取当前薄弱/待复习概念节点与当前活教材大纲供 convertToLlm 按需注入
-      const [weakConceptSummary, currentLesson] = await Promise.all([
-        deps.memoryRepo
-          .listGraph()
-          .then((graph) =>
-            graph.nodes
-              .filter((node) => node.mastery === 'red')
-              .slice(0, 5)
-              .map((node) => `${node.title}(${node.slug}): ${node.notes || '待巩固'}`),
-          )
-          .catch(() => [] as string[]),
-        deps.lessonRepo
-          ? deps.lessonRepo.getBySessionId(sessionId).catch(() => null)
-          : Promise.resolve(null),
-      ]);
+      // 预拉取当前活教材大纲供 convertToLlm 按需注入；私教回合不读取知识图谱
+      const currentLesson = deps.lessonRepo
+        ? await deps.lessonRepo.getBySessionId(sessionId).catch(() => null)
+        : null;
 
       const agent = new Agent({
         sessionId,
@@ -998,7 +954,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           tools,
           messages: hydrateHistoryToPiMessages(ctx.historyTurns),
         },
-        // 核心架构钩子：每轮发往 LLM 前动态注入最新画布快照与薄弱概念上下文
+        // 核心架构钩子：每轮发往 LLM 前动态注入最新画布快照与当前活教材大纲
         convertToLlm: (agentMessages) => {
           const standard = agentMessages.filter(
             (m): m is Message =>
@@ -1018,9 +974,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
             contextLines.push(
               `[里程碑唤醒事件] kind=${input.milestone.kind}${ctx.input.sectionId ? `, sectionId=${ctx.input.sectionId}` : ''}, summary=${input.milestone.summary}`,
             );
-          }
-          if (weakConceptSummary.length > 0) {
-            contextLines.push(`[历史薄弱概念参考] ${weakConceptSummary.join('；')}`);
           }
           if (detectedUrls.length > 0) {
             contextLines.push(
@@ -1105,11 +1058,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       });
 
       const unsubscribe = agent.subscribe(async (event) => {
-        if (event.type === 'message_start') {
-          if (event.message.role === 'assistant') {
-            currentAssistantStepStartMs = performance.now();
-          }
-        } else if (event.type === 'message_update') {
+        if (event.type === 'message_update') {
           const inner = event.assistantMessageEvent;
           if (inner.type === 'thinking_delta') {
             accumulatedThinking += inner.delta;
@@ -1140,37 +1089,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
                   type: 'lesson_stream_delta',
                   delta,
                 });
-              }
-            }
-          }
-        } else if (event.type === 'message_end') {
-          // 逐推理步精准统计并归因 Token 账本，避免多步工具回合漏计前序调用
-          if (event.message.role === 'assistant') {
-            const assistantMsg = event.message as AssistantMessage;
-            const { input: inputTokens, output: outputTokens } = assistantMsg.usage;
-            if (inputTokens > 0 || outputTokens > 0) {
-              const stepDurationMs = Math.max(
-                0,
-                Math.round(performance.now() - currentAssistantStepStartMs),
-              );
-              const stepScene = inferAssistantStepScene(assistantMsg);
-              await deps.sseBus.publish(turnId, sessionId, {
-                type: 'usage',
-                inputTokens,
-                outputTokens,
-              });
-              if (deps.ledgerService) {
-                await deps.ledgerService
-                  .record({
-                    sessionId,
-                    turnId,
-                    scene: stepScene,
-                    model: input.modelConfig.model,
-                    inputTokens,
-                    outputTokens,
-                    durationMs: stepDurationMs,
-                  })
-                  .catch(() => {});
               }
             }
           }

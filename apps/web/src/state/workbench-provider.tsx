@@ -560,8 +560,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               : item,
           ),
         );
-      } else if (payload.type === 'usage') {
-        s.setTotalTokens((prev) => prev + payload.inputTokens + payload.outputTokens);
       } else if (payload.type === 'turn_completed') {
         writeActiveTurnResume(null);
         activeTurnIdRef.current = null;

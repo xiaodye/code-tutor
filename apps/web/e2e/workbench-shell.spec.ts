@@ -105,15 +105,13 @@ test.describe('Workbench shell redesign', () => {
     const modal = page.getByTestId('settings-modal');
     await expect(modal).toBeVisible();
 
-    // Settings navigation exposes General / Model / Token; General is selected by default
-    await expect(modal.getByRole('tab')).toHaveText(['通用', '模型配置', 'Token']);
+    // Settings navigation exposes General / Model; General is selected by default
+    await expect(modal.getByRole('tab')).toHaveText(['通用', '模型配置']);
     await expect(page.getByTestId('settings-tab-general')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('theme-option-system')).toBeVisible();
     const navBox = await modal.getByRole('tablist').boundingBox();
     const generalPanelBox = await page.getByTestId('settings-panel-general').boundingBox();
     expect(navBox?.x).toBeLessThan(generalPanelBox?.x ?? 0);
-    const generalModalHeight = (await modal.boundingBox())?.height ?? 0;
-
     // Model configuration remains available as the second section
     await page.getByTestId('settings-tab-model').click();
     await expect(page.getByTestId('provider-btn-openai')).toBeVisible();
@@ -148,13 +146,6 @@ test.describe('Workbench shell redesign', () => {
     await page.getByTestId('refresh-health-btn').click();
     await expect(page.getByTestId('health-postgres-status')).toContainText('11ms');
     await expect(page.getByTestId('health-redis-status')).toContainText('7ms');
-
-    // Token accounting lives in its own third section
-    await page.getByTestId('settings-tab-token').click();
-    await expect(page.getByTestId('settings-panel-token')).toBeVisible();
-    await expect(page.getByTestId('token-usage-stat')).toContainText('0 tokens');
-    const tokenModalHeight = (await modal.boundingBox())?.height ?? 0;
-    expect(tokenModalHeight).toBeCloseTo(generalModalHeight, 0);
 
     await page.getByTestId('close-settings-btn').click();
     await expect(modal).toBeHidden();

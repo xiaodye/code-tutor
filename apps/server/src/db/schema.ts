@@ -113,7 +113,11 @@ export const conceptNodes = pgTable(
   {
     /** 概念节点主键（UUID） */
     id: uuid('id').defaultRandom().primaryKey(),
-    /** 概念节点全局唯一业务短标识（kebab-case） */
+    /** 所属用户主键（UUID，级联删除，知识图谱按用户强隔离） */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 概念节点在所属用户内唯一的业务短标识（kebab-case） */
     slug: text('slug').notNull(),
     /** 概念展示名称 */
     title: text('title').notNull(),
@@ -148,7 +152,10 @@ export const conceptNodes = pgTable(
     /** 节点最近更新时间 */
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [unique('concept_nodes_slug_key').on(table.slug)],
+  (table) => [
+    uniqueIndex('concept_nodes_user_slug_unique_idx').on(table.userId, table.slug),
+    index('concept_nodes_user_created_idx').on(table.userId, table.createdAt),
+  ],
 );
 
 /** 概念前置依赖有向边表（prerequisite_id -> dependent_id，写前执行 PG WITH RECURSIVE 环检测） */
@@ -363,45 +370,5 @@ export const lessonDocuments = pgTable(
       columns: [table.sessionId],
       foreignColumns: [learningSessions.id],
     }).onDelete('cascade'),
-  ],
-);
-
-/** 细粒度 LLM Token 与耗时观测账本表（按场景区分主对话、活教材、课件迭代、自修复与记忆蒸馏） */
-export const tokenUsageLedger = pgTable(
-  'token_usage_ledger',
-  {
-    /** 账本条目主键（UUID） */
-    id: uuid('id').defaultRandom().primaryKey(),
-    /** 所属用户外键（UUID，级联删除，强隔离） */
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    /** 关联学习会话主键（可为空） */
-    sessionId: uuid('session_id'),
-    /** 关联回合主键（可为空） */
-    turnId: uuid('turn_id'),
-    /** 观测场景标签（tutor | lesson_create | lesson_patch | lab_generate | lab_iterate | lab_heal | memory_distill） */
-    scene: text('scene').notNull(),
-    /** 模型名称标识 */
-    model: text('model').notNull().default('unknown'),
-    /** 输入 Token 数量 */
-    inputTokens: integer('input_tokens').notNull().default(0),
-    /** 输出 Token 数量 */
-    outputTokens: integer('output_tokens').notNull().default(0),
-    /** 本次调用耗时（毫秒） */
-    durationMs: integer('duration_ms').notNull().default(0),
-    /** 记录写入时间 */
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    index('token_usage_ledger_scene_created_idx').on(
-      table.scene,
-      table.createdAt.desc().nullsFirst(),
-    ),
-    index('token_usage_ledger_user_scene_created_idx').on(
-      table.userId,
-      table.scene,
-      table.createdAt.desc().nullsFirst(),
-    ),
   ],
 );

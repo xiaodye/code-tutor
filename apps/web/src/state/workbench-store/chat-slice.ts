@@ -7,23 +7,18 @@ import { resolveUpdater } from './updater';
 export type ChatSlice = ChatState & ChatActions;
 
 /**
- * 创建对话切片：持有消息流、流式状态、累计 Token 与未读提示。
+ * 创建对话切片：持有消息流、流式状态与未读提示。
  * @returns
  */
 export const createChatSlice: WorkbenchSliceCreator<ChatSlice> = (set) => ({
   messages: buildInitialMessages('dijkstra'),
   isStreaming: false,
-  totalTokens: 0,
   hasUnreadChat: false,
   setMessages: (next) =>
     set((state) => ({
       messages: resolveUpdater(state.messages, next),
     })),
   setIsStreaming: (streaming) => set({ isStreaming: streaming }),
-  setTotalTokens: (next) =>
-    set((state) => ({
-      totalTokens: resolveUpdater(state.totalTokens, next),
-    })),
   setHasUnreadChat: (unread) => set({ hasUnreadChat: unread }),
   toggleChatPanel: () => {
     const layout = useLayoutStore.getState();
