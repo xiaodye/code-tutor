@@ -8,12 +8,12 @@ import { piModels } from '../src/agent/pi-runtime.js';
 
 describe('piModels runtime', () => {
   it('registers only the four supported providers', () => {
-    expect(
-      piModels
-        .getProviders()
-        .map((provider) => provider.id)
-        .toSorted(),
-    ).toEqual(['anthropic', 'deepseek', 'google', 'openai']);
+    expect(piModels.getProviders().map((provider) => provider.id)).toEqual([
+      'openai',
+      'anthropic',
+      'google',
+      'deepseek',
+    ]);
   });
 
   it('does not resolve ambient server environment variables as user credentials', async () => {
