@@ -8,7 +8,6 @@ import {
   hydrateHistoryToPiMessages,
   type TutorDynamicContext,
 } from './context.js';
-import { createLessonStreamTracker } from './lesson-stream-tracker.js';
 import {
   isIncompletePiStopReason,
   resolvePiApiKey,
@@ -89,7 +88,7 @@ function createAsyncEventQueue<T>() {
 /**
  * 运行主对话 Pi 1.x 私教 Agent，对外暴露单一 `AsyncGenerator<TutorSsePayload>` 事件流：
  * - 装配原生 Pi 工具并在唯一一处订阅 `AgentEvent`；
- * - 收口活教材流式参数追踪与补尾、工具 `onUpdate` / `details` 映射；
+ * - 收口工具 `onUpdate` / `details` 映射（活教材仅在完整章节保存成功后广播更新）；
  * - 支持外部 `AbortSignal` 级联中止底层 `Agent`。
  * @param input 回合上下文、模型配置、领域仓储与中止信号
  * @returns 结构化 SSE 事件异步生成器
@@ -114,7 +113,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   let accumulatedText = '';
   let accumulatedThinking = '';
   let activeLabId: string | null = input.effectiveLabId;
-  const lessonStreamTracker = createLessonStreamTracker();
 
   const tools = createTutorTools({
     sessionId: input.sessionId,
@@ -198,25 +196,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
               type: 'text_delta',
               delta: inner.delta,
             });
-          } else if (inner.type === 'toolcall_delta') {
-            // 流式参数解析阶段即时推送活教材章节增量，实现首轮边写边读体验
-            const block = inner.partial.content[inner.contentIndex];
-            if (
-              block &&
-              block.type === 'toolCall' &&
-              block.name === 'create_living_textbook' &&
-              block.arguments &&
-              typeof block.arguments === 'object'
-            ) {
-              const deltas = lessonStreamTracker.pushPartialArgs(block.arguments);
-              for (const delta of deltas) {
-                if (turnAbortController.signal.aborted) break;
-                queue.push({
-                  type: 'lesson_stream_delta',
-                  delta,
-                });
-              }
-            }
           }
         } else if (event.type === 'tool_execution_start') {
           queue.push({
@@ -236,16 +215,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         } else if (event.type === 'tool_execution_end') {
           const details = event.result?.details as TutorToolDetails | undefined;
           if (!event.isError && details) {
-            if (details.lessonStreamFinal) {
-              const remainingDeltas = lessonStreamTracker.flushFinal(details.lessonStreamFinal);
-              for (const delta of remainingDeltas) {
-                if (turnAbortController.signal.aborted) break;
-                queue.push({
-                  type: 'lesson_stream_delta',
-                  delta,
-                });
-              }
-            }
             if (details.lessonUpdate) {
               queue.push({
                 type: 'lesson_updated',

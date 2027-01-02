@@ -19,7 +19,7 @@ function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
 
 const GENERATED_LAB_HTML = `<!doctype html><html><body><div id="lab-root">Compound Interest Lab v1</div><script>window.TutorBridge?.syncState({rate:0.05},'init');</script></body></html>`;
 
-describe('Living textbook primary flow: research -> streaming lesson -> async lab -> replay & abort', () => {
+describe('Living textbook primary flow: research -> saved lesson batches -> anchored lab -> replay & abort', () => {
   let stubServer: Server;
   let stubBaseUrl: string;
   const createdSessionIds: string[] = [];
@@ -164,10 +164,10 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       const events = parseSseEnvelopes(await turnRes.text());
       const types = events.map((e) => e.payload.type);
 
-      // Verify progressive order: research -> lesson stream -> lesson updated -> lab ready -> completed
+      // Verify save-based order: research -> lesson updated -> lab ready -> completed (no partial lesson stream)
       expect(types).toContain('research_step');
-      expect(types).toContain('lesson_stream_delta');
       expect(types).toContain('lesson_updated');
+      expect(types).not.toContain('lesson_stream_delta');
       expect(types).toContain('lab_generated');
       expect(types).toContain('lesson_change_card');
       expect(types).not.toContain('lab_placeholder_created');
@@ -213,33 +213,54 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     }
   });
 
-  it('pushes lesson_stream_delta during tool-argument streaming before tool execution', async () => {
-    const toolArguments = {
-      title: '布朗运动入门',
-      discipline: '物理学',
-      sections: [
-        { sectionId: 'random-walk', title: '随机游走', markdown: 'AAAA-first-section-body' },
-        { sectionId: 'diffusion', title: '扩散方程', markdown: 'BBBB-second-section-body' },
-      ],
-    };
-
+  it('publishes a second complete chapter batch only on save while keeping earlier sections and citations', async () => {
     const ctx = createIntegrationTestContext(
       [
         {
           toolCalls: [
             {
-              id: 'tc-stream',
+              id: 'tc-batch-1',
               name: 'create_living_textbook',
-              arguments: toolArguments,
-              argumentChunkSize: 4,
+              arguments: {
+                title: '布朗运动入门',
+                discipline: '物理学',
+                sections: [
+                  {
+                    sectionId: 'random-walk',
+                    title: '随机游走',
+                    markdown: 'FIRST_BATCH_FULL_BODY',
+                  },
+                ],
+                citations: [
+                  {
+                    index: 1,
+                    title: 'Brownian Motion Overview',
+                    url: 'https://example.com/brownian',
+                    domain: 'example.com',
+                  },
+                ],
+              },
             },
           ],
-          usage: { input: 300, output: 700 },
         },
+        { text: '第一批章节已保存，可以开始阅读。' },
         {
-          text: '先读第一节。',
-          usage: { input: 50, output: 10 },
+          toolCalls: [
+            {
+              id: 'tc-batch-2',
+              name: 'patch_living_textbook',
+              arguments: {
+                operation: 'insert_section',
+                sectionId: 'diffusion',
+                afterSectionId: 'random-walk',
+                title: '扩散方程',
+                markdown: 'SECOND_BATCH_FULL_BODY',
+                summary: '追加第二批章节',
+              },
+            },
+          ],
         },
+        { text: '第二批章节已保存。' },
       ],
       {
         defaultAuth: true,
@@ -258,33 +279,169 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       const session = (await sessionRes.json()) as { id: string };
       createdSessionIds.push(session.id);
 
-      const turnRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+      const turn1Res = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: '讲讲布朗运动',
+          message: '先写第一批章节',
           modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
         }),
       });
-      const events = parseSseEnvelopes(await turnRes.text());
-      const types = events.map((e) => e.payload.type);
-
-      const deltaIdxs = types.flatMap((t, i) => (t === 'lesson_stream_delta' ? [i] : []));
-      // Multiple incremental deltas, and the first arrives before the tool even starts executing
-      expect(deltaIdxs.length).toBeGreaterThan(3);
-      expect(deltaIdxs[0]!).toBeLessThan(types.indexOf('tool_start'));
-
-      // Concatenated markdown deltas per section reconstruct the final text exactly (no duplication)
-      const rebuilt = new Map<string, string>();
-      for (const e of events) {
-        if (e.payload.type !== 'lesson_stream_delta') continue;
-        const d = e.payload.delta;
-        if (d.sectionId && d.markdownDelta !== undefined) {
-          rebuilt.set(d.sectionId, (rebuilt.get(d.sectionId) ?? '') + d.markdownDelta);
-        }
+      const turn1Id = turn1Res.headers.get('X-Turn-Id')!;
+      const turn1Events = parseSseEnvelopes(await turn1Res.text());
+      expect(turn1Events.map((e) => e.payload.type)).not.toContain('lesson_stream_delta');
+      expect(turn1Events.some((e) => e.payload.type === 'lesson_updated')).toBe(true);
+      // Replay from an earlier event recovers the saved lesson through the lesson_updated result
+      const replayRes = await ctx.app.request(`/api/turns/${turn1Id}/stream`, {
+        headers: { 'Last-Event-ID': turn1Events[0]!.id },
+      });
+      const replayed = parseSseEnvelopes(await replayRes.text());
+      const replayedLesson = replayed.find((e) => e.payload.type === 'lesson_updated');
+      expect(replayedLesson?.payload.type).toBe('lesson_updated');
+      if (replayedLesson?.payload.type === 'lesson_updated') {
+        expect(replayedLesson.payload.lesson.sections.map((section) => section.sectionId)).toEqual([
+          'random-walk',
+        ]);
       }
-      expect(rebuilt.get('random-walk')).toBe('AAAA-first-section-body');
-      expect(rebuilt.get('diffusion')).toBe('BBBB-second-section-body');
+
+      const afterTurn1 = SessionDetailResponseSchema.parse(
+        await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      expect(afterTurn1.lesson?.sections.map((section) => section.sectionId)).toEqual([
+        'random-walk',
+      ]);
+      expect(afterTurn1.lesson?.sections[0]?.markdown).toContain('FIRST_BATCH_FULL_BODY');
+
+      const turn2Res = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '继续写第二批章节',
+          modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
+        }),
+      });
+      const turn2Events = parseSseEnvelopes(await turn2Res.text());
+      expect(turn2Events.map((e) => e.payload.type)).not.toContain('lesson_stream_delta');
+      expect(turn2Events.some((e) => e.payload.type === 'lesson_updated')).toBe(true);
+
+      const afterTurn2 = SessionDetailResponseSchema.parse(
+        await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      expect(afterTurn2.lesson?.sections.map((section) => section.sectionId)).toEqual([
+        'random-walk',
+        'diffusion',
+      ]);
+      expect(afterTurn2.lesson?.sections[0]?.markdown).toContain('FIRST_BATCH_FULL_BODY');
+      expect(afterTurn2.lesson?.sections[1]?.markdown).toContain('SECOND_BATCH_FULL_BODY');
+      expect(afterTurn2.lesson?.citations).toHaveLength(1);
+      expect(afterTurn2.lesson?.citations[0]?.title).toBe('Brownian Motion Overview');
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it('keeps only saved sections when the second batch is aborted while its tool arguments are still streaming', async () => {
+    const ctx = createIntegrationTestContext(
+      [
+        {
+          toolCalls: [
+            {
+              id: 'tc-abort-batch-1',
+              name: 'create_living_textbook',
+              arguments: {
+                title: '可中断分批教材',
+                sections: [
+                  {
+                    sectionId: 'saved-first',
+                    title: '已保存的第一批',
+                    markdown: 'SAVED_FIRST_BATCH_BODY',
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { text: '第一批章节已保存。' },
+        {
+          deltaDelayMs: 30,
+          toolCalls: [
+            {
+              id: 'tc-abort-batch-2',
+              name: 'patch_living_textbook',
+              arguments: {
+                operation: 'insert_section',
+                sectionId: 'unsaved-second',
+                afterSectionId: 'saved-first',
+                title: '未保存的第二批',
+                markdown: 'UNSAVED_SECOND_BATCH_BODY',
+                summary: '第二批尚未完成',
+              },
+              argumentChunkSize: 3,
+            },
+          ],
+        },
+        { text: '第二批不应完成。' },
+      ],
+      {
+        defaultAuth: true,
+        searxngBaseUrl: stubBaseUrl,
+        researchOptions: { allowLoopbackForTests: true },
+      },
+    );
+
+    try {
+      await runMigrations(ctx.database);
+      const sessionRes = await ctx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '新学习会话', modelProvider: 'deepseek', modelName: 'r1' }),
+      });
+      const session = (await sessionRes.json()) as { id: string };
+      createdSessionIds.push(session.id);
+
+      const turn1Res = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '先写第一批章节',
+          modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
+        }),
+      });
+      await turn1Res.text();
+
+      const turn2Res = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '继续写第二批章节',
+          modelConfig: { provider: 'deepseek', model: 'r1', apiKey: 'sk-fake' },
+        }),
+      });
+      const turnId = turn2Res.headers.get('X-Turn-Id')!;
+
+      // Wait until the second turn's model stream has started, then abort while arguments are still streaming
+      const expectedRequests = ctx.fakeLlm.requests.length + 1;
+      const waitDeadline = Date.now() + 2_000;
+      while (ctx.fakeLlm.requests.length < expectedRequests && Date.now() < waitDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const abortRes = await ctx.app.request(`/api/turns/${turnId}/abort`, { method: 'POST' });
+      expect(abortRes.status).toBe(200);
+      const events = parseSseEnvelopes(await turn2Res.text());
+      expect(events.map((e) => e.payload.type)).not.toContain('lesson_stream_delta');
+      expect(events.some((e) => e.payload.type === 'lesson_updated')).toBe(false);
+      expect(events.some((e) => e.payload.type === 'turn_aborted')).toBe(true);
+
+      // Saved first batch remains readable and survives a fresh load
+      const detail = SessionDetailResponseSchema.parse(
+        await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      expect(detail.lesson?.sections.map((section) => section.sectionId)).toEqual(['saved-first']);
+      expect(detail.lesson?.sections[0]?.markdown).toContain('SAVED_FIRST_BATCH_BODY');
+      expect(JSON.stringify(detail.lesson)).not.toContain('UNSAVED_SECOND_BATCH_BODY');
+      const assistantTurn = detail.turns.find((turn) => turn.id === turnId);
+      expect(assistantTurn?.status).toBe('aborted');
     } finally {
       await ctx.cleanup();
     }

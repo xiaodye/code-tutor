@@ -5,7 +5,6 @@ import {
   LessonChangeKindSchema,
   LessonDocumentSchema,
   LessonSelectionQuoteSchema,
-  LessonStreamDeltaSchema,
 } from './lesson.js';
 
 /** 支持的大模型提供商枚举（与 Pi Provider 标识保持一致：OpenAI、Anthropic、Google、DeepSeek） */
@@ -331,12 +330,6 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     type: z.literal('research_step'),
     /** 当前调研步骤记录 */
     step: ResearchStepRecordSchema,
-  }),
-  z.object({
-    /** 活教材首轮构建实时流式增量事件 */
-    type: z.literal('lesson_stream_delta'),
-    /** 本次增量字段 */
-    delta: LessonStreamDeltaSchema,
   }),
   z.object({
     /** 活教材初版落盘或原地局部修订后的完整状态广播事件 */

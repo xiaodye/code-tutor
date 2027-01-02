@@ -11,7 +11,6 @@ import { num, obj, opt, str, type Properties } from '@earendil-works/pi-schema';
 import type { LessonRepository } from '../../repositories/lesson.repository.js';
 import type { LabService } from '../../services/lab.service.js';
 import type { ResearchService } from '../../services/research.service.js';
-import type { FinalLessonStreamPayload } from '../lesson-stream-tracker.js';
 
 /** 私教工具执行所需的精简领域依赖上下文（不含任何 SSE 总线或可变状态累加器） */
 export interface TutorToolContext {
@@ -60,8 +59,6 @@ export interface TutorToolDetails {
   lab?: InteractiveLab;
   /** 原地更新后的交互课件与摘要（触发 `lab_updated` 事件） */
   labUpdated?: TutorToolLabUpdate;
-  /** 活教材完整入参载荷（供主 Agent 经 `lessonStreamTracker.flushFinal` 补发剩余流式尾部） */
-  lessonStreamFinal?: FinalLessonStreamPayload;
   /** 活教材持久化变更结果（触发 `lesson_updated` 事件） */
   lessonUpdate?: TutorToolLessonUpdate;
   /** 对话流内渲染的可点击变更定位卡（触发 `lesson_change_card` 事件） */
