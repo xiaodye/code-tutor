@@ -91,7 +91,8 @@ describe('createTutorConvertToLlm', () => {
   it('injects snapshot, labs summary, milestone, outline, only explicitly pointed sections, and quote without mutating original messages', () => {
     const originalUserMsg: AgentMessage = {
       role: 'user',
-      content: '关于 third-law 的作用力我有点困惑，参考 https://example.com/newton 和 惯性定律',
+      content:
+        '关于 third-law 的作用力我有点困惑，也提到 作用与反作用，参考 https://example.com/newton 和 惯性定律',
       timestamp: 1_700_000_000_000,
     };
     const inputMessages: AgentMessage[] = [
@@ -104,7 +105,6 @@ describe('createTutorConvertToLlm', () => {
     ];
 
     const convertToLlm = createTutorConvertToLlm({
-      userContent: originalUserMsg.content as string,
       latestSnapshot: { mass: 2, force: 10 },
       historyLabsSummary: ['labId=lab-1 sectionId=second-law title="受力实验" status=ready'],
       sectionId: 'second-law',
@@ -149,7 +149,7 @@ describe('createTutorConvertToLlm', () => {
 
     // Non-persistent isolation: original message object is never mutated
     expect(originalUserMsg.content).toBe(
-      '关于 third-law 的作用力我有点困惑，参考 https://example.com/newton 和 惯性定律',
+      '关于 third-law 的作用力我有点困惑，也提到 作用与反作用，参考 https://example.com/newton 和 惯性定律',
     );
   });
 
@@ -160,7 +160,6 @@ describe('createTutorConvertToLlm', () => {
       timestamp: 1_700_000_000_000,
     };
     const convertToLlm = createTutorConvertToLlm({
-      userContent: originalUserMsg.content as string,
       latestSnapshot: null,
       historyLabsSummary: [],
       currentLesson: null,
@@ -189,7 +188,6 @@ describe('createTutorConvertToLlm', () => {
     };
 
     const convertToLlm = createTutorConvertToLlm({
-      userContent: '继续讲解',
       latestSnapshot: null,
       historyLabsSummary: [],
       currentLesson: null,

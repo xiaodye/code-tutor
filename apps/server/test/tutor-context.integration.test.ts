@@ -21,7 +21,7 @@ const FIRST_LAW_BODY = '惯性定律摘要\nFIRST_LAW_BODY_INERTIA';
 const SECOND_LAW_BODY = '加速度定律摘要\nSECOND_LAW_BODY_F_EQ_MA';
 const THIRD_LAW_BODY = '作用与反作用摘要\nTHIRD_LAW_BODY_ACTION_REACTION';
 const USER_MESSAGE =
-  '关于 third-law 的作用力我有点困惑，也提到 加速度定律，参考 https://example.com/newton 。';
+  '关于 third-law 的作用力我有点困惑，也提到 加速度定律 与 作用与反作用，参考 https://example.com/newton 。';
 
 describe('Tutor dynamic context uses explicit workbench state only', () => {
   const createdSessionIds: string[] = [];

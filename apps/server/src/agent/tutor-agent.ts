@@ -20,6 +20,8 @@ import { createTutorTools, type TutorToolDetails } from './tools/index.js';
 
 /** 运行单轮主私教 Agent 所需的完整领域上下文与外部依赖 */
 export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLesson'> {
+  /** 本轮用户提问或格式化后的里程碑提示文本 */
+  userContent: string;
   /** 目标学习会话主键（UUID） */
   sessionId: string;
   /** 当前助手回合主键（UUID） */
@@ -171,7 +173,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           messages: hydrateHistoryToPiMessages(input.historyTurns),
         },
         convertToLlm: createTutorConvertToLlm({
-          userContent: input.userContent,
           latestSnapshot: input.latestSnapshot,
           historyLabsSummary: input.historyLabsSummary,
           sectionId: input.sectionId,

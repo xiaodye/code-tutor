@@ -213,7 +213,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 用户消息中的标题、ID 与 URL 原样交给模型，不再重复抽取或拼接链接；需要研读网页时由模型调用 `web_search` / `fetch_webpage`。
 
-这些内容只存在于当次 LLM 请求里，不会污染持久化的回合正文。私教回合不读取知识图谱，这些上下文也不包含图谱节点；图谱是独立的 Beta 模块。实现见 [`agent/context.ts:94`](../apps/server/src/agent/context.ts#L94)。
+这些内容只存在于当次 LLM 请求里，不会污染持久化的回合正文。私教回合不读取知识图谱，这些上下文也不包含图谱节点；图谱是独立的 Beta 模块。实现见 [`agent/context.ts`](../apps/server/src/agent/context.ts)。
 
 ### 课件读写与校验
 

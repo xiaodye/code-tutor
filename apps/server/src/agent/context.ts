@@ -10,8 +10,6 @@ import type { Message, TextContent } from '@earendil-works/pi-ai';
 
 /** 每轮发往 LLM 前通过 `convertToLlm` 临时注入的实时动态上下文 */
 export interface TutorDynamicContext {
-  /** 本轮用户提问或格式化后的里程碑提示文本 */
-  userContent: string;
   /** 当前活跃交互课件的最新画布状态快照 */
   latestSnapshot: BridgeSnapshot | null;
   /** 当前会话已挂载交互课件的精简元数据摘要列表 */
