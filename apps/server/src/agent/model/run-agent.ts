@@ -7,7 +7,7 @@ import {
   type PiStreamScene,
 } from './runtime.js';
 
-/** 主私教和独立课件 Agent 共用的单次运行参数。 */
+/** 主私教单次 Pi Agent 运行参数。 */
 interface RunPiAgentInput {
   /** 当前用户解密后的模型配置 */
   modelConfig: ModelConfig;
@@ -17,7 +17,7 @@ interface RunPiAgentInput {
   streamFnFactory: PiStreamFnFactory;
   /** 本次运行的用户任务消息 */
   prompt: string;
-  /** 系统提示词、历史消息、推理级别和工具，各场景独立装配 */
+  /** 系统提示词、历史消息、推理级别和工具，按当前场景装配 */
   initialState: NonNullable<AgentOptions['initialState']>;
   /** 可选会话标识，用于主私教的模型缓存 */
   sessionId?: string;
@@ -34,7 +34,7 @@ interface RunPiAgentInput {
 }
 
 /**
- * 执行一次独立 Pi Agent 运行，统一解析模型、认证、模型流、取消和最终回复。
+ * 执行一次 Pi Agent 运行，统一解析模型、认证、模型流、取消和最终回复。
  * @param input 单次运行配置
  * @returns 本次运行的末条助手回复及 Agent 错误
  */
@@ -65,7 +65,7 @@ export async function runPiAgent(input: RunPiAgentInput) {
     timeout?.removeEventListener('abort', abort);
   }
   if (timeout?.aborted && !input.signal?.aborted) {
-    throw new Error('独立子调用超时（>' + input.timeoutMs + 'ms）');
+    throw new Error('Pi Agent 运行超时（>' + input.timeoutMs + 'ms）');
   }
   for (let index = agent.state.messages.length - 1; index >= initialMessageCount; index--) {
     const reply = agent.state.messages[index];

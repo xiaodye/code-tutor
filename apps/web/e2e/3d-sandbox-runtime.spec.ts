@@ -137,9 +137,7 @@ async function installLabSession(
   page: Page,
   html: string,
   baseURL: string | undefined,
-): Promise<{ healCalls: number }> {
-  const counters = { healCalls: 0 };
-
+): Promise<void> {
   await installOfflineNetworkGuard(page, baseURL);
   await installE2eApiFixture(page, { modelConfig: { provider: 'openai', model: 'gpt-4.1' } });
   await stubHealthEndpoint(page);
@@ -204,17 +202,6 @@ async function installLabSession(
   await page.route(`**/api/labs/${LAB_ID}/snapshot`, async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
-
-  await page.route(`**/api/labs/${LAB_ID}/heal`, async (route) => {
-    counters.healCalls += 1;
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ healed: false, circuitBroken: false }),
-    });
-  });
-
-  return counters;
 }
 
 test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
@@ -320,7 +307,7 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
     expect(sandboxState.threeResources).toEqual([]);
   });
 
-  test('degrades gracefully when WebGL is unavailable without triggering Self-Healing', async ({
+  test('degrades gracefully when WebGL is unavailable without requesting a runtime repair', async ({
     page,
     baseURL,
   }) => {
@@ -338,7 +325,7 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
       } as typeof HTMLCanvasElement.prototype.getContext;
     });
 
-    const counters = await installLabSession(page, THREE_TEST_LAB_HTML, baseURL);
+    await installLabSession(page, THREE_TEST_LAB_HTML, baseURL);
     await page.goto('/app');
 
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
@@ -353,7 +340,7 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
     expect(webglAvailable).toBe(false);
 
     await page.waitForTimeout(300);
-    expect(counters.healCalls).toBe(0);
+    await expect(page.getByTestId('lab-runtime-error-card')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });

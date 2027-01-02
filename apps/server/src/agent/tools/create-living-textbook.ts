@@ -26,19 +26,11 @@ const createLivingTextbookParams = openToolObject({
     { minItems: 1 },
   ),
   citations: opt(arr(lessonCitationSchema)),
-  lab: opt(
-    openToolObject({
-      sectionId: str({ description: '锚定实验的目标章节 sectionId' }),
-      title: str({ description: '交互实验标题' }),
-      objective: str({ description: '实验教学目标摘要' }),
-      prompt: str({ description: '独立子调用生成 HTML 交互实验的详细要求' }),
-    }),
-  ),
 });
 
 /**
- * 创建 `create_living_textbook` 原生 Pi 工具：持久化初版多章节活教材并可选写入占位课件，
- * 通过 `details` 将流式补尾载荷、文档更新、变更卡与可选后台课件规格回传主对话 Agent 收口。
+ * 创建 `create_living_textbook` 原生 Pi 工具：保存主 Agent 决定提交的一章或一批完整章节，
+ * 通过 `details` 将保存后的完整文档更新与变更卡回传主对话 Agent 收口。
  * @param ctx 私教工具精简领域依赖上下文
  * @param lessonRepo 活教材主文档仓储
  * @returns
@@ -51,11 +43,11 @@ export function createCreateLivingTextbookTool(
     name: 'create_living_textbook',
     label: '正在编写活教材...',
     description:
-      '首轮一次性在右侧舞台流式写入完整多章节活教材，并可选声明 1 个核心交互实验占位（后台异步独立生成）。严禁将大段教材正文复述到左侧对话中。',
+      '保存一章或一批完整章节作为初版活教材。每次调用提交完整章节正文，保存成功后更新右侧舞台；严禁将大段教材正文复述到左侧对话中。需要章节交互实验时，请在教材保存成功后另行调用 create_interactive_lab。',
     parameters: createLivingTextbookParams,
     executionMode: 'sequential',
     replay: 'never',
-    async execute(toolCallId, params, signal) {
+    async execute(toolCallId, params) {
       const normalizedSections: LessonSection[] = params.sections.map((sec) => ({
         sectionId: sec.sectionId,
         title: sec.title,
@@ -64,7 +56,7 @@ export function createCreateLivingTextbookTool(
       }));
       const normalizedCitations = normalizeLessonCitations(params.citations ?? []);
 
-      // 持久化活教材主文档（即便后续课件被中止也完整保留已生成教材）
+      // 持久化活教材主文档
       const affectedSectionIds = normalizedSections.map((s) => s.sectionId);
       const lessonSummary = `已生成初版活教材《${params.title}》（${normalizedSections.length} 个章节）`;
       const savedLesson = await lessonRepo.saveLesson({
@@ -77,18 +69,6 @@ export function createCreateLivingTextbookTool(
         status: 'ready',
       });
 
-      const backgroundLab =
-        params.lab && !signal?.aborted
-          ? await ctx.labService.startBackgroundLab({
-              sessionId: ctx.sessionId,
-              turnId: ctx.turnId,
-              ...params.lab,
-              modelConfig: ctx.modelConfig,
-              signal: ctx.turnSignal ?? signal,
-            })
-          : null;
-      const placeholder = backgroundLab?.placeholder;
-
       // 严格分流提醒：只回传精简元信息，严禁把整篇正文或 HTML 塞回对话
       return {
         content: [
@@ -97,19 +77,12 @@ export function createCreateLivingTextbookTool(
             text: JSON.stringify({
               lessonId: savedLesson.id,
               sectionCount: normalizedSections.length,
-              labId: placeholder?.id ?? null,
-              note: '已在右侧活教材完成初版写入（交互式课件已在后台异步构建）。请在左侧对话正文仅输出 2~4 句口语化直觉点拨与启发问题，严禁复述教材大段正文！',
+              note: '已在右侧活教材保存完整章节。请在左侧对话正文仅输出 2~4 句口语化直觉点拨与启发问题，严禁复述教材大段正文！如需章节实验，请调用 create_interactive_lab 并提交完整 HTML。',
             }),
           },
         ],
         details: {
           summary: `已生成活教材《${savedLesson.title}》（${savedLesson.sections.length} 章）`,
-          lessonStreamFinal: {
-            title: params.title,
-            subtitle: params.subtitle,
-            discipline: params.discipline,
-            sections: normalizedSections,
-          },
           lessonUpdate: {
             lesson: savedLesson,
             affectedSectionIds,
@@ -124,15 +97,6 @@ export function createCreateLivingTextbookTool(
             summary: lessonSummary,
             changeKind: 'created',
           },
-          ...(backgroundLab
-            ? {
-                backgroundLab: {
-                  ...backgroundLab,
-                  cardIdSuffix: 'lab',
-                  readySummary: `交互式课件「${backgroundLab.placeholder.title}」已构建就绪`,
-                },
-              }
-            : {}),
         },
       };
     },

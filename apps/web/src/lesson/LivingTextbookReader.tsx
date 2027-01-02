@@ -36,6 +36,8 @@ interface LivingTextbookReaderProps {
   onSectionScrolled?: () => void;
   onOpenLab: (labId: string) => void;
   regeneratingLabId?: string | null;
+  /** 是否有对话回合正在流式执行，期间禁用重做入口 */
+  regenerateDisabled?: boolean;
   onRegenerateLab?: (labId: string) => void;
   recentChange?: RecentChangeMeta | null;
   onDismissRecentChange?: () => void;
@@ -61,6 +63,7 @@ export function LivingTextbookReader({
   onSectionScrolled,
   onOpenLab,
   regeneratingLabId,
+  regenerateDisabled,
   onRegenerateLab,
   recentChange,
   onDismissRecentChange,
@@ -318,6 +321,7 @@ export function LivingTextbookReader({
                       lab={lab}
                       isActive={activeLabId === lab.id}
                       isRegenerating={regeneratingLabId === lab.id}
+                      regenerateDisabled={regenerateDisabled}
                       onOpenLab={onOpenLab}
                       onRegenerateLab={onRegenerateLab}
                     />

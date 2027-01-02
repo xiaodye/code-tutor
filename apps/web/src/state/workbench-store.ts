@@ -6,13 +6,12 @@ import { createStageSlice } from './workbench-store/stage-slice';
 import type { WorkbenchStoreState } from './workbench-store/types';
 import { createWorkbenchUiSlice } from './workbench-store/ui-slice';
 
-export { INITIAL_BRIDGE, INITIAL_HEALING } from './workbench-store/defaults';
+export { INITIAL_BRIDGE } from './workbench-store/defaults';
 export type {
   ActiveSessionKind,
   BridgeTelemetry,
   ChatActions,
   ChatState,
-  LabHealingState,
   RecentLessonChange,
   ResetActions,
   ResetSessionRuntimeOptions,

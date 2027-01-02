@@ -23,7 +23,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 - **浏览器专有组件 Client-Only 隔离**：交互课件 `iframe` 沙箱与 React Flow 画布必须仅在客户端挂载，避免 SSR Hydration 报错。
 - **Tailwind v4 样式规则**：全局 CSS 中显式添加 `@source` 扫描 `@heroui`（避免生产构建丢样式），并将 `@xyflow/react/style.css` 放在 `@import "tailwindcss";` 之后按正确 `@layer` 顺序引入。
 - **Tailwind v4 主题变量简写**：任意值引用 `--ct-*` 主题变量时，一律使用 v4 的 CSS 变量简写，如 `text-(--ct-text)`、`bg-(--ct-surface)`、`border-(--ct-border)`、`ring-(--ct-accent)`、`outline-(--ct-accent)`、`ease-(--ct-ease)`；禁止旧式 `text-[var(--ct-text)]`、`border-[var(--ct-border)]` 等写法（会触发 `tailwindcss(suggestCanonicalClasses)`）。带透明度修饰时同样保持简写，如 `border-(--ct-border)/30`、`bg-(--ct-surface-2)/70`。
-- **独立课件子 Agent 防上下文污染**：交互 HTML 课件由独立 `@earendil-works/pi-agent-core` 课件子 Agent生成，仅把精简元数据回传给主 `@earendil-works/pi-agent-core` 对话，严禁将完整 HTML 写入主对话历史。
+- **主 Agent 工具内课件写入与校验**：交互课件由主 Agent 通过 `create_interactive_lab` / `update_interactive_lab` 提交完整 HTML，工具执行确定性静态校验后才保存；已有源码由 `read_interactive_lab` 按需读取，成功写入后的模型侧结果只返回精简元数据。完整 HTML 仅出现在当前回合的工具交互与按需读取结果中，不进入后续普通教学回合的默认历史重建。
 - **数据库结构单一真相与版本化迁移**：数据库结构只能在 `apps/server/src/db/schema.ts` 中修改；变更必须执行 `pnpm --filter @warm-tutor/server db:generate` 生成迁移，并连同 `apps/server/drizzle/` 的 SQL、快照与 journal 一起提交。禁止手写启动 DDL，禁止用 `ensureSchema` 承载升级；server/worker 启动、集成测试与 `db:migrate` 共用 `runMigrations`（Drizzle migrator + PostgreSQL advisory lock），迁移失败即终止启动。数据回填/清理等无法由结构 diff 表达的变更使用 `drizzle-kit generate --custom` 单独审查；禁止用 `drizzle-kit push` 改库。新环境无需手工迁移，启动时会自动应用待执行迁移。
 - **数据库迁移命令职责边界**：
   - `db:generate`：修改 `schema.ts` 后生成并审查迁移文件（`drizzle-kit generate`），与 Schema 一起提交，由 CI 漂移检查兜底。
@@ -46,7 +46,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 任务进入对应场景时再读取，不预加载：
 
 - **MVP 需求、数据模型、验收标准或测试接缝细节** → `.scratch/code-tutor-mvp/spec.md`
-- **规格目录的先后顺序与最新规格** → 新规格使用递增数字前缀 `NNNN-<slug>`，数字最大者为最新（当前为 `.scratch/0019-pi-1-native-migration/`）；旧规格目录保持原名
+- **规格目录的先后顺序与最新规格** → 新规格使用递增数字前缀 `NNNN-<slug>`，数字最大者为最新（当前为 `.scratch/0022-lab-runtime-error-reporting/`）；旧规格目录保持原名
 - **架构取舍边界、非目标项或与 DeepTutor 的差异化** → `docs/design-rationale.md`
 - **品牌命名、标志、颜色与资产使用规范** → `docs/brand.md`
 - **已确认的主界面布局与交互密度（方案 A · 40/60 双栏沉浸）** → Git 分支 `prototype/ui-layout-variants`（`prototype-ui.html`）

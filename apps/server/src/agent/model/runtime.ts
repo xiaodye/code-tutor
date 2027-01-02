@@ -13,8 +13,8 @@ import { deepseekProvider } from '@earendil-works/pi-ai/providers/deepseek';
 import { googleProvider } from '@earendil-works/pi-ai/providers/google';
 import { openaiProvider } from '@earendil-works/pi-ai/providers/openai';
 
-/** 独立模型流调用的业务场景标签 */
-export type PiStreamScene = 'tutor' | 'lab_generate' | 'lab_iterate' | 'lab_heal';
+/** 模型流调用的业务场景标签（课件写入已并入主 Agent 工具循环） */
+export type PiStreamScene = 'tutor';
 
 /** 按业务调用场景返回 Pi 1.x 原生 StreamFn 的组合根工厂 */
 export type PiStreamFnFactory = (scene: PiStreamScene) => StreamFn;
@@ -43,7 +43,7 @@ export const piModels: Models = (() => {
 })();
 
 /**
- * 绑定同一个 `Models` 集合得到的默认模型流函数，主对话与独立课件子调用共用。
+ * 绑定同一个 `Models` 集合得到的默认模型流函数，由主对话 Agent 使用。
  * @param model 目标 Pi 模型
  * @param context Pi 1.x 归一化 transcript 上下文
  * @param options 可选流式调用参数

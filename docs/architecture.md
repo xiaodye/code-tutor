@@ -21,12 +21,12 @@
 WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 TypeScript Monorepo。它把三件事连在一起：
 
 - **苏格拉底式私教**：主对话 Agent 结合教材与交互课件的实时状态继续追问，不读取知识图谱。
-- **双向交互课件**：课件运行在隔离的 `iframe` 沙箱中，操作状态可以回流，运行时错误可以触发自修复。
+- **双向交互课件**：课件运行在隔离的 `iframe` 沙箱中，操作状态可以回流，运行时错误在课件旁展示为可复制诊断。
 - **可审查知识图谱（Beta，独立模块）**：概念节点保存前置依赖、证据链与 FSRS 记忆参数；图谱按用户隔离，不参与私教回合。
 
 可以把运行时分四个角色：
 
-> **主 Agent 负责教学对话，独立课件子 Agent 负责生成、迭代和修复课件，PostgreSQL 保存可恢复状态，Redis 承载事件流与队列，TanStack Start 负责页面与路由。**
+> **主 Agent 负责教学对话与课件读写（工具内校验），PostgreSQL 保存可恢复状态，Redis 承载事件流与队列，TanStack Start 负责页面与路由。**
 
 ![WarmTutor 系统架构](architecture/01-system-architecture.svg)
 
@@ -35,8 +35,8 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 几个贯穿全局的设计取舍：
 
 - **浏览器直连 Hono**：TanStack Start 只做 UI、路由和 SSR，`/api/*` 与 SSE 直接透传到独立 Hono 进程，不写 BFF，也不通过 TanStack Server Function 二次中转流式响应。
-- **主 Agent 与课件生成分离**：课件由独立 `@earendil-works/pi-agent-core` 课件子 Agent生成，主对话只收到 `labId`、标题、目标、状态等精简元数据。
-- **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照和自修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
+- **主 Agent 工具内课件写入与校验**：创建与更新课件由主 Agent 提交完整单文件 HTML，经确定性静态校验后保存；成功结果只向模型返回 `labId`、标题、目标、状态等精简元数据，已有源码按需读取。完整 HTML 只出现在当前回合的工具交互中，不进入后续普通教学回合的默认历史重建。
+- **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照与历史修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
 - **共享协议是前后端接口约定的唯一来源**：请求、响应、SSE 事件、TutorBridge 消息都定义在 `packages/shared`，前后端共用。
 - **数据库结构只有一个修改入口**：所有表定义位于 `schema.ts`，迁移经 `db:generate` 生成并随代码提交。
 
@@ -66,7 +66,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 1. **不写 BFF**：SSE 流必须直接连通 Hono 和浏览器。
 2. **浏览器专有组件只在客户端挂载**：`iframe` 沙箱、React Flow、Mermaid 等避免在 SSR 阶段渲染。
-3. **独立课件子 Agent 防上下文污染**：完整 HTML 不写入主对话历史。
+3. **主 Agent 工具内课件写入与校验**：完整 HTML 只出现在当前回合的工具交互与按需读取结果中，不进入后续普通教学回合的默认历史重建。
 4. **数据库结构只改 [`schema.ts`](../apps/server/src/db/schema.ts)**：变更必须伴随生成迁移，禁止启动时手写 DDL。
 5. **权限隔离依赖用户归属与登录校验**：会话、回合、课件查询按 `userId` 校验；知识图谱由 `concept_nodes.user_id` 归属，`/api/memory/*` 统一挂载 `requireAuth`，跨用户访问按不存在处理。接口层仍需各自挂载鉴权中间件。
 
@@ -99,7 +99,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 ### 主链关系
 
 - 一个用户有多个会话；一个会话有多个回合、多个交互课件，但只有一份活教材。
-- 一个课件记录归属会话，保留生成它的回合、完整 HTML、状态与自动修复计数。
+- 一个课件记录归属会话，保留生成它的回合、完整 HTML、状态与历史自动修复计数（兼容字段）。
 - 一个回合可以关联一个课件，并保存当时的画布快照与选中的教材段落。
 - 概念节点之间通过 `concept_edges` 形成有向无环图；节点与 `learning_evidences` 是一对多。
 - 概念节点属于用户，`(user_id, slug)` 在同一用户内唯一；每个用户首次读取图谱时按用户自动写入演示种子，互不影响。证据与依赖边通过概念节点继承所有权，所有读取和写入都带当前用户过滤。
@@ -131,7 +131,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 | 模型配置 | `GET` / `PUT` / `DELETE /api/model-config` | 每个用户一份；仅支持 OpenAI、Anthropic、Google、DeepSeek 四种 Provider，首次配置或切换 Provider 均要求 API Key；API Key 用 AES-256-GCM 加密存储，接口只回传脱敏信息 |
 | 会话 | `GET` / `POST /api/sessions`；`GET` / `PATCH` / `DELETE /api/sessions/:id` | 会话列表、详情、标题/当前课件更新、删除 |
 | 对话 | `POST /api/sessions/:id/turns`；`GET /api/turns/:turnId/stream`；`POST /api/turns/:turnId/abort` | 发起回合返回 SSE；支持断线重连与中断 |
-| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照、重新生成、自修复 |
+| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot` | 读取已保存课件、静默同步画布快照；课件创建与修订由主 Agent 回合中的工具完成 |
 | 记忆（Beta） | `GET /api/memory/graph`；`POST /api/memory/nodes`、`edges`；`PATCH /api/memory/nodes/:id` | 独立模块；全部需要登录且只操作当前用户图谱；图谱读取、节点/边写入、掌握度/备注手动修正 |
 | 健康检查 | `GET /api/health` | PostgreSQL/Redis 健康检查（无需登录） |
 
@@ -149,10 +149,10 @@ Last-Event-ID: <redis-stream-id>
 - 生命周期：`turn_started`、`turn_completed`、`turn_aborted`、`error`
 - 文本流：`thinking_delta`、`text_delta`
 - 工具与调研：`tool_start`、`tool_end`、`research_step`
-- 活教材：`lesson_stream_delta`、`lesson_updated`、`lesson_change_card`
-- 课件：`lab_placeholder_created`、`lab_generated`、`lab_updated`、`lab_healing_status`、`lab_healed`
+- 活教材：`lesson_updated`、`lesson_change_card`
+- 课件：`lab_generated`、`lab_updated`
 
-路由实现见 [`routes/sessions.ts`](../apps/server/src/routes/sessions.ts) 和 [`routes/labs.ts`](../apps/server/src/routes/labs.ts)。`/heal` 在客户端带 `Accept: text/event-stream` 时返回 SSE，否则返回普通 JSON。
+路由实现见 [`routes/sessions.ts`](../apps/server/src/routes/sessions.ts) 和 [`routes/labs.ts`](../apps/server/src/routes/labs.ts)。
 
 ### 两个容易忽略的点
 
@@ -178,15 +178,15 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 2. 写入一条 `user` 或 `milestone` 回合，再写入一条 `assistant` 且 `status=streaming` 的回合。
 3. 创建活跃回合句柄，HTTP 路由立即挂接 SSE。
 4. [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) 通过单一 `for await` 循环消费 [`runTutorAgent`](../apps/server/src/agent/tutor-agent.ts) 对外暴露的 `AsyncGenerator<TutorSsePayload>`，在全链路唯一一处完成状态归并与写入 Redis Stream。
-5. 收尾时主 Agent 等待同一回合启动的后台课件任务，再产出 `turn_completed` / `turn_aborted` / `error`；`tutor.service.ts` 同步将最终正文、思考、工具调用、调研步骤、变更卡和课件 ID 写入 `learning_turns` 并释放活跃句柄。
+5. 工具调用（活教材/课件写入、检索等）都在本回合内同步执行并返回结果；主 Agent 结束后产出 `turn_completed` / `turn_aborted` / `error`，`tutor.service.ts` 同步将最终正文、思考、工具调用、调研步骤、变更卡和课件 ID 写入 `learning_turns` 并释放活跃句柄。
 
-中断由 `POST /api/turns/:turnId/abort` 触发，会取消底层 Agent 与独立子调用，并把已生成内容以 `aborted` 状态保存。
+中断由 `POST /api/turns/:turnId/abort` 触发，会取消底层 Agent 与同回合工具执行，并把已生成内容以 `aborted` 状态保存。
 
 ### 内层：Pi Agent 子系统与工具循环
 
 服务端全部 AI 编排资产收拢在 [`apps/server/src/agent/`](../apps/server/src/agent/index.ts) 子系统内，采用「三子目录（`model/`、`prompts/`、`tools/`）+ 顶层编排」的扁平分层，并通过 [`agent/index.ts`](../apps/server/src/agent/index.ts) 统一暴露对外门面。`agent/` 子系统保持严格单向依赖，内部零反向导入 Redis SSE 总线、HTTP 路由或数据库底层客户端。
 
-主 Agent 是单个 `@earendil-works/pi-agent-core` 的 `Agent`，在 [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts) 中装配原生 `AgentTool` 并在唯一一处订阅 `AgentEvent`，统一收口活教材增量流追踪器（[`agent/lesson-stream-tracker.ts`](../apps/server/src/agent/lesson-stream-tracker.ts)）的补尾与后台异步课件任务，对外仅暴露单一 `AsyncGenerator<TutorSsePayload>`。
+主 Agent 是单个 `@earendil-works/pi-agent-core` 的 `Agent`，在 [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts) 中装配原生 `AgentTool` 并在唯一一处订阅 `AgentEvent`，统一收口工具事件映射（活教材仅在完整章节保存成功后通过 `lesson_updated` 广播），对外仅暴露单一 `AsyncGenerator<TutorSsePayload>`。
 
 模型调用统一经由 [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) 内的进程级 `@earendil-works/pi-ai` `Models` 集合：只注册 OpenAI、Anthropic、Google、DeepSeek 四个 Provider，模型目录、Provider 协议、鉴权解析与流式调度由 Pi 负责；同模块提供 `resolvePiModel`（内置目录命中时复用元数据，目录外使用产品回退元数据，并保留有效的 DeepSeek 别名语义）、`resolvePiApiKey` 与未完成停止原因判定 `isIncompletePiStopReason`。每个模型请求都显式注入当前用户解密后的 API Key，不解析服务器环境变量作为用户 Key。所有系统提示词 Markdown 与模板展开逻辑集中于 [`agent/prompts/`](../apps/server/src/agent/prompts/index.ts)（构建时同步复制至 `dist/agent/prompts/`）。
 
@@ -196,8 +196,8 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 | 类别 | 工具 | 执行与重放声明 | 作用 |
 | :--- | :--- | :--- | :--- |
-| 活教材 | `create_living_textbook`、`patch_living_textbook` | `sequential` / `never` | 首轮生成完整多章节教材；按 `sectionId` 局部修改 |
-| 交互课件 | `generate_interactive_lab`、`create_interactive_lab`、`update_interactive_lab` | `sequential` / `never` | 直接生成课件、在章节中新增课件占位、原地迭代课件 |
+| 活教材 | `create_living_textbook`、`patch_living_textbook` | `sequential` / `never` | 保存一章或一批完整章节；按 `sectionId` 局部修改 |
+| 交互课件 | `create_interactive_lab`、`read_interactive_lab`、`update_interactive_lab` | 写工具 `sequential` / `never`；读工具 `parallel` / `safe` | 主 Agent 提交完整 HTML 创建或原地更新（工具内静态校验）；按 ID 读取当前会话已保存源码 |
 | 调研 | `web_search`、`fetch_webpage` | `parallel` / `safe` | 通过 SearXNG 检索，抓取并清洗公网网页正文 |
 
 工具条件装配见 [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts)，主对话事件循环见 [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts)。
@@ -208,32 +208,29 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 - 最新课件画布快照、当前会话已挂载的课件摘要；
 - 里程碑事件；
-- 当前教材大纲；用户划词或明确提到章节时，按需注入对应章节全文；
-- 用户消息里的参考链接；
+- 当前教材大纲；工作台明确提供的当前章节或划词引用章节注入对应正文（不扫描用户文本中的章节名或 ID）；
 - 划词引用的原文、章节坐标与意图。
 
-这些内容只存在于当次 LLM 请求里，不会污染持久化的回合正文。私教回合不读取知识图谱，这些上下文也不包含图谱节点；图谱是独立的 Beta 模块。实现见 [`agent/context.ts:94`](../apps/server/src/agent/context.ts#L94)。
+用户消息中的标题、ID 与 URL 原样交给模型，不再重复抽取或拼接链接；需要研读网页时由模型调用 `web_search` / `fetch_webpage`。
 
-### 课件独立子管线
+这些内容只存在于当次 LLM 请求里，不会污染持久化的回合正文。私教回合不读取知识图谱，这些上下文也不包含图谱节点；图谱是独立的 Beta 模块。实现见 [`agent/context.ts`](../apps/server/src/agent/context.ts)。
 
-教材正文和课件 HTML 都很大，不能每轮都放进主对话历史。课件的提示词组装、独立 `@earendil-works/pi-agent-core` 课件子 Agent（专用提示词、空工具列表和独立任务消息，与主 Agent 共用运行入口、`Models` 和模型流接缝）、HTML 强校验与失败定向重试封装在独立子 Agent [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) 中；[`lab.service.ts`](../apps/server/src/services/lab.service.ts) 只负责数据库持久化、状态机流转与 `maxRepairs` 自动修复熔断协调：
+### 课件读写与校验
+
+创建和更新课件由主 Agent 通过工具完成。`create_interactive_lab` 与 `update_interactive_lab` 接收完整单文件 HTML，调用同一个确定性校验器 [`lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts)，通过后才写入 PostgreSQL 并发布 `lab_generated` / `lab_updated`；失败时把诊断作为工具错误返回给主 Agent，由同一轮修正后重提，未通过的候选不落库，修订失败保留已保存版本。
+
+跨轮修改时，主 Agent 先调用 `read_interactive_lab` 按 ID 读取当前会话内已保存的源码与元数据；读取与写入都校验会话归属。完整 HTML 只在当前回合的工具交互中出现，后续普通教学回合只带精简课件元数据。
 
 ```text
-需求 prompt
-  → 独立 prompt / 模型调用
-  → 严格 HTML 校验
-  → 通过：写库为 ready，发布 lab_generated / lab_updated
-  → 失败：携带错误清单定向重试一次
-  → 仍失败：写为 failed，html 留空，等待用户重新生成
+主 Agent 提交完整 HTML（创建 / 更新工具）
+  → 确定性 HTML 静态校验
+  → 通过：写入 PostgreSQL，发布 lab_generated / lab_updated
+  → 失败：工具返回诊断且不写入，主 Agent 同一轮修正后重提
 ```
 
-校验包括：输出不得处于 `length`、`pending`、`deferred` 等未完成结束原因、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab-subagent.ts:136`](../apps/server/src/agent/lab-subagent.ts#L136)、[`lab-html-validator.ts:144`](../apps/server/src/agent/lab-html-validator.ts#L144) 与 [`run-agent.ts`](../apps/server/src/agent/model/run-agent.ts)。
+校验包括：完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。
 
-### “异步”的准确边界
-
-`create_interactive_lab` 会先写一条 `generating` 占位记录，马上把精简元数据返回给主 Agent，课件服务立即启动后台子 Agent 生成。但主回合在结束前会等待这些后台任务完成。
-
-因此这里的“异步”是**不让课件生成阻塞模型的工具循环**，不是脱离当前回合生命周期的任务；中止当前回合会级联取消它启动的课件子调用。
+工作台「重新生成」已转为显式的主 Agent 对话重做请求，由主 Agent 读取保存的教学要求并调用更新工具原地重做；旧独立重新生成与自修复执行链已退役，课件写入统一由主 Agent 工具完成。
 
 ### SSE 与持久化
 
@@ -248,7 +245,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 - **TanStack Start / Router**：SSR 首屏、文件路由、工作台与记忆图谱页面。
 - **TanStack Query**：会话列表、模型配置等服务器状态。
-- **Zustand**：消息、舞台模式、当前课件、自愈状态与桥接观测快照等本地运行时状态。
+- **Zustand**：消息、舞台模式、当前课件、运行时诊断与桥接观测快照等本地运行时状态。
 - **WorkbenchProvider**：网络请求、SSE 消费、用户动作编排与会话现场复位。
 - **内置 Demo**：6 套免登录、免 API Key 的示例由本地 HTML 与本地引导回复运行，不调用真实模型。
 
@@ -281,21 +278,19 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | :--- | :--- | :--- |
 | 静默状态 | `syncState(snapshot, reason)` | 250ms 防抖，更新状态并 `PATCH /labs/:id/snapshot`，不触发 LLM |
 | 主动里程碑 | `emitMilestone(kind, summary, snapshot)` | 实时个人会话中创建带 milestone 的回合，触发私教点拨 |
-| 运行时错误 | 注入的 `error` / `unhandledrejection` 监听 | 触发自修复流程 |
+| 运行时错误 | 注入的 `error` / `unhandledrejection` 监听 | 记录并展示当前课件的运行时诊断（不自动发起对话或修复） |
 | 主题 | `onThemeChange(listener)` | 宿主通过 `theme_change` 消息推送，热切换不重载 `iframe` |
 
 `syncState` 的高频调用只保存状态，不发送对话消息；下一次用户提问时，前端会把最新快照放进请求，后端也会在请求没有快照时回退到数据库中的课件快照。`emitMilestone` 才会真正唤醒主 Agent，见 [`workbench-provider.tsx:1104`](../apps/web/src/state/workbench-provider.tsx#L1104)。
 
-### Self-Healing 自修复
+### 运行时报错与对话修复入口
 
-1. `iframe` 捕获异常，向宿主发送 `runtime_error`。
-2. 宿主调用 `POST /api/labs/:id/heal`，后端读取该课件与当前已保存的 HTML。
-3. 后端写入 `repair_count + 1`、`status=healing`，用独立子调用、原始教学目标、当前 HTML 与错误堆栈修复。
-4. 修复结果同样经过 HTML 强校验和一次定向重试。
-5. 成功则写回 `html`、`status=ready`，通过 SSE 发送 `lab_healed`；前端替换课件并重建 `iframe`。
-6. 失败则保留已知可用 HTML，标记 `failed`，由用户手动重试或重新生成。
+1. `iframe` 通过 `window` 的 `error` 与 `unhandledrejection` 捕获异常，向宿主发送 `runtime_error`。
+2. 宿主按课件与当前渲染版本记录最近一次诊断，在课件旁以纯文本展示标题、可选中的错误消息、可用的行列号，堆栈默认折叠。异常出现、展开堆栈与复制都不会发起模型回合、自动修复请求或课件写入。
+3. 学习者可一键复制标题、消息、行列号与堆栈，或手动选中文本，再粘贴到私教对话并补充复现步骤和预期结果。只有学习者发送消息后才进入主 Agent 的 HTTP/SSE 对话回合，由主 Agent 读取并更新课件。
+4. 新版课件通过 `lab_updated` 事件到达后替换 `iframe` 并清除旧版诊断；切换课件时显示与该课件、该渲染版本对应的诊断。
 
-自动修复最多 2 次。手动重试不会绕过 HTML 校验，但会绕过自动熔断检查；重新生成成功后将修复计数重置为 0。核心实现见 [`lab.service.ts:325`](../apps/server/src/services/lab.service.ts#L325)、[`lab-subagent.ts:237`](../apps/server/src/agent/lab-subagent.ts#L237) 与 [`workbench-provider.tsx:1172`](../apps/web/src/state/workbench-provider.tsx#L1172)。
+核心实现见 [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx)、[`LearningStage.tsx`](../apps/web/src/components/LearningStage.tsx) 与 [`runtime-diagnostic.ts`](../apps/web/src/sandbox/runtime-diagnostic.ts)。
 
 ### 主题与 CSS 变量
 
@@ -318,7 +313,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 当前代码中的对应关系：
 
-- **诊断与实验**：主 Agent 生成活教材与交互课件；课件通过 `syncState` 回流操作状态，通过 `emitMilestone` 主动触发点拨；错误触发自修复。
+- **诊断与实验**：主 Agent 生成活教材与交互课件；课件通过 `syncState` 回流操作状态，通过 `emitMilestone` 主动触发点拨；错误在课件旁显示为可复制诊断，由学习者决定何时通过对话请求修复。
 - **记忆读取与修正（Beta）**：React Flow 展示概念图谱、掌握度、FSRS 可提取性和证据链；用户可手动修改掌握度或备注，后端同一事务写入证据并更新 FSRS。该模块与私教回合无耦合，图谱 API 需要登录并按用户隔离。
 - **图谱与教学解耦**：私教回合不读取图谱，prompt 不注入概念或薄弱项；教学回合结束后也不会自动写入图谱。图谱是独立的 Beta 模块，不是主教学链路的必经步骤。
 - **复习调度**：到期或薄弱的节点会计入左侧图谱入口的角标；用户可从节点回跳来源教材，或开启针对性复习会话。手动掌握度修改会更新 `next_review_at`。
@@ -343,14 +338,11 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 主对话 Agent 与单一事件流 | [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts) |
 | 历史投影与动态上下文注入 | [`agent/context.ts`](../apps/server/src/agent/context.ts) |
 | 原生 Pi 工具装配与单工具工厂 | [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts) |
-| 活教材流式增量追踪 | [`agent/lesson-stream-tracker.ts`](../apps/server/src/agent/lesson-stream-tracker.ts) |
-| 独立课件子 Agent 管线 | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
 | HTML 强校验 | [`agent/lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts) |
 | Pi 1.x 模型运行时与配置适配 | [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) |
-| 主 Agent 与子 Agent 共用入口 | [`agent/model/run-agent.ts`](../apps/server/src/agent/model/run-agent.ts) |
 | 提示词资产与模板展开 | [`agent/prompts/index.ts`](../apps/server/src/agent/prompts/index.ts) |
 | 私教回合生命周期与 SSE 归并 | [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) |
-| 课件持久化、状态机与自愈熔断 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
+| 课件持久化、会话内读取与快照 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
 | SSE 事件总线 | [`sse-bus.ts`](../apps/server/src/redis/sse-bus.ts) |
 | 记忆图谱仓储与 DAG | [`memory.repository.ts`](../apps/server/src/repositories/memory.repository.ts) |
 | 工作台状态与网络编排 | [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx) |

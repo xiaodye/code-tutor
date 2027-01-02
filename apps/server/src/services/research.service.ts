@@ -97,36 +97,6 @@ function isLowQualityDomain(domain: string): boolean {
   return false;
 }
 
-const URL_IN_TEXT_RE =
-  /https?:\/\/[^\s<>"'`\])，。；：！？、（）【】\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]+/gi;
-
-/**
- * 从用户消息文本中提取去重后的 HTTP/HTTPS URL 列表，供私教直接研读用户贴入的参考资料。
- * @param text 用户输入的原始消息文本
- * @returns
- */
-export function extractUrlsFromText(text: string): string[] {
-  const matches = text.match(URL_IN_TEXT_RE) ?? [];
-  const seen = new Set<string>();
-  const urls: string[] = [];
-  for (const raw of matches) {
-    const cleaned = raw.replace(/[.,;:!?。，；：！？]+$/, '');
-    try {
-      const parsed = new URL(cleaned);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        const href = parsed.toString();
-        if (!seen.has(href)) {
-          seen.add(href);
-          urls.push(href);
-        }
-      }
-    } catch {
-      // 忽略无法解析的 URL 片段
-    }
-  }
-  return urls;
-}
-
 /**
  * 判断 IPv4 地址是否属于回环、链路本地、私网、CGNAT 或保留网段。
  * @param ip IPv4 地址字符串

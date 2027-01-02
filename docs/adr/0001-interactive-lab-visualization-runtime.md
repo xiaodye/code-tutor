@@ -26,16 +26,16 @@
 
 ### 交互课件的运行方式
 
-- 课件由独立的 `@earendil-works/pi-agent-core` 课件子 Agent生成一份完整单文件 HTML，注入 iframe 的 `srcDoc` 运行，仅授予 `allow-scripts`（不透明源）。React 只在宿主应用里，课件 iframe 内没有 React。
+- 课件由主 Agent 通过课件读写工具提交一份完整单文件 HTML（工具内确定性静态校验通过后才保存，已有源码按需读取），注入 iframe 的 `srcDoc` 运行，仅授予 `allow-scripts`（不透明源）。React 只在宿主应用里，课件 iframe 内没有 React。
 - 宿主在 `srcDoc` 头部注入：
   - 主题 CSS 变量（`--ct-*`）与 Design Kit 样式；
   - KaTeX、Mermaid、Chart.js；
   - 仅当内联脚本/事件处理器中出现 `THREE` 时才注入 Three.js。
 - 课件通过 `window.TutorBridge` 回传状态、里程碑，并订阅主题变化；宿主负责最终校验与写入数据库。
 - 校验器禁止 `http://`、`https://`、协议相对的 `<script src>` / `<link href>` 以及内联脚本中的外部 ESM 静态/动态导入。**离线、无 CDN 是现有沙箱的硬约束**，不是临时限制。
-- 运行时错误由 `window` 的 `error` 与 `unhandledrejection` 捕获并触发自修复（有次数上限）。**`console.warn/error` 不会触发自修复**，这一点在评估 ECharts 等“错误时倾向于警告并局部不渲染”的库时很关键。
+- 运行时错误由 `window` 的 `error` 与 `unhandledrejection` 捕获，并在课件旁展示可复制的诊断（标题、消息、可用行列号、默认折叠的堆栈）；宿主不会自动发起模型回合或修复，学习者自行决定何时把诊断带回私教对话请求修复。**`console.warn/error` 不会进入这套诊断**，这一点在评估 ECharts 等“错误时倾向于警告并局部不渲染”的库时很关键。
 
-关键实现：[build-srcdoc.ts](../../apps/web/src/sandbox/build-srcdoc.ts)、[SandboxFrame.tsx](../../apps/web/src/sandbox/SandboxFrame.tsx)、[lab-html-validator.ts](../../apps/server/src/agent/lab-html-validator.ts)、[lab-subagent.ts](../../apps/server/src/agent/lab-subagent.ts)、[lab.service.ts](../../apps/server/src/services/lab.service.ts)。
+关键实现：[build-srcdoc.ts](../../apps/web/src/sandbox/build-srcdoc.ts)、[SandboxFrame.tsx](../../apps/web/src/sandbox/SandboxFrame.tsx)、[lab-html-validator.ts](../../apps/server/src/agent/lab-html-validator.ts)、[lab.service.ts](../../apps/server/src/services/lab.service.ts)。
 
 ### Chart.js 目前怎么用
 
@@ -87,7 +87,7 @@ Konva 的真实收益集中在**交互对象**：命中检测、拖拽、选中�
 - JSX + Babel Standalone 约 3 MB（gzip 约 643 KB），每个 iframe 都要现场编译；且 `<script type="text/babel">` 不在现有 `vm.Script` 语法预检范围内，编译错误只能运行时暴露。不推荐。
 - 若自托管，React 18 + ReactDOM 约 138 KB（gzip 约 46 KB）；Preact + hooks 约 14 KB（gzip 约 5 KB），htm 另约 1 KB，是更轻但模型熟悉度稍低的替代。
 
-React 不会帮助 Canvas / Three 的每帧绘制，也不能消除算法与教学逻辑错误。它能帮助的是**UI 状态与多面板组合**，但会引入新的典型错误：条件调用 hooks、stale closure、effect 依赖、卸载清理、canvas/Three 初始化时序；生产版 React 的压缩错误码与堆栈也不利于现有的自修复链路。对目前大量“滑块 + Canvas 曲线”的课件，React 版本通常比原生 DOM 版本更长、出错方式更多。
+React 不会帮助 Canvas / Three 的每帧绘制，也不能消除算法与教学逻辑错误。它能帮助的是**UI 状态与多面板组合**，但会引入新的典型错误：条件调用 hooks、stale closure、effect 依赖、卸载清理、canvas/Three 初始化时序；生产版 React 的压缩错误码与堆栈也不利于学习者复制诊断与后续对话修复链路。对目前大量“滑块 + Canvas 曲线”的课件，React 版本通常比原生 DOM 版本更长、出错方式更多。
 
 **建议**：不默认切换到 React。只有当 UI 型课件（多步骤测验、复杂参数面板、表单/结果视图）的失败数据明显集中在手写 DOM 状态同步时，才评估自托管 React 18 UMD + htm（或更轻的 Preact）并以 ErrorBoundary、统一引擎/UI 分离模板和对照实验为前提。
 
@@ -127,7 +127,7 @@ DeepTutor 的 Chart.js 稳定性并非来自 Chart.js 本身，而来自：
 
 #### 结论
 
-- **ECharts** 是“复杂图表”场景唯一值得作为按需第二图表库的候选：热力图、缩放/框选、多坐标轴、标注、关系/时间轴等能力明显强于 Chart.js；声明式 `option` + `setOption` 也可能让复杂图表的代码更短。但它有更大的配置面、v5→v6 的默认行为变化，以及“警告但不抛错”的静默失败问题（现有自修复监听不到）。若引入，必须固定 6.x 具体版本、离线托管、写出标准写法，并补充对 `console.error` 的过滤采集或渲染结果检测。
+- **ECharts** 是“复杂图表”场景唯一值得作为按需第二图表库的候选：热力图、缩放/框选、多坐标轴、标注、关系/时间轴等能力明显强于 Chart.js；声明式 `option` + `setOption` 也可能让复杂图表的代码更短。但它有更大的配置面、v5→v6 的默认行为变化，以及“警告但不抛错”的静默失败问题（现有运行时错误监听不到）。若引入，必须固定 6.x 具体版本、离线托管、写出标准写法，并补充对 `console.error` 的过滤采集或渲染结果检测。
 - **AntV G2 v5** 不作为默认推荐：API 版本演进带来的混用风险高于它的稳定性收益。G2Plot 不应新引入（基于 G2 4.x，官方指向 Ant Design Charts，而后者偏 React 生态）。G6 只在明确的图编辑/网络图课件成为一类需求时单独评估。
 - **uPlot** 只在纯高频时序曲线场景有价值，不作为通用图表库。Plotly 体积不可接受。D3 适合自定义 SVG/数据可视化，但不是“更稳的图表库”，应作为特定需求的按需选项。
 
@@ -154,7 +154,7 @@ DeepTutor 的 Chart.js 稳定性并非来自 Chart.js 本身，而来自：
 
 | 方案 | 当前决定 | 重新评估的触发条件 |
 |---|---|---|
-| Konva | 暂不引入 | `interactive_labs` 的错误/自修复数据显示拖拽、命中、变换类问题高频；或拖拽型课件需求成为主线 |
+| Konva | 暂不引入 | `interactive_labs` 的运行时错误数据显示拖拽、命中、变换类问题高频；或拖拽型课件需求成为主线 |
 | React via CDN / React+htm | 暂不引入；不允许 CDN | UI 型课件失败集中在复杂状态与 DOM 同步；以自托管运行时完成对照验证 |
 | Chart.js JSON + 宿主渲染 | 暂不作为主路径，优先薄包装层 | 纯展示型图表占比高，且需要更严格的确定性校验 |
 | ECharts | 暂不引入 | 出现 Chart.js 明显吃力的复杂图表类型，且对照数据证明生成更稳、代码更短 |
@@ -188,7 +188,7 @@ DeepTutor 的 Chart.js 稳定性并非来自 Chart.js 本身，而来自：
 每组多次采样，至少统计：
 
 - 首次 HTML/配置校验通过率与输出长度（含截断率）；
-- 运行时错误率与自修复触发率、修复成功率；
+- 运行时错误出现率、诊断复制率与用户发起修复的成功率；
 - 静默渲染失败（`console.warn/error`、画布空白、图表局部缺失）的比例；
 - 交互正确性、`TutorBridge` 状态回流与主题切换的一致性；
 - 视觉可读性与教学表达质量。

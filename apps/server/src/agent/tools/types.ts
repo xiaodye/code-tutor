@@ -4,14 +4,12 @@ import type {
   LessonChangeKind,
   LessonCitation,
   LessonDocument,
-  ModelConfig,
   ResearchStepRecord,
 } from '@warm-tutor/shared';
 import { num, obj, opt, str, type Properties } from '@earendil-works/pi-schema';
 import type { LessonRepository } from '../../repositories/lesson.repository.js';
 import type { LabService } from '../../services/lab.service.js';
 import type { ResearchService } from '../../services/research.service.js';
-import type { FinalLessonStreamPayload } from '../lesson-stream-tracker.js';
 
 /** 私教工具执行所需的精简领域依赖上下文（不含任何 SSE 总线或可变状态累加器） */
 export interface TutorToolContext {
@@ -19,28 +17,12 @@ export interface TutorToolContext {
   sessionId: string;
   /** 当前助手回合主键（UUID） */
   turnId: string;
-  /** 后端解密后的用户模型配置 */
-  modelConfig: ModelConfig;
-  /** 读取当前会话最新活跃交互课件 UUID 的只读访问器 */
-  getActiveLabId: () => string | null;
-  /** 交互课件持久化与独立子管线服务 */
+  /** 交互课件持久化服务（读写、快照同步与会话归属校验） */
   labService: LabService;
-  /** 随回合取消后台课件生成 */
-  turnSignal?: AbortSignal;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
   /** 可选自主联网调研服务 */
   researchService?: ResearchService;
-}
-
-/** 已启动的后台课件任务与事件元数据 */
-export interface TutorBackgroundLabSpec extends Awaited<
-  ReturnType<LabService['startBackgroundLab']>
-> {
-  /** 生成就绪后构建变更定位卡 ID 时使用的后缀标识 */
-  cardIdSuffix: string;
-  /** 后台课件生成就绪后展示在变更定位卡中的摘要文案 */
-  readySummary: string;
 }
 
 /** 活教材创建或局部修订完成后回传给主 Agent 的结构化变更载荷 */
@@ -55,7 +37,7 @@ export interface TutorToolLessonUpdate {
   summary: string;
 }
 
-/** 交互课件原地增量更新后回传给主 Agent 的结构化变更载荷 */
+/** 交互课件原地更新后回传给主 Agent 的结构化变更载荷 */
 export interface TutorToolLabUpdate {
   /** 更新后的完整交互课件实体 */
   lab: InteractiveLab;
@@ -72,12 +54,8 @@ export interface TutorToolDetails {
   summary?: string;
   /** 同步生成的交互课件实体（触发 `lab_generated` 事件） */
   lab?: InteractiveLab;
-  /** 原地增量更新后的交互课件与摘要（触发 `lab_updated` 事件） */
+  /** 原地更新后的交互课件与摘要（触发 `lab_updated` 事件） */
   labUpdated?: TutorToolLabUpdate;
-  /** 课件服务已启动的生成任务，供主 Agent 转发占位和生成结果 */
-  backgroundLab?: TutorBackgroundLabSpec;
-  /** 活教材完整入参载荷（供主 Agent 经 `lessonStreamTracker.flushFinal` 补发剩余流式尾部） */
-  lessonStreamFinal?: FinalLessonStreamPayload;
   /** 活教材持久化变更结果（触发 `lesson_updated` 事件） */
   lessonUpdate?: TutorToolLessonUpdate;
   /** 对话流内渲染的可点击变更定位卡（触发 `lesson_change_card` 事件） */

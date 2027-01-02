@@ -1,5 +1,5 @@
 import { buildInitialMessages, buildLiveWelcomeMessages } from '../workbench-messages';
-import { INITIAL_BRIDGE, INITIAL_HEALING } from './defaults';
+import { INITIAL_BRIDGE } from './defaults';
 import type { ResetActions, WorkbenchDataState, WorkbenchSliceCreator } from './types';
 
 /**
@@ -19,7 +19,7 @@ export const createResetSlice: WorkbenchSliceCreator<ResetActions> = (set) => ({
       pendingScrollSectionId: null,
       stageMode: 'reading',
       lessonTocOpen: false,
-      healing: INITIAL_HEALING,
+      labRuntimeErrors: {},
       regeneratingLabId: null,
       bridge: INITIAL_BRIDGE,
       lastAutoSwitchedLabId: null,

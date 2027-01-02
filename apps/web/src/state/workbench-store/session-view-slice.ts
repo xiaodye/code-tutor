@@ -1,6 +1,6 @@
 import { useLayoutStore } from '../layout-store';
 import { buildInitialMessages } from '../workbench-messages';
-import { INITIAL_BRIDGE, INITIAL_HEALING } from './defaults';
+import { INITIAL_BRIDGE } from './defaults';
 import type { SessionViewActions, SessionViewState, WorkbenchSliceCreator } from './types';
 
 /** 会话视图切片的状态与动作组合 */
@@ -59,7 +59,7 @@ export const createSessionViewSlice: WorkbenchSliceCreator<SessionViewSlice> = (
       stageMode: 'reading',
       lessonTocOpen: false,
       pendingScrollSectionId: null,
-      healing: INITIAL_HEALING,
+      labRuntimeErrors: {},
       bridge: INITIAL_BRIDGE,
       messages: buildInitialMessages(demo),
     }),

@@ -1,4 +1,3 @@
-import { runPiAgent } from './model/run-agent.js';
 import type { ModelConfig, TurnRecord, TutorSsePayload } from '@warm-tutor/shared';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import type { LabService } from '../services/lab.service.js';
@@ -8,17 +7,15 @@ import {
   hydrateHistoryToPiMessages,
   type TutorDynamicContext,
 } from './context.js';
-import { createLessonStreamTracker } from './lesson-stream-tracker.js';
+import { runPiAgent } from './model/run-agent.js';
 import { isIncompletePiStopReason, type PiStreamFnFactory } from './model/runtime.js';
 import { TUTOR_SYSTEM_PROMPT } from './prompts/index.js';
-import {
-  createTutorTools,
-  type TutorBackgroundLabSpec,
-  type TutorToolDetails,
-} from './tools/index.js';
+import { createTutorTools, type TutorToolDetails } from './tools/index.js';
 
 /** 运行单轮主私教 Agent 所需的完整领域上下文与外部依赖 */
 export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLesson'> {
+  /** 本轮用户提问或格式化后的里程碑提示文本 */
+  userContent: string;
   /** 目标学习会话主键（UUID） */
   sessionId: string;
   /** 当前助手回合主键（UUID） */
@@ -33,7 +30,7 @@ export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLe
   effectiveLabId: string | null;
   /** 按业务场景返回 Pi 1.x 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
-  /** 交互课件持久化与独立子管线服务 */
+  /** 交互课件持久化服务 */
   labService: LabService;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
@@ -43,11 +40,17 @@ export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLe
   signal?: AbortSignal;
 }
 
-/** 主 Agent 执行事件。终态的正文和思考由回合服务从增量归并。 */
+/** 主 Agent 执行事件；终态正文与思考由回合服务从增量归并，保证先持久化后发布。 */
 export type TutorAgentEvent =
   | Exclude<TutorSsePayload, { type: 'turn_completed' | 'turn_aborted' }>
-  | { /** Agent 正常结束。 */ type: 'turn_completed' }
-  | { /** Agent 已取消。 */ type: 'turn_aborted' };
+  | {
+      /** Agent 正常结束，由回合服务组装完整终态。 */
+      type: 'turn_completed';
+    }
+  | {
+      /** Agent 已取消，由回合服务携带已累计的部分文本组装终态。 */
+      type: 'turn_aborted';
+    };
 
 /**
  * 创建轻量单消费者异步事件队列，将推式回调与后台任务事件桥接为标准 `AsyncGenerator`。
@@ -92,8 +95,8 @@ function createAsyncEventQueue<T>() {
 /**
  * 运行主对话 Pi 1.x 私教 Agent，对外暴露单一 `AsyncGenerator<TutorAgentEvent>` 事件流：
  * - 装配原生 Pi 工具并在唯一一处订阅 `AgentEvent`；
- * - 收口活教材流式参数追踪与补尾、工具 `onUpdate` / `details` 映射与后台异步课件任务；
- * - 支持外部 `AbortSignal` 级联中止底层 `Agent` 与同回合派生的后台课件子调用。
+ * - 收口工具 `onUpdate` / `details` 映射（课件只由工具校验后写入，活教材只广播已保存章节）；
+ * - 支持外部 `AbortSignal` 级联中止底层 `Agent`。
  * @param input 回合上下文、模型配置、领域仓储与中止信号
  * @returns 结构化 SSE 事件异步生成器
  */
@@ -112,69 +115,14 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
     }
   }
 
-  let activeLabId: string | null = input.effectiveLabId;
-  const backgroundLabTasks: Array<Promise<void>> = [];
-  const lessonStreamTracker = createLessonStreamTracker();
-
   const tools = createTutorTools({
     sessionId: input.sessionId,
     turnId: input.turnId,
-    modelConfig: input.modelConfig,
-    getActiveLabId: () => activeLabId,
-    turnSignal: turnAbortController.signal,
     labService: input.labService,
     lessonRepo: input.lessonRepo,
     researchService: input.researchService,
   });
   const toolLabels = new Map(tools.map((tool) => [tool.name, tool.label]));
-
-  /**
-   * 推送占位课件创建事件并订阅已经启动的课件生成任务，把结果、变更定位卡或失败状态汇入同一事件流。
-   * @param toolCallId 触发占位创建的工具调用标识
-   * @param spec 占位课件与变更卡摘要规格
-   */
-  const forwardBackgroundLab = (toolCallId: string, spec: TutorBackgroundLabSpec) => {
-    const { placeholder } = spec;
-    activeLabId = placeholder.id;
-    if (!turnAbortController.signal.aborted) {
-      queue.push({
-        type: 'lab_placeholder_created',
-        lab: placeholder,
-      });
-    }
-
-    const task = spec.result.then((result) => {
-      if (turnAbortController.signal.aborted) return;
-      if (!result.ok) {
-        queue.push({
-          type: 'lab_healing_status',
-          labId: placeholder.id,
-          status: 'failed',
-          attempt: 0,
-          maxAttempts: placeholder.maxRepairs,
-          circuitBroken: false,
-          message: '交互式课件后台构建失败：' + result.error,
-        });
-        return;
-      }
-      const readyLab = result.lab;
-      activeLabId = readyLab.id;
-      queue.push({ type: 'lab_generated', lab: readyLab });
-      queue.push({
-        type: 'lesson_change_card',
-        card: {
-          cardId: ['card', toolCallId, spec.cardIdSuffix].join('-'),
-          targetType: 'lab',
-          sectionId: readyLab.sectionId,
-          labId: readyLab.id,
-          summary: spec.readySummary,
-          changeKind: 'created',
-        },
-      });
-    });
-
-    backgroundLabTasks.push(task);
-  };
 
   const producer = (async () => {
     let terminal: Extract<TutorAgentEvent, { type: 'turn_completed' | 'error' }> | undefined;
@@ -209,12 +157,11 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           messages: hydrateHistoryToPiMessages(input.historyTurns),
         },
         convertToLlm: createTutorConvertToLlm({
-          userContent: input.userContent,
+          currentLabId: input.effectiveLabId,
           latestSnapshot: input.latestSnapshot,
           historyLabsSummary: input.historyLabsSummary,
           sectionId: input.sectionId,
           milestone: input.milestone,
-          detectedUrls: input.detectedUrls,
           currentLesson,
           selectionQuote: input.selectionQuote,
         }),
@@ -231,25 +178,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
                 type: 'text_delta',
                 delta: inner.delta,
               });
-            } else if (inner.type === 'toolcall_delta') {
-              // 流式参数解析阶段即时推送活教材章节增量，实现首轮边写边读体验
-              const block = inner.partial.content[inner.contentIndex];
-              if (
-                block &&
-                block.type === 'toolCall' &&
-                block.name === 'create_living_textbook' &&
-                block.arguments &&
-                typeof block.arguments === 'object'
-              ) {
-                const deltas = lessonStreamTracker.pushPartialArgs(block.arguments);
-                for (const delta of deltas) {
-                  if (turnAbortController.signal.aborted) break;
-                  queue.push({
-                    type: 'lesson_stream_delta',
-                    delta,
-                  });
-                }
-              }
             }
           } else if (event.type === 'tool_execution_start') {
             queue.push({
@@ -269,16 +197,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           } else if (event.type === 'tool_execution_end') {
             const details = event.result?.details as TutorToolDetails | undefined;
             if (!event.isError && details) {
-              if (details.lessonStreamFinal) {
-                const remainingDeltas = lessonStreamTracker.flushFinal(details.lessonStreamFinal);
-                for (const delta of remainingDeltas) {
-                  if (turnAbortController.signal.aborted) break;
-                  queue.push({
-                    type: 'lesson_stream_delta',
-                    delta,
-                  });
-                }
-              }
               if (details.lessonUpdate) {
                 queue.push({
                   type: 'lesson_updated',
@@ -289,14 +207,12 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
                 });
               }
               if (details.lab) {
-                activeLabId = details.lab.id;
                 queue.push({
                   type: 'lab_generated',
                   lab: details.lab,
                 });
               }
               if (details.labUpdated) {
-                activeLabId = details.labUpdated.lab.id;
                 queue.push({
                   type: 'lab_updated',
                   lab: details.labUpdated.lab,
@@ -308,9 +224,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
                   type: 'lesson_change_card',
                   card: details.changeCard,
                 });
-              }
-              if (details.backgroundLab) {
-                forwardBackgroundLab(event.toolCallId, details.backgroundLab);
               }
               if (details.researchStep) {
                 queue.push({
@@ -354,8 +267,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         message: err instanceof Error ? err.message : String(err),
       };
     } finally {
-      // 收尾期间仍允许中止回合及其后台课件任务。
-      await Promise.allSettled(backgroundLabTasks);
       if (turnAbortController.signal.aborted) {
         queue.push({ type: 'turn_aborted' });
       } else if (terminal) {

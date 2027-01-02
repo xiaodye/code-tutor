@@ -41,10 +41,6 @@ export interface AppDependencies {
   corsOrigins?: string[];
   /** 可选按业务场景返回 Pi 1.x 原生 StreamFn 的工厂（测试注入 Fake，生产默认使用共享 Models 集合） */
   streamFnFactory?: PiStreamFnFactory;
-  /** 可选覆盖课件生成与原地修改单次超时（毫秒，默认 90000） */
-  labGenTimeoutMs?: number;
-  /** 可选覆盖课件单次自修复超时（毫秒） */
-  healTimeoutMs?: number;
   /** 自托管 SearXNG 基础地址 */
   searxngBaseUrl?: string;
   /** 可选联网调研最外层网络边界配置（测试注入本地 HTTP Stub / DNS Lookup） */
@@ -71,7 +67,7 @@ function resolveCorsOrigin(
 }
 
 /**
- * 组装完整的 WarmTutor 后端 Hono 应用（健康检查、认证、FSRS 图谱、Pi 流式私教与交互课件自修复路由）。
+ * 组装完整的 WarmTutor 后端 Hono 应用（健康检查、认证、FSRS 图谱、Pi 流式私教与课件持久化路由）。
  * @param deps 基础设施客户端与测试接缝配置
  * @returns
  */
@@ -131,13 +127,7 @@ export function createApp(deps: AppDependencies) {
   const sessionRepo = createSessionRepository(deps.database);
   const sseBus = createSseEventBus(deps.redis);
   const streamFnFactory: PiStreamFnFactory = deps.streamFnFactory ?? (() => defaultPiStreamFn);
-  const labService = createLabService({
-    sessionRepo,
-    modelConfigService,
-    streamFnFactory,
-    labGenTimeoutMs: deps.labGenTimeoutMs,
-    healTimeoutMs: deps.healTimeoutMs,
-  });
+  const labService = createLabService({ sessionRepo });
   const tutorService = createTutorService({
     sessionRepo,
     modelConfigService,

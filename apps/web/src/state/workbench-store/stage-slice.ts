@@ -1,5 +1,5 @@
 import { useLayoutStore } from '../layout-store';
-import { INITIAL_BRIDGE, INITIAL_HEALING } from './defaults';
+import { INITIAL_BRIDGE } from './defaults';
 import type { StageActions, StageState, WorkbenchSliceCreator } from './types';
 import { resolveUpdater } from './updater';
 
@@ -7,7 +7,7 @@ import { resolveUpdater } from './updater';
 export type StageSlice = StageState & StageActions;
 
 /**
- * 创建课件与教材切片：持有交互课件、活教材、自愈与桥接遥测。
+ * 创建课件与教材切片：持有交互课件、活教材、运行时诊断与桥接遥测。
  * @returns
  */
 export const createStageSlice: WorkbenchSliceCreator<StageSlice> = (set) => ({
@@ -16,7 +16,7 @@ export const createStageSlice: WorkbenchSliceCreator<StageSlice> = (set) => ({
   sessionLesson: null,
   recentLessonChange: null,
   lastAutoSwitchedLabId: null,
-  healing: INITIAL_HEALING,
+  labRuntimeErrors: {},
   regeneratingLabId: null,
   bridge: INITIAL_BRIDGE,
   setSessionLabs: (next) =>
@@ -25,7 +25,7 @@ export const createStageSlice: WorkbenchSliceCreator<StageSlice> = (set) => ({
     })),
   setActiveLabId: (labId) => set({ activeLabId: labId }),
   selectLab: (labId) => {
-    set({ activeLabId: labId, healing: INITIAL_HEALING });
+    set({ activeLabId: labId });
     if (labId) {
       set({ stageMode: 'lab' });
       useLayoutStore.getState().openStagePanel();
@@ -39,10 +39,18 @@ export const createStageSlice: WorkbenchSliceCreator<StageSlice> = (set) => ({
   clearRecentLessonChange: () => set({ recentLessonChange: null }),
   setLastAutoSwitchedLabId: (labId) => set({ lastAutoSwitchedLabId: labId }),
   clearAutoSwitchSignal: () => set({ lastAutoSwitchedLabId: null }),
-  setHealing: (next) =>
+  setLabRuntimeError: (diagnostic) =>
     set((state) => ({
-      healing: resolveUpdater(state.healing, next),
+      labRuntimeErrors: { ...state.labRuntimeErrors, [diagnostic.labId]: diagnostic },
     })),
+  clearLabRuntimeError: (labId) =>
+    set((state) => {
+      if (!(labId in state.labRuntimeErrors)) return state;
+      const next = { ...state.labRuntimeErrors };
+      delete next[labId];
+      return { labRuntimeErrors: next };
+    }),
+  clearAllLabRuntimeErrors: () => set({ labRuntimeErrors: {} }),
   setRegeneratingLabId: (labId) => set({ regeneratingLabId: labId }),
   setBridge: (next) =>
     set((state) => ({

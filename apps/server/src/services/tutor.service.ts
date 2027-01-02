@@ -18,7 +18,7 @@ import {
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
 import { ModelConfigError, type ModelConfigService } from './model-config.service.js';
-import { extractUrlsFromText, type ResearchService } from './research.service.js';
+import type { ResearchService } from './research.service.js';
 
 /** 当目标回合不存在或不属于当前用户时抛出。 */
 export class TurnNotFoundError extends Error {
@@ -42,7 +42,7 @@ export interface TutorServiceDependencies {
   modelConfigService: ModelConfigService;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
-  /** 独立课件生成与自修复服务 */
+  /** 交互课件持久化服务 */
   labService: LabService;
   /** 可选自主联网调研服务（SearXNG 搜索 + SSRF 安全网页抓取） */
   researchService?: ResearchService;
@@ -176,7 +176,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
         sectionId: input.sectionId,
         milestone: input.milestone,
         selectionQuote: input.selectionQuote,
-        detectedUrls: extractUrlsFromText(ctx.userContent),
         streamFnFactory: deps.streamFnFactory,
         labService: deps.labService,
         lessonRepo: deps.lessonRepo,
@@ -205,11 +204,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           }
         } else if (payload.type === 'lesson_change_card') {
           changeCards.push(payload.card);
-        } else if (
-          payload.type === 'lab_placeholder_created' ||
-          payload.type === 'lab_generated' ||
-          payload.type === 'lab_updated'
-        ) {
+        } else if (payload.type === 'lab_generated' || payload.type === 'lab_updated') {
           latestLabId = payload.lab.id;
         } else if (payload.type === 'turn_completed') {
           terminal = {
@@ -344,7 +339,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
     },
 
     /**
-     * 优雅中断正在运行的私教回合，立即取消底层 Pi Agent 与独立子调用并持久化中止状态。
+     * 优雅中断正在运行的私教回合，立即取消底层 Pi Agent 与同回合工具执行并持久化中止状态。
      * @param requestedTurnId 请求中的助手回合 UUID
      * @param userId 可选当前登录用户 UUID（用于归属校验）
      * @returns 是否成功命中并触发活跃回合中断

@@ -12,8 +12,6 @@ export const TEST_ENCRYPTION_KEY =
   '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
 
 export interface IntegrationTestContextOptions {
-  labGenTimeoutMs?: number;
-  healTimeoutMs?: number;
   searxngBaseUrl?: string;
   corsOrigins?: string[];
   researchOptions?: Omit<ResearchServiceDeps, 'searxngBaseUrl'>;
@@ -71,8 +69,6 @@ export function createIntegrationTestContext(
     encryptionKey: parseEncryptionKey(env.APP_ENCRYPTION_KEY),
     corsOrigins: options.corsOrigins,
     streamFnFactory: fakeLlm.forScene,
-    labGenTimeoutMs: options.labGenTimeoutMs,
-    healTimeoutMs: options.healTimeoutMs,
     searxngBaseUrl: options.searxngBaseUrl,
     researchOptions: options.researchOptions,
   });

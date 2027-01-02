@@ -1,8 +1,6 @@
 import {
   type InteractiveLab,
-  InteractiveLabSchema,
   type LearningSession,
-  type LessonDocument,
   type LessonSelectionQuote,
   type PublicModelConfig,
   type SandboxEmitMilestoneMessage,
@@ -45,6 +43,7 @@ import {
   useModelConfigState,
   useSessionListState,
 } from '../query/use-server-state';
+import { createLabRuntimeDiagnostic } from '../sandbox/runtime-diagnostic';
 import { useLayoutStore } from './layout-store';
 import { usePreferencesHydration } from './preferences-hydration';
 import { applyThemeToDocument, useResolvedTheme } from './theme-store';
@@ -58,7 +57,6 @@ import {
 import {
   createWorkbenchStore,
   INITIAL_BRIDGE,
-  INITIAL_HEALING,
   type WorkbenchStoreApi,
   type WorkbenchStoreState,
 } from './workbench-store';
@@ -104,11 +102,9 @@ export interface WorkbenchActions {
   distillMessageToLesson: (text: string) => Promise<void>;
   /** 中止当前流式回复 */
   stopStreaming: () => Promise<void>;
-  /** 处理沙箱运行时错误触发的自动修复 */
-  handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => Promise<void>;
-  /** 手动重试最近一次失败的课件修复 */
-  manualRetryLabHeal: () => Promise<void>;
-  /** 重新生成指定交互课件 */
+  /** 记录沙箱运行时异常为当前课件的本地诊断（不自动发起对话或修复） */
+  handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => void;
+  /** 重新生成指定交互课件：在现有对话中发起显式重做回合，等待期间保留原可用版本；回合结束（成功/失败/中止）后返回，若已有回合在流式执行则不重复发起 */
   regenerateLab: (labId: string) => Promise<void>;
   /** 记录一次沙箱画布同步并静默持久化快照 */
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
@@ -148,9 +144,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const activeTurnIdRef = useRef<string | null>(null);
   const streamingSessionIdRef = useRef<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
-  const healInFlightRef = useRef<boolean>(false);
-  const autoHealAttemptsForLabRef = useRef<Map<string, number>>(new Map());
-  const placeholderLabIdsRef = useRef<Set<string>>(new Set());
   const resumeAttemptedForUserRef = useRef<string | null>(null);
   const suppressAutoRedirectRef = useRef<boolean>(false);
 
@@ -262,7 +255,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
       s.setActiveLabId(nextLabId);
       s.setStageModeDirect(detail.lesson ? 'reading' : nextLabId ? 'lab' : 'reading');
-      s.setHealing(INITIAL_HEALING);
+      s.clearAllLabRuntimeErrors();
       s.setBridge(INITIAL_BRIDGE);
 
       const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
@@ -428,53 +421,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             return { ...m, researchSteps: updatedSteps };
           }),
         );
-      } else if (payload.type === 'lesson_stream_delta') {
-        const d = payload.delta;
-        useLayoutStore.getState().openStagePanel();
-        if (store.getState().stageMode === 'lab') {
-          store.getState().setStageModeDirect('reading');
-        }
-        s.setSessionLesson((prev) => {
-          const base: LessonDocument = prev ?? {
-            id: `streaming-${envelope.sessionId}`,
-            sessionId: envelope.sessionId,
-            title: d.title ?? '正在生成活教材...',
-            subtitle: d.subtitle,
-            discipline: d.discipline,
-            sections: [],
-            citations: [],
-            status: 'streaming',
-            updatedAt: envelope.timestamp,
-          };
-          const nextSections = [...base.sections];
-          if (d.sectionId && d.markdownDelta !== undefined) {
-            const idx = nextSections.findIndex((section) => section.sectionId === d.sectionId);
-            if (idx >= 0) {
-              const existing = nextSections[idx]!;
-              nextSections[idx] = {
-                ...existing,
-                title: d.sectionTitle ?? existing.title,
-                markdown: `${existing.markdown}${d.markdownDelta}`,
-              };
-            } else {
-              nextSections.push({
-                sectionId: d.sectionId,
-                title: d.sectionTitle ?? d.sectionId,
-                level: 2,
-                markdown: d.markdownDelta,
-              });
-            }
-          }
-          return {
-            ...base,
-            title: d.title ?? base.title,
-            subtitle: d.subtitle ?? base.subtitle,
-            discipline: d.discipline ?? base.discipline,
-            sections: nextSections,
-            status: d.status ?? 'streaming',
-            updatedAt: envelope.timestamp,
-          };
-        });
       } else if (payload.type === 'lesson_updated') {
         s.setSessionLesson(payload.lesson);
         s.setRecentLessonChange({
@@ -501,30 +447,20 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               : m,
           ),
         );
-      } else if (payload.type === 'lab_placeholder_created') {
-        const placeholder = payload.lab;
-        placeholderLabIdsRef.current.add(placeholder.id);
-        s.setSessionLabs((prev) => [
-          placeholder,
-          ...prev.filter((item) => item.id !== placeholder.id),
-        ]);
-        s.setActiveLabId(placeholder.id);
-        s.setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: placeholder.id } : m)),
-        );
       } else if (payload.type === 'lab_generated') {
         const lab = payload.lab;
-        const replacedPlaceholder = placeholderLabIdsRef.current.delete(lab.id);
+        const anchoredInLesson = Boolean(
+          s.sessionLesson?.sections.some((section) => section.sectionId === lab.sectionId),
+        );
         s.setSessionLabs((prev) => [lab, ...prev.filter((item) => item.id !== lab.id)]);
         s.setActiveLabId(lab.id);
-        if (!replacedPlaceholder) {
-          // 传统直接调用 generate_interactive_lab（非活教材占位）时自动切入实验舞台
+        if (!anchoredInLesson) {
+          // 独立课件创建成功后直接切入实验舞台；章节实验保留在阅读视图的章节入口中
           s.setLastAutoSwitchedLabId(lab.id);
           s.setStageModeDirect('lab');
           useLayoutStore.getState().openStagePanel();
         }
-        s.setHealing(INITIAL_HEALING);
-        autoHealAttemptsForLabRef.current.delete(lab.id);
+        s.clearLabRuntimeError(lab.id);
         s.setMessages((prev) =>
           prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: lab.id } : m)),
         );
@@ -535,30 +471,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           ...prev.filter((item) => item.id !== updatedLab.id),
         ]);
         s.setActiveLabId(updatedLab.id);
-        s.setHealing(INITIAL_HEALING);
-        autoHealAttemptsForLabRef.current.delete(updatedLab.id);
+        s.clearLabRuntimeError(updatedLab.id);
         s.setMessages((prev) =>
           prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: updatedLab.id } : m)),
-        );
-      } else if (payload.type === 'lab_healing_status') {
-        s.setSessionLabs((prev) =>
-          prev.map((item) =>
-            item.id === payload.labId
-              ? {
-                  ...item,
-                  status:
-                    payload.status === 'healed'
-                      ? 'ready'
-                      : payload.status === 'healing'
-                        ? 'healing'
-                        : 'failed',
-                  // attempt === 0 表示后台首次生成即校验失败，清空残次 HTML 阻止渲染进沙箱
-                  html: payload.status === 'failed' && payload.attempt === 0 ? '' : item.html,
-                  lastError:
-                    payload.status === 'failed' ? (payload.message ?? item.lastError) : null,
-                }
-              : item,
-          ),
         );
       } else if (payload.type === 'turn_completed') {
         writeActiveTurnResume(null);
@@ -736,7 +651,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     s.setRecentLessonChange(null);
     s.setPendingSelectionQuote(null);
     s.setStageModeDirect('reading');
-    s.setHealing(INITIAL_HEALING);
+    s.clearAllLabRuntimeErrors();
     s.setBridge(INITIAL_BRIDGE);
     s.setMessages(buildLiveWelcomeMessages(config, created.id));
     return created;
@@ -833,7 +748,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const s = store.getState();
       s.setSessionLabs([]);
       s.setActiveLabId(null);
-      s.setHealing(INITIAL_HEALING);
+      s.clearAllLabRuntimeErrors();
       s.setBridge(INITIAL_BRIDGE);
       s.setMessages(buildLiveWelcomeMessages(saved, `${Date.now()}`));
       return saved;
@@ -864,6 +779,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, [cleanupLocalStream, clearModelConfigMutate, queryClient, store, userId, navigate]);
 
+  /**
+   * 发起一轮主 Agent 实时对话：立即追加本地用户/助手消息并消费直连 SSE，统一处理中止与错误展示。
+   * @param options 展示文本、发送给模型的文本、里程碑/划词引用、可覆盖会话与显式目标课件
+   * @returns
+   */
   const runLiveTurn = useCallback(
     async (options: {
       userDisplayText: string;
@@ -871,6 +791,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       milestone?: SandboxEmitMilestoneMessage;
       selectionQuote?: LessonSelectionQuote;
       sessionIdOverride?: string;
+      /** 显式指定的目标课件 ID（重做已有课件时使用，省略时取当前活跃课件） */
+      targetLabId?: string;
     }) => {
       const config = getModelConfig();
       if (!config) return;
@@ -915,7 +837,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       await Promise.resolve()
         .then(() => {
           const latest = store.getState();
-          const currentActiveLab = latest.sessionLabs.find((lab) => lab.id === latest.activeLabId);
+          const targetLabId = options.targetLabId ?? latest.activeLabId;
+          const targetLab = latest.sessionLabs.find((lab) => lab.id === targetLabId);
           return fetch(`/api/sessions/${sessionId}/turns`, {
             method: 'POST',
             credentials: 'include',
@@ -926,8 +849,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             body: JSON.stringify({
               ...(options.message ? { message: options.message } : {}),
               ...(latest.bridge.snapshot ? { snapshot: latest.bridge.snapshot } : {}),
-              ...(latest.activeLabId ? { labId: latest.activeLabId } : {}),
-              ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
+              ...(targetLabId ? { labId: targetLabId } : {}),
+              ...(targetLab?.sectionId ? { sectionId: targetLab.sectionId } : {}),
               ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
               ...(options.milestone
                 ? {
@@ -1057,7 +980,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       s.setRecentLessonChange(null);
       s.setPendingSelectionQuote(null);
       s.setStageModeDirect('reading');
-      s.setHealing(INITIAL_HEALING);
+      s.clearAllLabRuntimeErrors();
       s.setBridge(INITIAL_BRIDGE);
       s.setMessages(buildLiveWelcomeMessages(config, created.id));
       useLayoutStore.getState().setChatOpen(true);
@@ -1164,151 +1087,24 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [getModelConfig, runLiveTurn, store],
   );
 
-  const executeLabHeal = useCallback(
-    async (labId: string, runtimeErr: SandboxRuntimeErrorMessage, manualRetry: boolean) => {
-      if (!getModelConfig() || healInFlightRef.current) return;
-
-      const currentAttempts = autoHealAttemptsForLabRef.current.get(labId) ?? 0;
-      if (!manualRetry && currentAttempts >= 2) {
-        store.getState().setHealing({
-          status: 'failed',
-          attempt: currentAttempts,
-          maxAttempts: 2,
-          circuitBroken: true,
-          message: `自动修复已达到上限（2 次），请手动重试或查看课件源码。错误：${runtimeErr.message}`,
-          lastRuntimeError: runtimeErr,
-        });
-        return;
-      }
-
-      healInFlightRef.current = true;
-      const nextAttempt = currentAttempts + 1;
-      if (!manualRetry) {
-        autoHealAttemptsForLabRef.current.set(labId, nextAttempt);
-      }
-
-      store.getState().setHealing({
-        status: 'healing',
-        attempt: nextAttempt,
-        maxAttempts: 2,
-        circuitBroken: false,
-        message: manualRetry
-          ? '正在手动重试修复课件...'
-          : `正在自动修复课件（第 ${nextAttempt} / 2 次）...`,
-        lastRuntimeError: runtimeErr,
-      });
-
-      await fetch(`/api/labs/${labId}/heal`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        },
-        body: JSON.stringify({
-          errorMessage: runtimeErr.message,
-          line: runtimeErr.line,
-          col: runtimeErr.col,
-          stack: runtimeErr.stack,
-          manualRetry,
-        }),
-      })
-        .then(async (res) => {
-          if (res.status === 400) {
-            const errBody = (await res
-              .clone()
-              .json()
-              .catch(() => null)) as { code?: string } | null;
-            if (errBody?.code === 'MODEL_CONFIG_REQUIRED') {
-              store.getState().openSettings('model');
-              store.getState().setHealing(INITIAL_HEALING);
-              return;
-            }
-          }
-
-          const contentType = res.headers.get('content-type') ?? '';
-          if (contentType.includes('text/event-stream')) {
-            await consumeSseResponse(res, (envelope) => {
-              const payload = envelope.payload;
-              if (payload.type === 'lab_healed') {
-                const healedLab = payload.lab;
-                store
-                  .getState()
-                  .setSessionLabs((prev) =>
-                    prev.map((item) => (item.id === healedLab.id ? healedLab : item)),
-                  );
-              } else if (payload.type === 'lab_healing_status') {
-                store.getState().setHealing((prev) => ({
-                  ...prev,
-                  status: payload.status,
-                  attempt: payload.attempt,
-                  maxAttempts: payload.maxAttempts,
-                  circuitBroken: payload.circuitBroken,
-                  message: payload.message ?? prev.message,
-                }));
-              }
-            });
-          } else {
-            const json = (await res.json()) as {
-              lab?: InteractiveLab;
-              healed?: boolean;
-              circuitBroken?: boolean;
-              attempt?: number;
-              maxAttempts?: number;
-              error?: string;
-            };
-            if (json.lab) {
-              const updatedLab = json.lab;
-              store
-                .getState()
-                .setSessionLabs((prev) =>
-                  prev.map((item) => (item.id === updatedLab.id ? updatedLab : item)),
-                );
-            }
-            store.getState().setHealing({
-              status: json.healed ? 'healed' : 'failed',
-              attempt: json.attempt ?? nextAttempt,
-              maxAttempts: json.maxAttempts ?? 2,
-              circuitBroken: Boolean(json.circuitBroken),
-              message: json.healed
-                ? `课件已自动修复（第 ${json.attempt ?? nextAttempt} 次）`
-                : (json.error ?? '课件修复失败'),
-              lastRuntimeError: runtimeErr,
-            });
-          }
-        })
-        .catch((err) => {
-          store.getState().setHealing({
-            status: 'failed',
-            attempt: nextAttempt,
-            maxAttempts: 2,
-            circuitBroken: !manualRetry && nextAttempt >= 2,
-            message: err instanceof Error ? err.message : '课件自动修复请求失败',
-            lastRuntimeError: runtimeErr,
-          });
-        })
-        .finally(() => {
-          healInFlightRef.current = false;
-        });
-    },
-    [getModelConfig, store],
-  );
-
   const handleSandboxRuntimeError = useCallback(
-    async (err: SandboxRuntimeErrorMessage) => {
+    (err: SandboxRuntimeErrorMessage) => {
       const s = store.getState();
       if (s.activeSessionKind !== 'live' || !s.activeLabId) return;
-      await executeLabHeal(s.activeLabId, err, false);
+      const lab = s.sessionLabs.find((item) => item.id === s.activeLabId);
+      if (!lab) return;
+      // 只更新本地诊断；是否复制、何时向私教提出修复请求完全由学习者决定
+      s.setLabRuntimeError(createLabRuntimeDiagnostic(lab, err));
     },
-    [executeLabHeal, store],
+    [store],
   );
 
-  const manualRetryLabHeal = useCallback(async () => {
-    const s = store.getState();
-    if (!s.activeLabId || !s.healing.lastRuntimeError) return;
-    await executeLabHeal(s.activeLabId, s.healing.lastRuntimeError, true);
-  }, [executeLabHeal, store]);
-
+  /**
+   * 将工作台「重新生成」转为显式的主 Agent 重做回合：发起前检查模型配置与单回合占用，
+   * 把请求显示在对话中并切换舞台，等待回合结束（成功、失败或中止）后清理重做状态；不在此处提前清空课件。
+   * @param labId 目标交互课件 UUID
+   * @returns
+   */
   const regenerateLab = useCallback(
     async (labId: string) => {
       if (!getModelConfig()) {
@@ -1316,88 +1112,26 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         return;
       }
       const s = store.getState();
+      if (s.isStreaming) return;
+      const lab = s.sessionLabs.find((item) => item.id === labId);
+      if (!lab) return;
+
       s.setRegeneratingLabId(labId);
       s.setActiveLabId(labId);
-      s.setHealing(INITIAL_HEALING);
-      s.setSessionLabs((prev) =>
-        prev.map((item) =>
-          item.id === labId ? { ...item, status: 'generating', html: '', lastError: null } : item,
-        ),
-      );
-      const markRegenerateFailed = (message: string) => {
-        store
-          .getState()
-          .setSessionLabs((prev) =>
-            prev.map((item) =>
-              item.id === labId
-                ? { ...item, status: 'failed', html: '', lastError: message }
-                : item,
-            ),
-          );
-      };
-
-      await fetch(`/api/labs/${labId}/regenerate`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-        .then(async (res) => {
-          const body = (await res.json().catch(() => null)) as
-            | { lab?: unknown; message?: string; code?: string }
-            | unknown;
-          if (
-            res.status === 400 &&
-            body &&
-            typeof body === 'object' &&
-            'code' in body &&
-            body.code === 'MODEL_CONFIG_REQUIRED'
-          ) {
-            store.getState().openSettings('model');
-            return;
-          }
-          if (res.ok) {
-            const regenerated = InteractiveLabSchema.parse(body);
-            store
-              .getState()
-              .setSessionLabs((prev) =>
-                prev.map((item) => (item.id === regenerated.id ? regenerated : item)),
-              );
-            store.getState().setActiveLabId(regenerated.id);
-            store.getState().setStageModeDirect('lab');
-            useLayoutStore.getState().openStagePanel();
-            autoHealAttemptsForLabRef.current.delete(regenerated.id);
-            return;
-          }
-
-          const errBody =
-            body && typeof body === 'object' ? (body as { lab?: unknown; message?: string }) : null;
-          const parsedFailedLab = errBody?.lab ? InteractiveLabSchema.safeParse(errBody.lab) : null;
-          if (parsedFailedLab?.success) {
-            store
-              .getState()
-              .setSessionLabs((prev) =>
-                prev.map((item) =>
-                  item.id === parsedFailedLab.data.id ? parsedFailedLab.data : item,
-                ),
-              );
-          } else {
-            markRegenerateFailed(
-              errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`,
-            );
-          }
-        })
-        .catch((err) => {
-          markRegenerateFailed(err instanceof Error ? err.message : '交互式课件重新生成请求失败');
-        })
-        .finally(() => {
-          const latest = store.getState();
-          if (latest.regeneratingLabId === labId) {
-            latest.setRegeneratingLabId(null);
-          }
-        });
+      s.setStageModeDirect('lab');
+      useLayoutStore.getState().openStagePanel();
+      // 前端只表达显式重做意图与目标引用；读取要求、校验与原地更新的约定由主 Agent 提示词和工具负责
+      await runLiveTurn({
+        userDisplayText: `重新生成交互式课件「${lab.title}」`,
+        message: `请重新生成交互课件「${lab.title}」（目标课件 ID：${labId}），先读取该课件已保存的教学目标与需求，再原地重做并更新同一课件。`,
+        targetLabId: labId,
+      }).catch(() => undefined);
+      const latest = store.getState();
+      if (latest.regeneratingLabId === labId) {
+        latest.setRegeneratingLabId(null);
+      }
     },
-    [getModelConfig, store],
+    [getModelConfig, runLiveTurn, store],
   );
 
   const actions = useMemo<WorkbenchActions>(
@@ -1416,7 +1150,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       distillMessageToLesson,
       stopStreaming,
       handleSandboxRuntimeError,
-      manualRetryLabHeal,
       regenerateLab,
       recordSyncState,
       recordMilestone,
@@ -1429,7 +1162,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       distillMessageToLesson,
       enterEmptyLiveState,
       handleSandboxRuntimeError,
-      manualRetryLabHeal,
       recordMilestone,
       recordSyncState,
       regenerateLab,
@@ -1488,7 +1220,7 @@ export function useChatState<T>(selector: (state: ChatSlice) => T): T {
 }
 
 /**
- * 订阅课件与教材切片（交互课件、活教材、自愈与桥接遥测）。
+ * 订阅课件与教材切片（交互课件、活教材、运行时诊断与桥接遥测）。
  * @param selector 从课件与教材切片中选择字段
  * @returns
  */

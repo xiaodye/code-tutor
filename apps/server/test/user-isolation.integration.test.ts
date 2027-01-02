@@ -16,7 +16,11 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
       toolCalls: foreignLabIds.map((labId, index) => ({
         id: 'foreign-lab-' + index,
         name: 'update_interactive_lab',
-        arguments: { labId, instruction: '修改实验', summary: '测试会话归属' },
+        arguments: {
+          labId,
+          html: '<!DOCTYPE html><html><body><div>隔离测试修订</div></body></html>',
+          summary: '测试会话归属',
+        },
       })),
     },
     {
@@ -66,12 +70,6 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     expect((await ctx.app.request(`/api/labs/${fakeId}`)).status).toBe(401);
     expect(
       (await ctx.app.request(`/api/labs/${fakeId}/snapshot`, { method: 'PATCH' })).status,
-    ).toBe(401);
-    expect((await ctx.app.request(`/api/labs/${fakeId}/heal`, { method: 'POST' })).status).toBe(
-      401,
-    );
-    expect(
-      (await ctx.app.request(`/api/labs/${fakeId}/regenerate`, { method: 'POST' })).status,
     ).toBe(401);
     await expectMemoryGraphRequiresAuth(ctx, fakeId);
   });
@@ -206,7 +204,7 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
     expect(stream).toContain('turn_completed');
     expect(stream.match(/"isError":true/g)).toHaveLength(2);
     expect(stream).not.toContain('event: lab_updated');
-    expect(ctx.fakeLlm.requests.some(({ scene }) => scene === 'lab_iterate')).toBe(false);
+    expect(ctx.fakeLlm.requests.every(({ scene }) => scene === 'tutor')).toBe(true);
   });
 
   it('isolates sessions, turns, labs, and the memory graph across users and returns 404 on cross-user access', async () => {
@@ -366,44 +364,14 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
         })
       ).status,
     ).toBe(404);
-    expect(
-      (
-        await ctx.app.request(`/api/labs/${aliceLab!.id}/heal`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
-          body: JSON.stringify({ errorMessage: 'boom' }),
-        })
-      ).status,
-    ).toBe(404);
-    expect(
-      (
-        await ctx.app.request(`/api/labs/${aliceLab!.id}/regenerate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Cookie: bob.cookie },
-          body: JSON.stringify({}),
-        })
-      ).status,
-    ).toBe(404);
-
-    // 未配置模型的 Alice 对自己未配置时的 lab 操作返回 400 MODEL_CONFIG_REQUIRED（删除模型后测试）
+    // 未配置模型的 Alice 删除模型配置后，读取自己的课件仍可用（课件读写不再启动独立模型调用）
     await ctx.app.request('/api/model-config', {
       method: 'DELETE',
       headers: { Cookie: alice.cookie },
     });
-    const noModelHealRes = await ctx.app.request(`/api/labs/${aliceLab!.id}/heal`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: alice.cookie },
-      body: JSON.stringify({ errorMessage: 'ReferenceError: x is not defined' }),
-    });
-    expect(noModelHealRes.status).toBe(400);
-    expect(((await noModelHealRes.json()) as { code: string }).code).toBe('MODEL_CONFIG_REQUIRED');
-
-    const noModelRegenRes = await ctx.app.request(`/api/labs/${aliceLab!.id}/regenerate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: alice.cookie },
-      body: JSON.stringify({}),
-    });
-    expect(noModelRegenRes.status).toBe(400);
-    expect(((await noModelRegenRes.json()) as { code: string }).code).toBe('MODEL_CONFIG_REQUIRED');
+    expect(
+      (await ctx.app.request(`/api/labs/${aliceLab!.id}`, { headers: { Cookie: alice.cookie } }))
+        .status,
+    ).toBe(200);
   });
 });
