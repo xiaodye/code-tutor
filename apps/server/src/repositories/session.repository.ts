@@ -176,6 +176,48 @@ function mapLabRow(row: typeof interactiveLabs.$inferSelect): InteractiveLab {
 export function createSessionRepository(database: DatabaseClient) {
   const { db } = database;
 
+  /**
+   * 在事务中按锚点读取并覆写课件 HTML；未命中时返回 null，由调用方决定抛错或降级。
+   * @param input 目标课件 ID、可选会话归属限制、新 HTML 与修改摘要
+   * @returns
+   */
+  const replaceLabHtmlScoped = async (input: {
+    labId: string;
+    sessionId?: string;
+    html: string;
+    changeSummary?: string;
+  }): Promise<InteractiveLab | null> =>
+    db.transaction(async (tx) => {
+      const predicate =
+        input.sessionId === undefined
+          ? eq(interactiveLabs.id, input.labId)
+          : and(
+              eq(interactiveLabs.id, input.labId),
+              eq(interactiveLabs.sessionId, input.sessionId),
+            );
+      const currentRows = await tx.select().from(interactiveLabs).where(predicate).limit(1);
+      const current = currentRows[0];
+      if (!current) return null;
+
+      const nextPrompt = input.changeSummary
+        ? `${current.prompt}\n[更新] ${input.changeSummary}`.trim()
+        : current.prompt;
+
+      const [updated] = await tx
+        .update(interactiveLabs)
+        .set({
+          html: input.html,
+          prompt: nextPrompt,
+          status: 'ready',
+          repairCount: 0,
+          lastError: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(interactiveLabs.id, input.labId))
+        .returning();
+      return updated ? mapLabRow(updated) : null;
+    });
+
   return {
     /**
      * 按最近更新时间倒序列出指定用户的学习会话。
@@ -441,92 +483,49 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 原地覆写交互式课件 HTML（用于首次异步构建完成或增量修改后热替换），同步重置自修复计数。
-     * @param input 目标课件 ID、新 HTML 源码与可选追加需求说明
+     * 重新生成后覆写交互式课件 HTML 并重置自修复计数；课件不存在时抛出 `LabNotFoundError`。
+     * @param input 目标课件 ID、新 HTML 源码与可选修改摘要
      * @returns
      */
     async replaceLabHtml(input: {
       labId: string;
       html: string;
-      promptAppend?: string;
+      changeSummary?: string;
     }): Promise<InteractiveLab> {
-      return db.transaction(async (tx) => {
-        const currentRows = await tx
-          .select()
-          .from(interactiveLabs)
-          .where(eq(interactiveLabs.id, input.labId))
-          .limit(1);
-        const current = currentRows[0];
-        if (!current) throw new LabNotFoundError(input.labId);
-
-        const nextPrompt = input.promptAppend
-          ? `${current.prompt}\n[增量迭代] ${input.promptAppend}`.trim()
-          : current.prompt;
-
-        const [updated] = await tx
-          .update(interactiveLabs)
-          .set({
-            html: input.html,
-            prompt: nextPrompt,
-            status: 'ready',
-            repairCount: 0,
-            lastError: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(interactiveLabs.id, input.labId))
-          .returning();
-        if (!updated) throw new LabNotFoundError(input.labId);
-
-        return mapLabRow(updated);
-      });
+      const updated = await replaceLabHtmlScoped(input);
+      if (!updated) throw new LabNotFoundError(input.labId);
+      return updated;
     },
 
     /**
      * 仅当课件属于指定学习会话时，原地覆写其 HTML 并重置自修复计数；
      * 课件不存在或属于其他会话时返回 null，不泄露其内容。
-     * @param input 目标课件 ID、当前会话 ID、完整新 HTML 与可选需求追加
+     * @param input 目标课件 ID、当前会话 ID、完整新 HTML 与可选修改摘要
      * @returns
      */
     async replaceLabHtmlInSession(input: {
       labId: string;
       sessionId: string;
       html: string;
-      promptAppend?: string;
+      changeSummary?: string;
     }): Promise<InteractiveLab | null> {
-      return db.transaction(async (tx) => {
-        const currentRows = await tx
-          .select()
-          .from(interactiveLabs)
-          .where(
-            and(
-              eq(interactiveLabs.id, input.labId),
-              eq(interactiveLabs.sessionId, input.sessionId),
-            ),
-          )
-          .limit(1);
-        const current = currentRows[0];
-        if (!current) return null;
+      return replaceLabHtmlScoped(input);
+    },
 
-        const nextPrompt = input.promptAppend
-          ? `${current.prompt}\n[增量迭代] ${input.promptAppend}`.trim()
-          : current.prompt;
-
-        const [updated] = await tx
-          .update(interactiveLabs)
-          .set({
-            html: input.html,
-            prompt: nextPrompt,
-            status: 'ready',
-            repairCount: 0,
-            lastError: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(interactiveLabs.id, input.labId))
-          .returning();
-        if (!updated) return null;
-
-        return mapLabRow(updated);
-      });
+    /**
+     * 按 UUID 读取指定学习会话内的交互课件；课件不存在或不属于该会话时返回 null。
+     * @param labId 课件 UUID
+     * @param sessionId 学习会话 UUID
+     * @returns
+     */
+    async getLabByIdInSession(labId: string, sessionId: string): Promise<InteractiveLab | null> {
+      const rows = await db
+        .select()
+        .from(interactiveLabs)
+        .where(and(eq(interactiveLabs.id, labId), eq(interactiveLabs.sessionId, sessionId)))
+        .limit(1);
+      const row = rows[0];
+      return row ? mapLabRow(row) : null;
     },
 
     /**

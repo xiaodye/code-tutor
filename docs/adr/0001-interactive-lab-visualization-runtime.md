@@ -26,7 +26,7 @@
 
 ### 交互课件的运行方式
 
-- 课件由独立的 `@earendil-works/pi-ai` 子调用生成一份完整单文件 HTML，注入 iframe 的 `srcDoc` 运行，仅授予 `allow-scripts`（不透明源）。React 只在宿主应用里，课件 iframe 内没有 React。
+- 课件由主 Agent 通过课件读写工具提交一份完整单文件 HTML（工具内确定性静态校验通过后才保存，已有源码按需读取），注入 iframe 的 `srcDoc` 运行，仅授予 `allow-scripts`（不透明源）。React 只在宿主应用里，课件 iframe 内没有 React。
 - 宿主在 `srcDoc` 头部注入：
   - 主题 CSS 变量（`--ct-*`）与 Design Kit 样式；
   - KaTeX、Mermaid、Chart.js；

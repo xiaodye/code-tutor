@@ -1,7 +1,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { opt, str } from '@earendil-works/pi-schema';
 import { validateAndExtractLabHtml } from '../lab-html-validator.js';
-import { createLabInvalidResult } from './lab-tool-result.js';
+import { createLabToolErrorResult } from './lab-tool-result.js';
 import { openToolObject, type TutorToolContext, type TutorToolDetails } from './types.js';
 
 const createInteractiveLabParams = openToolObject({
@@ -44,7 +44,7 @@ export function createCreateInteractiveLabTool(
 
       const validation = validateAndExtractLabHtml(params.html);
       if (!validation.ok) {
-        return createLabInvalidResult({
+        return createLabToolErrorResult({
           status: 'invalid_html',
           errors: validation.errors,
           note: '候选 HTML 未通过静态校验，未保存。请依据 errors 修正后在同一轮重新调用 create_interactive_lab 提交完整 HTML。',
@@ -61,7 +61,7 @@ export function createCreateInteractiveLabTool(
           (section) => section.sectionId === params.sectionId,
         );
         if (!anchorExists) {
-          return createLabInvalidResult({
+          return createLabToolErrorResult({
             status: 'invalid_section_anchor',
             errors: [
               `章节锚点「${params.sectionId}」在当前会话已保存的活教材中不存在，课件未保存。`,

@@ -192,6 +192,80 @@ describe('Lab update failure guard and session isolation', () => {
     }
   });
 
+  it('keeps the previous saved HTML when an update submission is interrupted mid-stream', async () => {
+    const script: FakePiScriptStep[] = [
+      {
+        scene: 'tutor',
+        toolCalls: [
+          {
+            id: 'tc-create-interrupt',
+            name: 'create_interactive_lab',
+            arguments: {
+              title: '中断修订测试课件',
+              objective: '验证提交中断保留旧版',
+              html: INITIAL_HTML,
+            },
+          },
+        ],
+      },
+      { scene: 'tutor', text: '课件已创建。' },
+      {
+        scene: 'tutor',
+        deltaDelayMs: 25,
+        toolCalls: [
+          {
+            id: 'tc-interrupted-update',
+            name: 'update_interactive_lab',
+            arguments: { labId: '', html: VALID_UPDATE_HTML, summary: '中断修订' },
+            argumentChunkSize: 3,
+          },
+        ],
+      },
+      { scene: 'tutor', text: '不应完成' },
+    ];
+    const ctx = createIntegrationTestContext(script, { defaultAuth: true });
+
+    try {
+      const session = await createSession(ctx, '提交中断');
+      await postTurn(ctx, session.id, '创建一个课件');
+      const detail = SessionDetailResponseSchema.parse(
+        await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      const labId = detail.labs[0]!.id;
+      script[2]!.toolCalls![0]!.arguments.labId = labId;
+
+      const beforeInterruptedTurn = ctx.fakeLlm.requests.length;
+      const turnRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: '给课件加一个开关',
+          labId,
+          modelConfig: MODEL_CONFIG,
+        }),
+      });
+      const turnId = turnRes.headers.get('X-Turn-Id')!;
+      // Abort while the model is still streaming the tool arguments
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      const abortRes = await ctx.app.request(`/api/turns/${turnId}/abort`, { method: 'POST' });
+      expect(abortRes.status).toBe(200);
+
+      const events = parseSseEnvelopes(await turnRes.text());
+      expect(events.some((e) => e.payload.type === 'lab_updated')).toBe(false);
+      expect(events.some((e) => e.payload.type === 'turn_aborted')).toBe(true);
+      // The interrupted tool call never started a second model request
+      expect(ctx.fakeLlm.requests.length).toBe(beforeInterruptedTurn + 1);
+
+      const saved = InteractiveLabSchema.parse(
+        await (await ctx.app.request(`/api/labs/${labId}`)).json(),
+      );
+      expect(saved.html).toContain('Saved initial lab v1');
+      expect(saved.html).not.toContain('Saved updated lab v2');
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
   it('rejects reading and updating a lab from another session without leaking its source or changing it', async () => {
     const script: FakePiScriptStep[] = [
       {

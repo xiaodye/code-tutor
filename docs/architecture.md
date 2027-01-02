@@ -26,7 +26,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 可以把运行时分四个角色：
 
-> **主 Agent 负责教学对话，独立子调用负责生成和修复课件，PostgreSQL 保存可恢复状态，Redis 承载事件流与队列，TanStack Start 负责页面与路由。**
+> **主 Agent 负责教学对话与课件读写（工具内校验），PostgreSQL 保存可恢复状态，Redis 承载事件流与队列，TanStack Start 负责页面与路由。**
 
 ![WarmTutor 系统架构](architecture/01-system-architecture.svg)
 
@@ -35,7 +35,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 几个贯穿全局的设计取舍：
 
 - **浏览器直连 Hono**：TanStack Start 只做 UI、路由和 SSR，`/api/*` 与 SSE 直接透传到独立 Hono 进程，不写 BFF，也不通过 TanStack Server Function 二次中转流式响应。
-- **主 Agent 与课件生成分离**：课件由独立 `@earendil-works/pi-ai` 子调用生成，主对话只收到 `labId`、标题、目标、状态等精简元数据。
+- **主 Agent 工具内课件写入与校验**：创建与更新课件由主 Agent 提交完整单文件 HTML，经确定性静态校验后保存；成功结果只向模型返回 `labId`、标题、目标、状态等精简元数据，已有源码按需读取。完整 HTML 只出现在当前回合的工具交互中，不进入后续普通教学回合的默认历史重建。
 - **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照和自修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
 - **共享协议是前后端接口约定的唯一来源**：请求、响应、SSE 事件、TutorBridge 消息都定义在 `packages/shared`，前后端共用。
 - **数据库结构只有一个修改入口**：所有表定义位于 `schema.ts`，迁移经 `db:generate` 生成并随代码提交。
@@ -66,7 +66,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 1. **不写 BFF**：SSE 流必须直接连通 Hono 和浏览器。
 2. **浏览器专有组件只在客户端挂载**：`iframe` 沙箱、React Flow、Mermaid 等避免在 SSR 阶段渲染。
-3. **独立课件子调用防上下文污染**：完整 HTML 不写入主对话历史。
+3. **主 Agent 工具内课件写入与校验**：完整 HTML 只出现在当前回合的工具交互与按需读取结果中，不进入后续普通教学回合的默认历史重建。
 4. **数据库结构只改 [`schema.ts`](../apps/server/src/db/schema.ts)**：变更必须伴随生成迁移，禁止启动时手写 DDL。
 5. **权限隔离依赖用户归属与登录校验**：会话、回合、课件查询按 `userId` 校验；知识图谱由 `concept_nodes.user_id` 归属，`/api/memory/*` 统一挂载 `requireAuth`，跨用户访问按不存在处理。接口层仍需各自挂载鉴权中间件。
 
@@ -150,7 +150,7 @@ Last-Event-ID: <redis-stream-id>
 - 文本流：`thinking_delta`、`text_delta`
 - 工具与调研：`tool_start`、`tool_end`、`research_step`
 - 活教材：`lesson_stream_delta`、`lesson_updated`、`lesson_change_card`
-- 课件：`lab_placeholder_created`、`lab_generated`、`lab_updated`、`lab_healing_status`、`lab_healed`
+- 课件：`lab_generated`、`lab_updated`、`lab_healing_status`、`lab_healed`
 
 路由实现见 [`routes/sessions.ts`](../apps/server/src/routes/sessions.ts) 和 [`routes/labs.ts`](../apps/server/src/routes/labs.ts)。`/heal` 在客户端带 `Accept: text/event-stream` 时返回 SSE，否则返回普通 JSON。
 
@@ -197,7 +197,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 类别 | 工具 | 执行与重放声明 | 作用 |
 | :--- | :--- | :--- | :--- |
 | 活教材 | `create_living_textbook`、`patch_living_textbook` | `sequential` / `never` | 首轮生成完整多章节教材；按 `sectionId` 局部修改 |
-| 交互课件 | `generate_interactive_lab`、`create_interactive_lab`、`update_interactive_lab` | `sequential` / `never` | 直接生成课件、在章节中新增课件占位、原地迭代课件 |
+| 交互课件 | `create_interactive_lab`、`read_interactive_lab`、`update_interactive_lab` | 写工具 `sequential` / `never`；读工具 `parallel` / `safe` | 主 Agent 提交完整 HTML 创建或原地更新（工具内静态校验）；按 ID 读取当前会话已保存源码 |
 | 调研 | `web_search`、`fetch_webpage` | `parallel` / `safe` | 通过 SearXNG 检索，抓取并清洗公网网页正文 |
 
 工具条件装配见 [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts)，主对话事件循环见 [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts)。
@@ -214,26 +214,22 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 这些内容只存在于当次 LLM 请求里，不会污染持久化的回合正文。私教回合不读取知识图谱，这些上下文也不包含图谱节点；图谱是独立的 Beta 模块。实现见 [`agent/context.ts:94`](../apps/server/src/agent/context.ts#L94)。
 
-### 课件独立子管线
+### 课件读写与校验
 
-教材正文和课件 HTML 都很大，不能每轮都放进主对话历史。课件的提示词组装、独立 `@earendil-works/pi-ai` 子调用（与主 Agent 共用同一个 `Models` 运行时和模型流接缝）、HTML 强校验与失败定向重试封装在独立子 Agent [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) 中；[`lab.service.ts`](../apps/server/src/services/lab.service.ts) 只负责数据库持久化、状态机流转与 `maxRepairs` 自动修复熔断协调：
+创建和更新课件由主 Agent 通过工具完成。`create_interactive_lab` 与 `update_interactive_lab` 接收完整单文件 HTML，调用同一个确定性校验器 [`lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts)，通过后才写入 PostgreSQL 并发布 `lab_generated` / `lab_updated`；失败时把诊断作为工具错误返回给主 Agent，由同一轮修正后重提，未通过的候选不落库，修订失败保留已保存版本。
+
+跨轮修改时，主 Agent 先调用 `read_interactive_lab` 按 ID 读取当前会话内已保存的源码与元数据；读取与写入都校验会话归属。完整 HTML 只在当前回合的工具交互中出现，后续普通教学回合只带精简课件元数据。
 
 ```text
-需求 prompt
-  → 独立 prompt / 模型调用
-  → 严格 HTML 校验
-  → 通过：写库为 ready，发布 lab_generated / lab_updated
-  → 失败：携带错误清单定向重试一次
-  → 仍失败：写为 failed，html 留空，等待用户重新生成
+主 Agent 提交完整 HTML（创建 / 更新工具）
+  → 确定性 HTML 静态校验
+  → 通过：写入 PostgreSQL，发布 lab_generated / lab_updated
+  → 失败：工具返回诊断且不写入，主 Agent 同一轮修正后重提
 ```
 
-校验包括：输出不得处于 `length`、`pending`、`deferred` 等未完成结束原因、完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。实现见 [`lab-subagent.ts:136`](../apps/server/src/agent/lab-subagent.ts#L136)、[`lab-html-validator.ts:144`](../apps/server/src/agent/lab-html-validator.ts#L144) 与 [`subcall.ts:36`](../apps/server/src/agent/model/subcall.ts#L36)。
+校验包括：完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。
 
-### “异步”的准确边界
-
-`create_interactive_lab` 会先写一条 `generating` 占位记录，马上把精简元数据返回给主 Agent，后台独立子调用继续生成。但主回合在结束前会等待这些后台任务完成。
-
-因此这里的“异步”是**不让课件生成阻塞模型的工具循环**，不是脱离当前回合生命周期的任务；中止当前回合会级联取消它启动的课件子调用。
+旧工作台「重新生成」仍通过 `POST /api/labs/:id/regenerate` 走独立子调用；运行时自修复仍在后续切片迁移中。两者都会在 07 退役。
 
 ### SSE 与持久化
 

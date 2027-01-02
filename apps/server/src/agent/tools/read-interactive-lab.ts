@@ -1,5 +1,6 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { str } from '@earendil-works/pi-schema';
+import { createLabToolErrorResult, isValidLabId } from './lab-tool-result.js';
 import { openToolObject, type TutorToolContext, type TutorToolDetails } from './types.js';
 
 const readInteractiveLabParams = openToolObject({
@@ -28,22 +29,16 @@ export function createReadInteractiveLabTool(
         throw new DOMException('Aborted', 'AbortError');
       }
 
-      const lab = await ctx.labService.findLabInSession(params.labId, ctx.sessionId);
+      const lab = isValidLabId(params.labId)
+        ? await ctx.labService.findLabInSession(params.labId, ctx.sessionId)
+        : null;
       if (!lab) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({
-                status: 'not_found',
-                errors: [`当前会话中不存在课件「${params.labId}」，未读取到源码。`],
-                note: '只能读取当前会话内已保存的课件；请确认目标课件 ID。',
-              }),
-            },
-          ],
-          details: { summary: `未找到当前会话的课件：${params.labId}` },
-          isError: true,
-        };
+        return createLabToolErrorResult({
+          status: 'not_found',
+          errors: [`当前会话中不存在课件「${params.labId}」，未读取到源码。`],
+          note: '只能读取当前会话内已保存的课件；请确认目标课件 ID。',
+          summary: `未找到当前会话的课件：${params.labId}`,
+        });
       }
 
       return {

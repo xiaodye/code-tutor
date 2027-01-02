@@ -1,7 +1,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { str } from '@earendil-works/pi-schema';
 import { validateAndExtractLabHtml } from '../lab-html-validator.js';
-import { createLabInvalidResult } from './lab-tool-result.js';
+import { createLabToolErrorResult, isValidLabId } from './lab-tool-result.js';
 import { openToolObject, type TutorToolContext, type TutorToolDetails } from './types.js';
 
 const updateInteractiveLabParams = openToolObject({
@@ -37,7 +37,7 @@ export function createUpdateInteractiveLabTool(
 
       const validation = validateAndExtractLabHtml(params.html);
       if (!validation.ok) {
-        return createLabInvalidResult({
+        return createLabToolErrorResult({
           status: 'invalid_html',
           errors: validation.errors,
           note: '修订版 HTML 未通过静态校验，已保留原课件。请依据 errors 修正后在同一轮重新调用 update_interactive_lab 提交完整 HTML。',
@@ -49,15 +49,17 @@ export function createUpdateInteractiveLabTool(
         throw new DOMException('Aborted', 'AbortError');
       }
 
-      const updated = await ctx.labService.updateLabHtml({
-        labId: params.labId,
-        sessionId: ctx.sessionId,
-        html: validation.html,
-        summary: params.summary,
-        ...(signal ? { signal } : {}),
-      });
+      const updated = isValidLabId(params.labId)
+        ? await ctx.labService.updateLabHtml({
+            labId: params.labId,
+            sessionId: ctx.sessionId,
+            html: validation.html,
+            summary: params.summary,
+            ...(signal ? { signal } : {}),
+          })
+        : null;
       if (!updated) {
-        return createLabInvalidResult({
+        return createLabToolErrorResult({
           status: 'not_found',
           errors: [`当前会话中不存在课件「${params.labId}」，未修改任何内容。`],
           note: '只能更新当前会话内已保存的课件；请确认目标课件 ID。',

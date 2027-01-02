@@ -4,13 +4,13 @@ import type { PiStreamFnFactory } from './model/runtime.js';
 import { runIndependentPiSubcall } from './model/subcall.js';
 import { LAB_GENERATOR_SYSTEM_PROMPT, LAB_HEALER_SYSTEM_PROMPT } from './prompts/index.js';
 
-/** 交互式课件生成与原地修改独立子调用默认硬超时上限（毫秒，默认 90 秒） */
+/** 交互式课件生成、重新生成与修复独立子调用默认硬超时上限（毫秒，默认 90 秒） */
 export const DEFAULT_LAB_GEN_TIMEOUT_MS = 90_000;
 
 /** 交互式课件单次自修复独立子调用默认硬超时上限（毫秒，默认 25 秒） */
 export const DEFAULT_LAB_HEAL_TIMEOUT_MS = 25_000;
 
-/** 交互课件子 Agent 单次生成、迭代或修复管线的执行结果 */
+/** 交互课件子 Agent 单次生成、重新生成或修复管线的执行结果 */
 export type LabSubagentResult =
   | {
       /** 生成与 HTML 强校验是否全部通过 */
@@ -31,7 +31,7 @@ export type LabSubagentResult =
 export interface LabSubagentDependencies {
   /** 按业务场景返回 Pi 1.x 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
-  /** 课件生成与原地修改单次超时上限（毫秒，默认 90000） */
+  /** 课件生成与重新生成单次超时上限（毫秒，默认 90000） */
   labGenTimeoutMs?: number;
   /** 单次自修复超时上限（毫秒，默认 25000） */
   healTimeoutMs?: number;
@@ -131,7 +131,7 @@ export function createLabSubagent(deps: LabSubagentDependencies) {
    * @returns 校验通过时返回纯净 HTML，连续两次失败时返回具体错误清单与摘要
    */
   const runValidatedLabSubcall = async (params: {
-    purpose: 'lab_generate' | 'lab_iterate' | 'lab_heal';
+    purpose: 'lab_generate' | 'lab_heal';
     systemPrompt: string;
     prompt: string;
     modelConfig: ModelConfig;

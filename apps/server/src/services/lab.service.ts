@@ -35,7 +35,7 @@ export interface LabServiceDependencies {
   sessionRepo: SessionRepository;
   /** 按业务场景返回 pi-ai 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
-  /** 课件生成与原地修改单次超时上限（毫秒，默认 90000） */
+  /** 课件生成与重新生成单次超时上限（毫秒，默认 90000） */
   labGenTimeoutMs?: number;
   /** 单次自修复超时上限（毫秒，默认 25000） */
   healTimeoutMs?: number;
@@ -165,7 +165,7 @@ export function createLabService(deps: LabServiceDependencies) {
         labId: input.labId,
         sessionId: input.sessionId,
         html: input.html,
-        promptAppend: input.summary,
+        changeSummary: input.summary,
       });
     },
 
@@ -176,9 +176,7 @@ export function createLabService(deps: LabServiceDependencies) {
      * @returns
      */
     async findLabInSession(labId: string, sessionId: string): Promise<InteractiveLab | null> {
-      const lab = await deps.sessionRepo.getLabById(labId);
-      if (!lab || lab.sessionId !== sessionId) return null;
-      return lab;
+      return deps.sessionRepo.getLabByIdInSession(labId, sessionId);
     },
 
     /**
