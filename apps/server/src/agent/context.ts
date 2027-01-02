@@ -10,19 +10,15 @@ import type { Message, TextContent } from '@earendil-works/pi-ai';
 
 /** 每轮发往 LLM 前通过 `convertToLlm` 临时注入的实时动态上下文 */
 export interface TutorDynamicContext {
-  /** 本轮用户提问或格式化后的里程碑提示文本 */
-  userContent: string;
   /** 当前活跃交互课件的最新画布状态快照 */
   latestSnapshot: BridgeSnapshot | null;
   /** 当前会话已挂载交互课件的精简元数据摘要列表 */
   historyLabsSummary: string[];
-  /** 当前操作实验所属的活教材章节标识 */
+  /** 工作台明确提供的当前操作章节标识（仅该章与划词引用章节会注入正文） */
   sectionId?: string;
   /** 由沙箱里程碑主动唤醒时附带的里程碑载荷 */
   milestone?: CreateTurnInput['milestone'];
-  /** 从本轮用户输入中提取的参考 URL 列表 */
-  detectedUrls: string[];
-  /** 当前会话持久化的主活教材文档（用于大纲与按需章节全文注入） */
+  /** 当前会话持久化的主活教材文档（用于大纲与明确指向章节的全文注入） */
   currentLesson: LessonDocument | null;
   /** 用户划词或选段落发起追问时附带的引用上下文 */
   selectionQuote?: LessonSelectionQuote;
@@ -85,9 +81,9 @@ export function hydrateHistoryToPiMessages(turns: TurnRecord[]): Message[] {
 
 /**
  * 构造 Pi 1.x `convertToLlm` 钩子：在每次模型请求边界按需拼接实时上下文
- * （画布快照、已挂载实验摘要、里程碑、参考链接、活教材目录大纲、按需章节全文与划词引用），
+ * （画布快照、已挂载实验摘要、里程碑、活教材目录大纲、工作台明确指向章节的全文与划词引用），
  * 同时剥离 `toolResult.details` 中的领域大对象（如完整课件 HTML、活教材正文）防止污染主对话上下文，
- * 仅临时附加到最后一条用户消息副本前，绝不修改原始消息或污染持久化历史。
+ * 仅临时附加到最后一条用户消息副本前，绝不修改原始消息或污染持久化历史。用户消息中的标题、ID 与 URL 原样保留，不重复抽取拼接。
  * @param ctx 本轮实时动态上下文
  * @returns Pi 1.x `Agent` 使用的纯 `convertToLlm` 转换函数
  */
@@ -126,13 +122,7 @@ export function createTutorConvertToLlm(
         `[里程碑唤醒事件] kind=${ctx.milestone.kind}${ctx.sectionId ? `, sectionId=${ctx.sectionId}` : ''}, summary=${ctx.milestone.summary}`,
       );
     }
-    if (ctx.detectedUrls.length > 0) {
-      contextLines.push(
-        `[用户贴入的参考链接] ${ctx.detectedUrls.join(', ')}（可优先调用 fetch_webpage 抓取研读）`,
-      );
-    }
-
-    // 上下文治理：默认仅注入活教材精简目录大纲；仅当划词引用或显式提及章节时按需注入该章节全文
+    // 上下文治理：默认仅注入活教材精简目录大纲；仅当工作台明确提供当前章节或划词引用时注入该章节全文
     if (ctx.currentLesson && ctx.currentLesson.sections.length > 0) {
       const outline = ctx.currentLesson.sections.map((sec, idx) => {
         const firstLine =
@@ -145,18 +135,13 @@ export function createTutorConvertToLlm(
       });
       contextLines.push(`[当前活教材大纲] 《${ctx.currentLesson.title}》\n${outline.join('\n')}`);
 
+      // 仅工作台明确提供的当前章节或划词引用章节附带正文；不扫描用户文本中的章节名或 ID
       const targetSectionIds = new Set<string>();
+      if (ctx.sectionId) {
+        targetSectionIds.add(ctx.sectionId);
+      }
       if (ctx.selectionQuote?.sectionId) {
         targetSectionIds.add(ctx.selectionQuote.sectionId);
-      }
-      const lowerUser = ctx.userContent.toLowerCase();
-      for (const sec of ctx.currentLesson.sections) {
-        if (
-          lowerUser.includes(sec.sectionId.toLowerCase()) ||
-          ctx.userContent.includes(sec.title)
-        ) {
-          targetSectionIds.add(sec.sectionId);
-        }
       }
       for (const targetId of targetSectionIds) {
         const targetSec = ctx.currentLesson.sections.find((s) => s.sectionId === targetId);

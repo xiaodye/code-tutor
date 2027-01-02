@@ -15,7 +15,7 @@ import {
   type SessionRepository,
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
-import { extractUrlsFromText, type ResearchService } from './research.service.js';
+import type { ResearchService } from './research.service.js';
 
 /** 创建 Pi 私教流式对话编排服务所需依赖 */
 export interface TutorServiceDependencies {
@@ -108,7 +108,6 @@ export function createTutorService(deps: TutorServiceDependencies) {
         sectionId: input.sectionId,
         milestone: input.milestone,
         selectionQuote: input.selectionQuote,
-        detectedUrls: extractUrlsFromText(ctx.userContent),
         streamFnFactory: deps.streamFnFactory,
         labService: deps.labService,
         lessonRepo: deps.lessonRepo,
