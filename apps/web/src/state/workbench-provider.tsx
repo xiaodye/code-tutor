@@ -1,6 +1,5 @@
 import {
   type InteractiveLab,
-  InteractiveLabSchema,
   type LearningSession,
   type LessonDocument,
   type LessonSelectionQuote,
@@ -835,6 +834,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       milestone?: SandboxEmitMilestoneMessage;
       selectionQuote?: LessonSelectionQuote;
       sessionIdOverride?: string;
+      /** 显式指定的目标课件 ID（重做已有课件时使用，省略时取当前活跃课件） */
+      targetLabId?: string;
     }) => {
       const config = getModelConfig();
       if (!config) return;
@@ -879,7 +880,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       await Promise.resolve()
         .then(() => {
           const latest = store.getState();
-          const currentActiveLab = latest.sessionLabs.find((lab) => lab.id === latest.activeLabId);
+          const targetLabId = options.targetLabId ?? latest.activeLabId;
+          const targetLab = latest.sessionLabs.find((lab) => lab.id === targetLabId);
           return fetch(`/api/sessions/${sessionId}/turns`, {
             method: 'POST',
             credentials: 'include',
@@ -890,8 +892,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             body: JSON.stringify({
               ...(options.message ? { message: options.message } : {}),
               ...(latest.bridge.snapshot ? { snapshot: latest.bridge.snapshot } : {}),
-              ...(latest.activeLabId ? { labId: latest.activeLabId } : {}),
-              ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
+              ...(targetLabId ? { labId: targetLabId } : {}),
+              ...(targetLab?.sectionId ? { sectionId: targetLab.sectionId } : {}),
               ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
               ...(options.milestone
                 ? {
@@ -1147,87 +1149,32 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         return;
       }
       const s = store.getState();
+      const lab = s.sessionLabs.find((item) => item.id === labId);
+      if (!lab) return;
+
       s.setRegeneratingLabId(labId);
       s.setActiveLabId(labId);
-      s.setSessionLabs((prev) =>
-        prev.map((item) =>
-          item.id === labId ? { ...item, status: 'generating', html: '', lastError: null } : item,
-        ),
-      );
-      const markRegenerateFailed = (message: string) => {
-        store
-          .getState()
-          .setSessionLabs((prev) =>
-            prev.map((item) =>
-              item.id === labId
-                ? { ...item, status: 'failed', html: '', lastError: message }
-                : item,
-            ),
-          );
-      };
-
-      await fetch(`/api/labs/${labId}/regenerate`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-        .then(async (res) => {
-          const body = (await res.json().catch(() => null)) as
-            | { lab?: unknown; message?: string; code?: string }
-            | unknown;
-          if (
-            res.status === 400 &&
-            body &&
-            typeof body === 'object' &&
-            'code' in body &&
-            body.code === 'MODEL_CONFIG_REQUIRED'
-          ) {
-            store.getState().openSettings('model');
-            return;
-          }
-          if (res.ok) {
-            const regenerated = InteractiveLabSchema.parse(body);
-            store
-              .getState()
-              .setSessionLabs((prev) =>
-                prev.map((item) => (item.id === regenerated.id ? regenerated : item)),
-              );
-            store.getState().setActiveLabId(regenerated.id);
-            store.getState().setStageModeDirect('lab');
-            useLayoutStore.getState().openStagePanel();
-            store.getState().clearLabRuntimeError(regenerated.id);
-            return;
-          }
-
-          const errBody =
-            body && typeof body === 'object' ? (body as { lab?: unknown; message?: string }) : null;
-          const parsedFailedLab = errBody?.lab ? InteractiveLabSchema.safeParse(errBody.lab) : null;
-          if (parsedFailedLab?.success) {
-            store
-              .getState()
-              .setSessionLabs((prev) =>
-                prev.map((item) =>
-                  item.id === parsedFailedLab.data.id ? parsedFailedLab.data : item,
-                ),
-              );
-          } else {
-            markRegenerateFailed(
-              errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`,
-            );
-          }
-        })
-        .catch((err) => {
-          markRegenerateFailed(err instanceof Error ? err.message : '交互式课件重新生成请求失败');
-        })
-        .finally(() => {
-          const latest = store.getState();
-          if (latest.regeneratingLabId === labId) {
-            latest.setRegeneratingLabId(null);
-          }
-        });
+      s.setStageModeDirect('lab');
+      useLayoutStore.getState().openStagePanel();
+      // 明确的重做请求走现有主 Agent 对话回合；等待/失败/中止期间保留当前可用版本
+      await runLiveTurn({
+        userDisplayText: `重新生成交互式课件「${lab.title}」`,
+        message: [
+          `请重新生成交互课件「${lab.title}」并原地更新它。`,
+          `目标课件 ID：${labId}`,
+          `所属章节：${lab.sectionId || 'lab'}`,
+          `已保存的教学目标：${lab.objective?.trim() || '（未保存）'}`,
+          `已保存的教学需求：${lab.prompt?.trim() || '（未保存）'}`,
+          '这是明确的重做请求：先按目标课件 ID 读取当前课件与已保存的教学要求，重新设计并生成完整单文件 HTML，然后调用 update_interactive_lab 原地更新同一课件，保留原课件 ID 与章节锚点。不要创建重复课件，也不要在校验通过前替换当前版本。',
+        ].join('\n'),
+        targetLabId: labId,
+      }).catch(() => undefined);
+      const latest = store.getState();
+      if (latest.regeneratingLabId === labId) {
+        latest.setRegeneratingLabId(null);
+      }
     },
-    [getModelConfig, store],
+    [getModelConfig, runLiveTurn, store],
   );
 
   const actions = useMemo<WorkbenchActions>(

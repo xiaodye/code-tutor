@@ -214,6 +214,22 @@ export function LearningStage({ demo }: LearningStageProps) {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     size="sm"
+                    variant="outline"
+                    isDisabled={regeneratingLabId === activeLab.id}
+                    data-testid="lab-regenerate-active-btn"
+                    onPress={() => void regenerateLab(activeLab.id)}
+                    className="h-7 gap-1.5 rounded-lg px-2 text-xs text-(--ct-text-2) hover:text-(--ct-text)"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${
+                        regeneratingLabId === activeLab.id ? 'animate-spin' : ''
+                      }`}
+                      strokeWidth={1.5}
+                    />
+                    <span>{regeneratingLabId === activeLab.id ? '重新生成中…' : '重新生成'}</span>
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="ghost"
                     data-testid="lab-inspect-source-btn"
                     onPress={() => setShowSourceModal(true)}
@@ -291,7 +307,7 @@ export function LearningStage({ demo }: LearningStageProps) {
               交互式课件构建中…（{activeLab.title}）
             </h3>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-(--ct-text-2)">
-              后台独立模型子调用正在生成交互式课件沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
+              正在重新生成交互式课件沙箱，通过校验后将在此处自动呈现，无需手动刷新。
             </p>
           </div>
         ) : isFailedLabPlaceholder ? (

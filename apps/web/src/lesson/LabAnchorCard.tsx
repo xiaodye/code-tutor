@@ -94,17 +94,20 @@ export function LabAnchorCard({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {effectiveStatus === 'failed' && onRegenerateLab ? (
+          {onRegenerateLab ? (
             <Button
               size="sm"
-              variant="primary"
+              variant={effectiveStatus === 'failed' ? 'primary' : 'outline'}
               isDisabled={isRegenerating}
               data-testid={`lab-card-regenerate-${lab.id}`}
               onPress={() => onRegenerateLab(lab.id)}
               className="h-8 gap-1.5 rounded-lg px-3 text-xs font-medium"
             >
-              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>重新生成</span>
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`}
+                strokeWidth={1.5}
+              />
+              <span>{isRegenerating ? '重新生成中…' : '重新生成'}</span>
             </Button>
           ) : null}
 
