@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createTutorTools,
   runTutorAgent,
+  type TutorAgentEvent,
   type TutorToolContext,
   type TutorToolDetails,
 } from '../src/agent/index.js';
@@ -73,17 +74,10 @@ function makeFakeLesson(overrides: Partial<LessonDocument> = {}): LessonDocument
 function createStubContext(overrides: Partial<TutorToolContext> = {}): TutorToolContext {
   const labService = {
     generateLab: vi.fn(async () => makeFakeLab()),
-    createLabPlaceholder: vi.fn(async (input) =>
-      makeFakeLab({
-        sectionId: input.sectionId,
-        title: input.title,
-        objective: input.objective,
-        prompt: input.prompt,
-        html: '',
-        status: 'generating',
-      }),
-    ),
-    populateLabPlaceholder: vi.fn(async () => makeFakeLab()),
+    startBackgroundLab: vi.fn(async (input) => ({
+      placeholder: makeFakeLab({ ...input, html: '', status: 'generating' }),
+      result: Promise.resolve({ ok: true, lab: makeFakeLab() }),
+    })),
     iterateLab: vi.fn(async () => makeFakeLab({ title: '迭代后的实验' })),
   } as unknown as LabService;
 
@@ -254,7 +248,7 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
       objective: '观察 mid 指针',
       prompt: 'pointer viz',
     });
-    expect(ctx.labService.populateLabPlaceholder).not.toHaveBeenCalled();
+    expect(ctx.labService.startBackgroundLab).toHaveBeenCalledOnce();
     expect((createLabRes.details as TutorToolDetails).backgroundLab?.placeholder.status).toBe(
       'generating',
     );
@@ -306,7 +300,7 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
         controller.signal,
       ),
     ).rejects.toThrow('Aborted');
-    expect(ctx.labService.createLabPlaceholder).not.toHaveBeenCalled();
+    expect(ctx.labService.startBackgroundLab).not.toHaveBeenCalled();
   });
 
   it('normalizes citations consistently in create_living_textbook and patch_living_textbook', async () => {
@@ -371,28 +365,22 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
 });
 
 describe('runTutorAgent background lab abort & failure semantics', () => {
-  it('converges an already-created placeholder via populateLabPlaceholder when abort races with placeholder persistence', async () => {
+  it('converges an already-created placeholder via its background task when abort races with placeholder persistence', async () => {
     const controller = new AbortController();
     let placeholderSettled = false;
 
     const labService = {
-      createLabPlaceholder: vi.fn(async (input) => {
-        // 模拟用户在 createLabPlaceholder 写入 DB 期间点击中止，随后工具正常返回刚落库的 generating 占位记录
+      startBackgroundLab: vi.fn(async (input) => {
         controller.abort();
-        return makeFakeLab({
-          sectionId: input.sectionId,
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
-          html: '',
-          status: 'generating',
-        });
-      }),
-      populateLabPlaceholder: vi.fn(async (_labId, input) => {
         expect(input.signal?.aborted).toBe(true);
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        placeholderSettled = true;
-        throw new DOMException('Aborted', 'AbortError');
+        const placeholder = makeFakeLab({ ...input, html: '', status: 'generating' });
+        const result = new Promise((resolve) =>
+          setTimeout(() => {
+            placeholderSettled = true;
+            resolve({ ok: false, lab: { ...placeholder, status: 'failed' }, error: 'Aborted' });
+          }, 10),
+        );
+        return { placeholder, result };
       }),
     } as unknown as LabService;
 
@@ -415,7 +403,7 @@ describe('runTutorAgent background lab abort & failure semantics', () => {
       { scene: 'tutor', text: '不应该继续生成' },
     ]);
 
-    const events: TutorSsePayload[] = [];
+    const events: TutorAgentEvent[] = [];
     for await (const event of runTutorAgent({
       sessionId: SESSION_ID,
       turnId: TURN_ID,
@@ -434,7 +422,7 @@ describe('runTutorAgent background lab abort & failure semantics', () => {
       events.push(event);
     }
 
-    expect(labService.populateLabPlaceholder).toHaveBeenCalledTimes(1);
+    expect(labService.startBackgroundLab).toHaveBeenCalledTimes(1);
     expect(placeholderSettled).toBe(true);
     expect(events.some((e) => e.type === 'lab_placeholder_created')).toBe(false);
     expect(events.some((e) => e.type === 'turn_aborted')).toBe(true);
@@ -442,19 +430,21 @@ describe('runTutorAgent background lab abort & failure semantics', () => {
 
   it('uses placeholder.maxRepairs in lab_healing_status when background lab generation fails', async () => {
     const labService = {
-      createLabPlaceholder: vi.fn(async (input) =>
-        makeFakeLab({
-          sectionId: input.sectionId,
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
+      startBackgroundLab: vi.fn(async (input) => {
+        const placeholder = makeFakeLab({
+          ...input,
           html: '',
           status: 'generating',
           maxRepairs: 3,
-        }),
-      ),
-      populateLabPlaceholder: vi.fn(async () => {
-        throw new Error('validator rejected HTML');
+        });
+        return {
+          placeholder,
+          result: Promise.resolve({
+            ok: false,
+            lab: placeholder,
+            error: 'validator rejected HTML',
+          }),
+        };
       }),
     } as unknown as LabService;
 
@@ -477,7 +467,7 @@ describe('runTutorAgent background lab abort & failure semantics', () => {
       { scene: 'tutor', text: '正在后台构建课件。' },
     ]);
 
-    const events: TutorSsePayload[] = [];
+    const events: TutorAgentEvent[] = [];
     for await (const event of runTutorAgent({
       sessionId: SESSION_ID,
       turnId: TURN_ID,

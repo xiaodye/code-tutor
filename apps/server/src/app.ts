@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { HTTPException } from 'hono/http-exception';
 import { defaultPiStreamFn, type PiStreamFnFactory } from './agent/index.js';
 import type { DatabaseClient } from './db/client.js';
 import { createResolveAuthMiddleware, type AuthVariables } from './middleware/auth.js';
@@ -9,20 +10,24 @@ import { createSseEventBus } from './redis/sse-bus.js';
 import { createAuthRepository } from './repositories/auth.repository.js';
 import { createLessonRepository } from './repositories/lesson.repository.js';
 import { createModelConfigRepository } from './repositories/model-config.repository.js';
-import { createSessionRepository } from './repositories/session.repository.js';
+import {
+  createSessionRepository,
+  LabNotFoundError,
+  SessionNotFoundError,
+} from './repositories/session.repository.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createLabRoutes } from './routes/labs.js';
 import { createMemoryRoutes } from './routes/memory.js';
 import { createModelConfigRoutes } from './routes/model-config.js';
 import { createSessionRoutes } from './routes/sessions.js';
-import { createAuthService } from './services/auth.service.js';
+import { AuthError, createAuthService } from './services/auth.service.js';
 import { createHealthService } from './services/health.service.js';
 import { createLabService } from './services/lab.service.js';
 import { createMemoryService } from './services/memory.service.js';
-import { createModelConfigService } from './services/model-config.service.js';
+import { createModelConfigService, ModelConfigError } from './services/model-config.service.js';
 import { createResearchService, type ResearchServiceDeps } from './services/research.service.js';
-import { createTutorService } from './services/tutor.service.js';
+import { createTutorService, TurnNotFoundError } from './services/tutor.service.js';
 
 /** 组装 Hono 应用实例所需的外部基础设施与最外层 LLM/网络 Seam 依赖 */
 export interface AppDependencies {
@@ -72,6 +77,24 @@ function resolveCorsOrigin(
  */
 export function createApp(deps: AppDependencies) {
   const app = new Hono<{ Variables: AuthVariables }>();
+  app.onError((err, c) => {
+    if (err instanceof AuthError || err instanceof ModelConfigError) {
+      return c.json({ code: err.code, message: err.message }, err.status);
+    }
+    if (
+      err instanceof SessionNotFoundError ||
+      err instanceof TurnNotFoundError ||
+      err instanceof LabNotFoundError
+    ) {
+      return c.json({ code: err.code, message: err.message }, 404);
+    }
+    if (err instanceof HTTPException) {
+      const response = err.getResponse();
+      return c.newResponse(response.body, response);
+    }
+    console.error(err);
+    return c.text('Internal Server Error', 500);
+  });
   const configuredOrigins = new Set(
     (deps.corsOrigins ?? []).map((item) => item.trim()).filter(Boolean),
   );
@@ -110,12 +133,14 @@ export function createApp(deps: AppDependencies) {
   const streamFnFactory: PiStreamFnFactory = deps.streamFnFactory ?? (() => defaultPiStreamFn);
   const labService = createLabService({
     sessionRepo,
+    modelConfigService,
     streamFnFactory,
     labGenTimeoutMs: deps.labGenTimeoutMs,
     healTimeoutMs: deps.healTimeoutMs,
   });
   const tutorService = createTutorService({
     sessionRepo,
+    modelConfigService,
     lessonRepo,
     labService,
     researchService,
@@ -127,8 +152,8 @@ export function createApp(deps: AppDependencies) {
   app.route('/api', createAuthRoutes(authService));
   app.route('/api', createModelConfigRoutes(modelConfigService));
   app.route('/api', createMemoryRoutes(memoryService));
-  app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus, modelConfigService }));
-  app.route('/api', createLabRoutes(labService, modelConfigService));
+  app.route('/api', createSessionRoutes({ sessionRepo, tutorService, sseBus }));
+  app.route('/api', createLabRoutes(labService));
 
   return app;
 }

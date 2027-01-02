@@ -15,13 +15,7 @@ export {
   type PiStreamScene,
 } from './model/runtime.js';
 
-export {
-  runIndependentPiSubcall,
-  type IndependentSubcallInput,
-  type IndependentSubcallResult,
-} from './model/subcall.js';
-
-export { runTutorAgent, type RunTutorAgentInput } from './tutor-agent.js';
+export { runTutorAgent, type RunTutorAgentInput, type TutorAgentEvent } from './tutor-agent.js';
 
 export {
   createTutorConvertToLlm,

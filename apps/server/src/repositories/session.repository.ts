@@ -227,6 +227,71 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
+     * 读取发起回合所需的会话标识、标题和活跃课件，限定在当前用户下。
+     * @param id 会话 UUID
+     * @param userId 当前用户 UUID
+     * @returns 不存在或越权时返回空值
+     */
+    async getTurnSession(id: string, userId: string) {
+      const [session] = await db
+        .select({
+          id: learningSessions.id,
+          title: learningSessions.title,
+          activeLabId: learningSessions.activeLabId,
+        })
+        .from(learningSessions)
+        .where(and(eq(learningSessions.id, id), eq(learningSessions.userId, userId)));
+      return session;
+    },
+
+    /**
+     * 按时间正序读取回合历史。
+     * @param sessionId 已验证归属的会话 UUID
+     * @returns
+     */
+    async listSessionTurns(sessionId: string) {
+      const rows = await db
+        .select()
+        .from(learningTurns)
+        .where(eq(learningTurns.sessionId, sessionId))
+        .orderBy(asc(learningTurns.createdAt));
+      return rows.map(mapTurnRow);
+    },
+
+    /**
+     * 读取教学上下文使用的课件摘要。
+     * @param sessionId 已验证归属的会话 UUID
+     * @returns
+     */
+    async listSessionLabSummaries(sessionId: string) {
+      const { id, sectionId, title, status } = interactiveLabs;
+      const rows = await db
+        .select({ id, sectionId, title, status })
+        .from(interactiveLabs)
+        .where(eq(interactiveLabs.sessionId, sessionId))
+        .orderBy(desc(interactiveLabs.createdAt));
+      return rows.map((row) => ({
+        ...row,
+        sectionId: row.sectionId || 'lab',
+        status: toLabStatus(row.status),
+      }));
+    },
+
+    /**
+     * 读取指定会话中的课件快照。
+     * @param sessionId 已验证归属的会话 UUID
+     * @param labId 已验证归属的课件 UUID
+     * @returns 课件或快照不存在时返回 null
+     */
+    async getSessionLabSnapshot(sessionId: string, labId: string) {
+      const [lab] = await db
+        .select({ snapshot: interactiveLabs.snapshot })
+        .from(interactiveLabs)
+        .where(and(eq(interactiveLabs.id, labId), eq(interactiveLabs.sessionId, sessionId)));
+      return lab?.snapshot ?? null;
+    },
+
+    /**
      * 读取会话详情（含按时间正序排列的全部历史回合与所有历史交互课件）。
      * @param id 会话 UUID
      * @param userId 可选当前登录用户 UUID
@@ -236,12 +301,8 @@ export function createSessionRepository(database: DatabaseClient) {
       const session = await this.getSessionById(id, userId);
       if (!session) throw new SessionNotFoundError(id);
 
-      const [turnRows, labRows, lessonRows] = await Promise.all([
-        db
-          .select()
-          .from(learningTurns)
-          .where(eq(learningTurns.sessionId, id))
-          .orderBy(asc(learningTurns.createdAt)),
+      const [turns, labRows, lessonRows] = await Promise.all([
+        this.listSessionTurns(id),
         db
           .select()
           .from(interactiveLabs)
@@ -253,7 +314,7 @@ export function createSessionRepository(database: DatabaseClient) {
       const lessonRow = lessonRows[0];
       return {
         session,
-        turns: turnRows.map(mapTurnRow),
+        turns,
         labs: labRows.map(mapLabRow),
         lesson: lessonRow ? mapLessonRow(lessonRow) : null,
       };
@@ -413,6 +474,8 @@ export function createSessionRepository(database: DatabaseClient) {
       html: string;
       status?: InteractiveLabStatus;
       maxRepairs?: number;
+      /** 生成失败时提供给学习者的原因 */
+      lastError?: string | null;
     }): Promise<InteractiveLab> {
       return db.transaction(async (tx) => {
         const [inserted] = await tx
@@ -427,6 +490,7 @@ export function createSessionRepository(database: DatabaseClient) {
             html: input.html,
             maxRepairs: input.maxRepairs ?? 2,
             status: input.status ?? 'ready',
+            lastError: input.lastError ?? null,
           })
           .returning();
         if (!inserted) throw new Error('Failed to create interactive lab');
@@ -506,6 +570,20 @@ export function createSessionRepository(database: DatabaseClient) {
         .limit(1);
       const row = rows[0];
       return row ? mapLabRow(row.lab) : null;
+    },
+
+    /**
+     * 读取指定会话中的课件，供导师工具迭代现有产物。
+     * @param sessionId 会话 UUID
+     * @param labId 课件 UUID
+     * @returns 不存在或属于其他会话时返回 null
+     */
+    async getSessionLab(sessionId: string, labId: string): Promise<InteractiveLab | null> {
+      const [lab] = await db
+        .select()
+        .from(interactiveLabs)
+        .where(and(eq(interactiveLabs.id, labId), eq(interactiveLabs.sessionId, sessionId)));
+      return lab ? mapLabRow(lab) : null;
     },
 
     /**

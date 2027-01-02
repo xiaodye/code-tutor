@@ -35,6 +35,7 @@ export function createUpdateInteractiveLabTool(
       }
 
       const updated = await ctx.labService.iterateLab({
+        sessionId: ctx.sessionId,
         labId: targetLabId,
         instruction: params.instruction,
         modelConfig: ctx.modelConfig,

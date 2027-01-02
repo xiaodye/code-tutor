@@ -10,7 +10,15 @@ import {
 } from './memory-isolation-helpers.js';
 
 describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', () => {
+  const foreignLabIds = [randomUUID(), randomUUID()];
   const ctx = createIntegrationTestContext([
+    {
+      toolCalls: foreignLabIds.map((labId, index) => ({
+        id: 'foreign-lab-' + index,
+        name: 'update_interactive_lab',
+        arguments: { labId, instruction: '修改实验', summary: '测试会话归属' },
+      })),
+    },
     {
       text: '这是隔离测试回复',
       usage: { input: 40, output: 20 },
@@ -66,6 +74,139 @@ describe('Slice 03: User-Scoped Isolation, Migration & Plaintext Key Removal', (
       (await ctx.app.request(`/api/labs/${fakeId}/regenerate`, { method: 'POST' })).status,
     ).toBe(401);
     await expectMemoryGraphRequiresAuth(ctx, fakeId);
+  });
+
+  it('preserves JSON media type, validation order and resource error contracts', async () => {
+    const email = 'contract-' + randomUUID() + '@example.com';
+    const credentials = JSON.stringify({ email, password: 'password123' });
+    for (const endpoint of ['register', 'login']) {
+      const malformed = await ctx.app.request('/api/auth/' + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{',
+      });
+      expect(malformed.status).toBe(400);
+      expect(await malformed.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+      const res = await ctx.app.request('/api/auth/' + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: credentials,
+      });
+      expect(res.status).toBe(endpoint === 'register' ? 201 : 200);
+      if (endpoint === 'register')
+        createdUserIds.push(((await res.json()) as { user: { id: string } }).user.id);
+    }
+    const { cookie } = await ctx.authenticate(email);
+    const malformedConfig = {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{',
+    };
+    expect((await ctx.app.request('/api/model-config', malformedConfig)).status).toBe(401);
+    const model = await ctx.app.request('/api/model-config', {
+      ...malformedConfig,
+      headers: { ...malformedConfig.headers, Cookie: cookie },
+    });
+    expect(model.status).toBe(400);
+    expect(await model.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+    const saved = await ctx.app.request('/api/model-config', {
+      method: 'PUT',
+      headers: { Cookie: cookie },
+      body: new TextEncoder().encode(
+        JSON.stringify({ provider: 'openai', model: 'gpt-4.1', apiKey: 'test-key' }),
+      ),
+    });
+    expect(saved.status).toBe(200);
+
+    for (const [pathname, code] of [
+      ['sessions/bad-id', 'INVALID_SESSION_ID'],
+      ['turns/bad-id/stream', 'INVALID_TURN_ID'],
+      ['labs/bad-id', 'INVALID_LAB_ID'],
+    ]) {
+      expect((await ctx.app.request('/api/' + pathname)).status).toBe(401);
+      const res = await ctx.app.request('/api/' + pathname, { headers: { Cookie: cookie } });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code });
+    }
+    const missing = await ctx.app.request('/api/labs/' + randomUUID(), {
+      headers: { Cookie: cookie },
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ code: 'LAB_NOT_FOUND' });
+    const turn = await ctx.app.request('/api/sessions/bad-id/turns', {
+      method: 'POST',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: '{',
+    });
+    expect(turn.status).toBe(400);
+    expect(await turn.text()).toBe('Malformed JSON in request body');
+  });
+
+  it('rejects turn labs outside the session before checking model configuration', async () => {
+    const alice = await ctx.authenticate(`turn-alice-${randomUUID()}@example.com`);
+    const bob = await ctx.authenticate(`turn-bob-${randomUUID()}@example.com`);
+    createdUserIds.push(alice.userId, bob.userId);
+    const headers = { 'Content-Type': 'application/json', Cookie: alice.cookie };
+    const createSession = async (cookie: string) => {
+      const response = await ctx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { ...headers, Cookie: cookie },
+        body: JSON.stringify({ title: '课件隔离测试' }),
+      });
+      return ((await response.json()) as { id: string }).id;
+    };
+    const sessionId = await createSession(alice.cookie);
+    const otherSessionId = await createSession(alice.cookie);
+    const bobSessionId = await createSession(bob.cookie);
+    const labs = await ctx.database.db
+      .insert(interactiveLabs)
+      .values(
+        [sessionId, otherSessionId, bobSessionId].map((id, index) => ({
+          id: foreignLabIds[index - 1],
+          sessionId: id,
+          title: '现有课件',
+          objective: '测试隔离',
+          prompt: '生成实验',
+          html: '<!doctype html><html><body>原始课件</body></html>',
+          snapshot: { stage: 'original' },
+        })),
+      )
+      .returning();
+    const startTurn = (labId: string) =>
+      ctx.app.request(`/api/sessions/${sessionId}/turns`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ message: '解释当前课件', labId, snapshot: { stage: 'changed' } }),
+      });
+
+    const missing = await startTurn(randomUUID());
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ code: 'LAB_NOT_FOUND' });
+    const ownLab = await startTurn(labs[0]!.id);
+    expect(ownLab.status).toBe(400);
+    expect(await ownLab.json()).toMatchObject({ code: 'MODEL_CONFIG_REQUIRED' });
+
+    await ctx.configureModel(alice.cookie);
+    for (const [lab, cookie] of [
+      [labs[1]!, alice.cookie],
+      [labs[2]!, bob.cookie],
+    ] as const) {
+      const response = await startTurn(lab.id);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: 'LAB_NOT_FOUND' });
+      const foreign = await ctx.app.request(`/api/labs/${lab.id}`, { headers: { Cookie: cookie } });
+      expect(await foreign.json()).toMatchObject({
+        snapshot: { stage: 'original' },
+        html: lab.html,
+      });
+    }
+    const accepted = await startTurn(labs[0]!.id);
+    expect(accepted.status).toBe(200);
+    const stream = await accepted.text();
+    expect(stream).toContain('turn_completed');
+    expect(stream.match(/"isError":true/g)).toHaveLength(2);
+    expect(stream).not.toContain('event: lab_updated');
+    expect(ctx.fakeLlm.requests.some(({ scene }) => scene === 'lab_iterate')).toBe(false);
   });
 
   it('isolates sessions, turns, labs, and the memory graph across users and returns 404 on cross-user access', async () => {
