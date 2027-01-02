@@ -205,9 +205,6 @@ test.describe('Issue 04: Workbench regenerate through the main agent', () => {
     const message = String(capturedBody?.message ?? '');
     expect(message).toContain('重新生成');
     expect(message).toContain(`目标课件 ID：${LAB_ID}`);
-    expect(message).toContain('观察基准元素归位过程');
-    expect(message).toContain('quicksort partition stepper');
-    expect(message).toContain('update_interactive_lab');
     expect(regenerateEndpointCalls).toBe(0);
 
     // The validated lab_updated event renders at the same lab entry
@@ -310,12 +307,17 @@ test.describe('Issue 04: Workbench regenerate through the main agent', () => {
     const message = String(capturedBody?.message ?? '');
     expect(message).toContain('第二份课件');
     expect(message).toContain(`目标课件 ID：${LAB_TWO_ID}`);
-    expect(message).toContain('第二份课件的教学目标');
-    expect(message).toContain('second lab requirements');
     expect(JSON.stringify(capturedBody)).not.toContain(LAB_ONE_ID);
 
     // Waiting for the turn: the existing lab is still rendered and usable
     const frame = page.frameLocator('[data-testid="sandbox-iframe"]');
+    await expect(frame.locator('#lab2-old')).toHaveText('第二份课件旧版');
+
+    // While the redo turn is streaming, other regenerate triggers are disabled (single-turn guard)
+    await page.getByTestId(`history-lab-btn-${LAB_ONE_ID}`).click();
+    await expect(frame.locator('#lab1-heading')).toHaveText('第一份课件旧版');
+    await expect(page.getByTestId('lab-regenerate-active-btn')).toBeDisabled();
+    await page.getByTestId(`history-lab-btn-${LAB_TWO_ID}`).click();
     await expect(frame.locator('#lab2-old')).toHaveText('第二份课件旧版');
 
     releaseTurn?.();

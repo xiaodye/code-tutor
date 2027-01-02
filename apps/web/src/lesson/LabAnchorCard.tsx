@@ -6,6 +6,8 @@ interface LabAnchorCardProps {
   lab: LessonAnchoredLab;
   isActive: boolean;
   isRegenerating?: boolean;
+  /** 是否有对话回合正在流式执行，期间禁用重做入口 */
+  regenerateDisabled?: boolean;
   onOpenLab: (labId: string) => void;
   onRegenerateLab?: (labId: string) => void;
 }
@@ -40,6 +42,7 @@ export function LabAnchorCard({
   lab,
   isActive,
   isRegenerating = false,
+  regenerateDisabled = false,
   onOpenLab,
   onRegenerateLab,
 }: LabAnchorCardProps) {
@@ -98,7 +101,7 @@ export function LabAnchorCard({
             <Button
               size="sm"
               variant={effectiveStatus === 'failed' ? 'primary' : 'outline'}
-              isDisabled={isRegenerating}
+              isDisabled={isRegenerating || regenerateDisabled}
               data-testid={`lab-card-regenerate-${lab.id}`}
               onPress={() => onRegenerateLab(lab.id)}
               className="h-8 gap-1.5 rounded-lg px-3 text-xs font-medium"

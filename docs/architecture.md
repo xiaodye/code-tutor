@@ -338,7 +338,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 历史投影与动态上下文注入 | [`agent/context.ts`](../apps/server/src/agent/context.ts) |
 | 原生 Pi 工具装配与单工具工厂 | [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts) |
 | 活教材流式增量追踪 | [`agent/lesson-stream-tracker.ts`](../apps/server/src/agent/lesson-stream-tracker.ts) |
-| 独立课件子 Agent 管线 | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
+| 旧课件生成/修复独立子管线（待 07 清理） | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
 | HTML 强校验 | [`agent/lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts) |
 | Pi 1.x 模型运行时与配置适配 | [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) |
 | 独立 Pi 1.x 子调用基座 | [`agent/model/subcall.ts`](../apps/server/src/agent/model/subcall.ts) |

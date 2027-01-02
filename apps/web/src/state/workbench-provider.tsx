@@ -105,7 +105,7 @@ export interface WorkbenchActions {
   stopStreaming: () => Promise<void>;
   /** 记录沙箱运行时异常为当前课件的本地诊断（不自动发起对话或修复） */
   handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => void;
-  /** 重新生成指定交互课件 */
+  /** 重新生成指定交互课件：在现有对话中发起显式重做回合，等待期间保留原可用版本；回合结束（成功/失败/中止）后返回，若已有回合在流式执行则不重复发起 */
   regenerateLab: (labId: string) => Promise<void>;
   /** 记录一次沙箱画布同步并静默持久化快照 */
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
@@ -827,6 +827,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, [cleanupLocalStream, clearModelConfigMutate, queryClient, store, userId, navigate]);
 
+  /**
+   * 发起一轮主 Agent 实时对话：立即追加本地用户/助手消息并消费直连 SSE，统一处理中止与错误展示。
+   * @param options 展示文本、发送给模型的文本、里程碑/划词引用、可覆盖会话与显式目标课件
+   * @returns
+   */
   const runLiveTurn = useCallback(
     async (options: {
       userDisplayText: string;
@@ -1142,6 +1147,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [store],
   );
 
+  /**
+   * 将工作台「重新生成」转为显式的主 Agent 重做回合：发起前检查模型配置与单回合占用，
+   * 把请求显示在对话中并切换舞台，等待回合结束（成功、失败或中止）后清理重做状态；不在此处提前清空课件。
+   * @param labId 目标交互课件 UUID
+   * @returns
+   */
   const regenerateLab = useCallback(
     async (labId: string) => {
       if (!getModelConfig()) {
@@ -1149,6 +1160,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         return;
       }
       const s = store.getState();
+      if (s.isStreaming) return;
       const lab = s.sessionLabs.find((item) => item.id === labId);
       if (!lab) return;
 
@@ -1156,17 +1168,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       s.setActiveLabId(labId);
       s.setStageModeDirect('lab');
       useLayoutStore.getState().openStagePanel();
-      // 明确的重做请求走现有主 Agent 对话回合；等待/失败/中止期间保留当前可用版本
+      // 前端只表达显式重做意图与目标引用；读取要求、校验与原地更新的约定由主 Agent 提示词和工具负责
       await runLiveTurn({
         userDisplayText: `重新生成交互式课件「${lab.title}」`,
-        message: [
-          `请重新生成交互课件「${lab.title}」并原地更新它。`,
-          `目标课件 ID：${labId}`,
-          `所属章节：${lab.sectionId || 'lab'}`,
-          `已保存的教学目标：${lab.objective?.trim() || '（未保存）'}`,
-          `已保存的教学需求：${lab.prompt?.trim() || '（未保存）'}`,
-          '这是明确的重做请求：先按目标课件 ID 读取当前课件与已保存的教学要求，重新设计并生成完整单文件 HTML，然后调用 update_interactive_lab 原地更新同一课件，保留原课件 ID 与章节锚点。不要创建重复课件，也不要在校验通过前替换当前版本。',
-        ].join('\n'),
+        message: `请重新生成交互课件「${lab.title}」（目标课件 ID：${labId}），先读取该课件已保存的教学目标与需求，再原地重做并更新同一课件。`,
         targetLabId: labId,
       }).catch(() => undefined);
       const latest = store.getState();

@@ -8,12 +8,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
 
-const MODEL_CONFIG = {
-  provider: 'deepseek' as const,
-  model: 'deepseek-chat',
-  apiKey: 'sk-regenerate-test',
-};
-
 const TARGET_LAB_ID = '88882222-2222-4222-8222-222222222222';
 const OTHER_LAB_ID = '88883333-3333-4333-8333-333333333333';
 
@@ -101,14 +95,9 @@ describe('Workbench regenerate request goes through the main agent tool loop', (
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: [
-            '请重新生成交互课件「快排分区交互演示」并原地更新它。',
-            `目标课件 ID：${TARGET_LAB_ID}`,
-            '这是明确的重做请求：先按目标课件 ID 读取当前课件与已保存的教学要求，然后调用 update_interactive_lab 原地更新同一课件，不要创建重复课件。',
-          ].join('\n'),
+          message: `请重新生成交互课件「快排分区交互演示」（目标课件 ID：${TARGET_LAB_ID}），先读取该课件已保存的教学目标与需求，再原地重做并更新同一课件。`,
           labId: TARGET_LAB_ID,
           sectionId: 'partition',
-          modelConfig: MODEL_CONFIG,
         }),
       });
       expect(turnRes.status).toBe(200);
@@ -213,9 +202,8 @@ describe('Workbench regenerate request goes through the main agent tool loop', (
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: `重新生成交互课件「快排分区交互演示」并原地更新。目标课件 ID：${TARGET_LAB_ID}`,
+          message: `请重新生成交互课件「快排分区交互演示」（目标课件 ID：${TARGET_LAB_ID}），先读取该课件已保存的教学目标与需求，再原地重做并更新同一课件。`,
           labId: TARGET_LAB_ID,
-          modelConfig: MODEL_CONFIG,
         }),
       });
       expect(turnRes.status).toBe(200);
