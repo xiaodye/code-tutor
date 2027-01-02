@@ -30,7 +30,7 @@ const createLivingTextbookParams = openToolObject({
 
 /**
  * 创建 `create_living_textbook` 原生 Pi 工具：保存主 Agent 决定提交的一章或一批完整章节，
- * 通过 `details` 将流式补尾载荷、文档更新与变更卡回传主对话 Agent 收口。
+ * 通过 `details` 将保存后的完整文档更新与变更卡回传主对话 Agent 收口。
  * @param ctx 私教工具精简领域依赖上下文
  * @param lessonRepo 活教材主文档仓储
  * @returns
@@ -83,12 +83,6 @@ export function createCreateLivingTextbookTool(
         ],
         details: {
           summary: `已生成活教材《${savedLesson.title}》（${savedLesson.sections.length} 章）`,
-          lessonStreamFinal: {
-            title: params.title,
-            subtitle: params.subtitle,
-            discipline: params.discipline,
-            sections: normalizedSections,
-          },
           lessonUpdate: {
             lesson: savedLesson,
             affectedSectionIds,

@@ -149,7 +149,7 @@ Last-Event-ID: <redis-stream-id>
 - 生命周期：`turn_started`、`turn_completed`、`turn_aborted`、`error`
 - 文本流：`thinking_delta`、`text_delta`
 - 工具与调研：`tool_start`、`tool_end`、`research_step`
-- 活教材：`lesson_stream_delta`、`lesson_updated`、`lesson_change_card`
+- 活教材：`lesson_updated`、`lesson_change_card`
 - 课件：`lab_generated`、`lab_updated`、`lab_healing_status`、`lab_healed`
 
 路由实现见 [`routes/sessions.ts`](../apps/server/src/routes/sessions.ts) 和 [`routes/labs.ts`](../apps/server/src/routes/labs.ts)。`/heal` 在客户端带 `Accept: text/event-stream` 时返回 SSE，否则返回普通 JSON。
@@ -186,7 +186,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 服务端全部 AI 编排资产收拢在 [`apps/server/src/agent/`](../apps/server/src/agent/index.ts) 子系统内，采用「三子目录（`model/`、`prompts/`、`tools/`）+ 顶层编排」的扁平分层，并通过 [`agent/index.ts`](../apps/server/src/agent/index.ts) 统一暴露对外门面。`agent/` 子系统保持严格单向依赖，内部零反向导入 Redis SSE 总线、HTTP 路由或数据库底层客户端。
 
-主 Agent 是单个 `@earendil-works/pi-agent-core` 的 `Agent`，在 [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts) 中装配原生 `AgentTool` 并在唯一一处订阅 `AgentEvent`，统一收口活教材增量流追踪器（[`agent/lesson-stream-tracker.ts`](../apps/server/src/agent/lesson-stream-tracker.ts)）的补尾与后台异步课件任务，对外仅暴露单一 `AsyncGenerator<TutorSsePayload>`。
+主 Agent 是单个 `@earendil-works/pi-agent-core` 的 `Agent`，在 [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts) 中装配原生 `AgentTool` 并在唯一一处订阅 `AgentEvent`，统一收口工具事件映射（活教材仅在完整章节保存成功后通过 `lesson_updated` 广播），对外仅暴露单一 `AsyncGenerator<TutorSsePayload>`。
 
 模型调用统一经由 [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) 内的进程级 `@earendil-works/pi-ai` `Models` 集合：只注册 OpenAI、Anthropic、Google、DeepSeek 四个 Provider，模型目录、Provider 协议、鉴权解析与流式调度由 Pi 负责；同模块提供 `resolvePiModel`（内置目录命中时复用元数据，目录外使用产品回退元数据，并保留有效的 DeepSeek 别名语义）、`resolvePiApiKey` 与未完成停止原因判定 `isIncompletePiStopReason`。每个模型请求都显式注入当前用户解密后的 API Key，不解析服务器环境变量作为用户 Key。所有系统提示词 Markdown 与模板展开逻辑集中于 [`agent/prompts/`](../apps/server/src/agent/prompts/index.ts)（构建时同步复制至 `dist/agent/prompts/`）。
 
@@ -338,7 +338,6 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 主对话 Agent 与单一事件流 | [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts) |
 | 历史投影与动态上下文注入 | [`agent/context.ts`](../apps/server/src/agent/context.ts) |
 | 原生 Pi 工具装配与单工具工厂 | [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts) |
-| 活教材流式增量追踪 | [`agent/lesson-stream-tracker.ts`](../apps/server/src/agent/lesson-stream-tracker.ts) |
 | 旧课件生成/修复独立子管线（待 07 清理） | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
 | HTML 强校验 | [`agent/lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts) |
 | Pi 1.x 模型运行时与配置适配 | [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) |

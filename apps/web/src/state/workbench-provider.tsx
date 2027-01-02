@@ -1,7 +1,6 @@
 import {
   type InteractiveLab,
   type LearningSession,
-  type LessonDocument,
   type LessonSelectionQuote,
   type PublicModelConfig,
   type SandboxEmitMilestoneMessage,
@@ -422,53 +421,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             return { ...m, researchSteps: updatedSteps };
           }),
         );
-      } else if (payload.type === 'lesson_stream_delta') {
-        const d = payload.delta;
-        useLayoutStore.getState().openStagePanel();
-        if (store.getState().stageMode === 'lab') {
-          store.getState().setStageModeDirect('reading');
-        }
-        s.setSessionLesson((prev) => {
-          const base: LessonDocument = prev ?? {
-            id: `streaming-${envelope.sessionId}`,
-            sessionId: envelope.sessionId,
-            title: d.title ?? '正在生成活教材...',
-            subtitle: d.subtitle,
-            discipline: d.discipline,
-            sections: [],
-            citations: [],
-            status: 'streaming',
-            updatedAt: envelope.timestamp,
-          };
-          const nextSections = [...base.sections];
-          if (d.sectionId && d.markdownDelta !== undefined) {
-            const idx = nextSections.findIndex((section) => section.sectionId === d.sectionId);
-            if (idx >= 0) {
-              const existing = nextSections[idx]!;
-              nextSections[idx] = {
-                ...existing,
-                title: d.sectionTitle ?? existing.title,
-                markdown: `${existing.markdown}${d.markdownDelta}`,
-              };
-            } else {
-              nextSections.push({
-                sectionId: d.sectionId,
-                title: d.sectionTitle ?? d.sectionId,
-                level: 2,
-                markdown: d.markdownDelta,
-              });
-            }
-          }
-          return {
-            ...base,
-            title: d.title ?? base.title,
-            subtitle: d.subtitle ?? base.subtitle,
-            discipline: d.discipline ?? base.discipline,
-            sections: nextSections,
-            status: d.status ?? 'streaming',
-            updatedAt: envelope.timestamp,
-          };
-        });
       } else if (payload.type === 'lesson_updated') {
         s.setSessionLesson(payload.lesson);
         s.setRecentLessonChange({

@@ -108,28 +108,6 @@ export const LessonChangeCardSchema = z.object({
 /** 活教材或交互式课件变更定位卡 */
 export type LessonChangeCard = z.infer<typeof LessonChangeCardSchema>;
 
-/** 首轮生成活教材时声明的流式增量事件负载 Schema */
-export const LessonStreamDeltaSchema = z.object({
-  /** 可选文档标题 */
-  title: z.string().optional(),
-  /** 可选学科分类 */
-  discipline: z.string().optional(),
-  /** 可选副标题 */
-  subtitle: z.string().optional(),
-  /** 当前流式写入的章节序号（从 0 起） */
-  sectionIndex: z.number().int().nonnegative().optional(),
-  /** 当前流式写入的章节 ID */
-  sectionId: z.string().min(1).optional(),
-  /** 当前流式写入的章节标题 */
-  sectionTitle: z.string().optional(),
-  /** 当前流式写入的章节 Markdown 正文片段 */
-  markdownDelta: z.string().optional(),
-  /** 当前活教材生成状态 */
-  status: LessonStatusSchema.optional(),
-});
-/** 活教材流式增量负载 */
-export type LessonStreamDelta = z.infer<typeof LessonStreamDeltaSchema>;
-
 /** 划词或选段落追问附带的活教材引用上下文 Schema */
 export const LessonSelectionQuoteSchema = z.object({
   /** 引用所属章节 sectionId */
