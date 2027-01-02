@@ -131,7 +131,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 | 模型配置 | `GET` / `PUT` / `DELETE /api/model-config` | 每个用户一份；仅支持 OpenAI、Anthropic、Google、DeepSeek 四种 Provider，首次配置或切换 Provider 均要求 API Key；API Key 用 AES-256-GCM 加密存储，接口只回传脱敏信息 |
 | 会话 | `GET` / `POST /api/sessions`；`GET` / `PATCH` / `DELETE /api/sessions/:id` | 会话列表、详情、标题/当前课件更新、删除 |
 | 对话 | `POST /api/sessions/:id/turns`；`GET /api/turns/:turnId/stream`；`POST /api/turns/:turnId/abort` | 发起回合返回 SSE；支持断线重连与中断 |
-| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照、重新生成；旧 self-healing 路由已无前端调用方，待 07 清理 |
+| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照；旧 regenerate/self-healing 路由已无前端调用方，待 07 清理 |
 | 记忆（Beta） | `GET /api/memory/graph`；`POST /api/memory/nodes`、`edges`；`PATCH /api/memory/nodes/:id` | 独立模块；全部需要登录且只操作当前用户图谱；图谱读取、节点/边写入、掌握度/备注手动修正 |
 | 健康检查 | `GET /api/health` | PostgreSQL/Redis 健康检查（无需登录） |
 
@@ -229,7 +229,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 校验包括：完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。
 
-旧工作台「重新生成」仍通过 `POST /api/labs/:id/regenerate` 走独立子调用，将在 04 迁移到主 Agent、07 退役；旧 self-healing 路由已无前端调用方，待 07 清理。
+工作台「重新生成」已转为显式的主 Agent 对话重做请求，由主 Agent 读取保存的教学要求并调用更新工具原地重做；旧 `POST /api/labs/:id/regenerate` 与 self-healing 路由已无前端调用方，待 07 清理。
 
 ### SSE 与持久化
 
@@ -338,7 +338,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 历史投影与动态上下文注入 | [`agent/context.ts`](../apps/server/src/agent/context.ts) |
 | 原生 Pi 工具装配与单工具工厂 | [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts) |
 | 活教材流式增量追踪 | [`agent/lesson-stream-tracker.ts`](../apps/server/src/agent/lesson-stream-tracker.ts) |
-| 独立课件子 Agent 管线 | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
+| 旧课件生成/修复独立子管线（待 07 清理） | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
 | HTML 强校验 | [`agent/lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts) |
 | Pi 1.x 模型运行时与配置适配 | [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) |
 | 独立 Pi 1.x 子调用基座 | [`agent/model/subcall.ts`](../apps/server/src/agent/model/subcall.ts) |

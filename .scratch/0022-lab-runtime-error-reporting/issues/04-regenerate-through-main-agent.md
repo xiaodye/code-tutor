@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 · 跨轮读取并原地迭代课件
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## 行为与交付边界
 

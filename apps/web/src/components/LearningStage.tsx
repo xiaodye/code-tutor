@@ -14,6 +14,7 @@ import { useLayoutStore } from '../state/layout-store';
 import { useResolvedTheme } from '../state/theme-store';
 import {
   useActiveLab,
+  useChatState,
   useSessionViewState,
   useStageState,
   useWorkbenchActions,
@@ -43,6 +44,7 @@ function LiveEmptyLesson() {
 export function LearningStage({ demo }: LearningStageProps) {
   const theme = useResolvedTheme();
   const activeLab = useActiveLab();
+  const isStreaming = useChatState((state) => state.isStreaming);
   const {
     activeSessionKind,
     activeSessionId,
@@ -117,6 +119,7 @@ export function LearningStage({ demo }: LearningStageProps) {
     !activeLab.html;
   const isFailedLabPlaceholder = activeLab?.status === 'failed' && !activeLab.html;
   const showsLabSandbox = !isGeneratingLabPlaceholder && !isFailedLabPlaceholder;
+  const isRegeneratingActiveLab = Boolean(activeLab && regeneratingLabId === activeLab.id);
   const storedDiagnostic =
     usingGeneratedLab && activeLab ? labRuntimeErrors[activeLab.id] : undefined;
   const runtimeDiagnostic =
@@ -214,6 +217,20 @@ export function LearningStage({ demo }: LearningStageProps) {
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     size="sm"
+                    variant="outline"
+                    isDisabled={isRegeneratingActiveLab || isStreaming}
+                    data-testid="lab-regenerate-active-btn"
+                    onPress={() => void regenerateLab(activeLab.id)}
+                    className="h-7 gap-1.5 rounded-lg px-2 text-xs text-(--ct-text-2) hover:text-(--ct-text)"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isRegeneratingActiveLab ? 'animate-spin' : ''}`}
+                      strokeWidth={1.5}
+                    />
+                    <span>{isRegeneratingActiveLab ? '重新生成中…' : '重新生成'}</span>
+                  </Button>
+                  <Button
+                    size="sm"
                     variant="ghost"
                     data-testid="lab-inspect-source-btn"
                     onPress={() => setShowSourceModal(true)}
@@ -256,7 +273,7 @@ export function LearningStage({ demo }: LearningStageProps) {
                 <Button
                   size="sm"
                   variant="primary"
-                  isDisabled={regeneratingLabId === activeLab.id}
+                  isDisabled={isRegeneratingActiveLab || isStreaming}
                   data-testid="lab-regenerate-btn"
                   onPress={() => void regenerateLab(activeLab.id)}
                   className="h-8 gap-2 rounded-lg px-3 text-xs font-medium"
@@ -291,7 +308,7 @@ export function LearningStage({ demo }: LearningStageProps) {
               交互式课件构建中…（{activeLab.title}）
             </h3>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-(--ct-text-2)">
-              后台独立模型子调用正在生成交互式课件沙箱，就绪后将在此处自动无缝呈现，无需手动刷新。
+              正在重新生成交互式课件沙箱，通过校验后将在此处自动呈现，无需手动刷新。
             </p>
           </div>
         ) : isFailedLabPlaceholder ? (
@@ -315,7 +332,7 @@ export function LearningStage({ demo }: LearningStageProps) {
               <Button
                 size="sm"
                 variant="primary"
-                isDisabled={regeneratingLabId === activeLab.id}
+                isDisabled={isRegeneratingActiveLab || isStreaming}
                 data-testid="lab-regenerate-btn"
                 onPress={() => void regenerateLab(activeLab.id)}
                 className="h-8 gap-2 rounded-lg px-4 text-xs font-medium"
@@ -370,6 +387,7 @@ export function LearningStage({ demo }: LearningStageProps) {
             onSectionScrolled={clearScrollToSection}
             onOpenLab={handleOpenLab}
             regeneratingLabId={activeSessionKind === 'live' ? regeneratingLabId : null}
+            regenerateDisabled={isStreaming}
             onRegenerateLab={
               activeSessionKind === 'live' ? (id) => void regenerateLab(id) : undefined
             }

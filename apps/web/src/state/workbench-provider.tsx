@@ -1,6 +1,5 @@
 import {
   type InteractiveLab,
-  InteractiveLabSchema,
   type LearningSession,
   type LessonDocument,
   type LessonSelectionQuote,
@@ -106,7 +105,7 @@ export interface WorkbenchActions {
   stopStreaming: () => Promise<void>;
   /** 记录沙箱运行时异常为当前课件的本地诊断（不自动发起对话或修复） */
   handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => void;
-  /** 重新生成指定交互课件 */
+  /** 重新生成指定交互课件：在现有对话中发起显式重做回合，等待期间保留原可用版本；回合结束（成功/失败/中止）后返回，若已有回合在流式执行则不重复发起 */
   regenerateLab: (labId: string) => Promise<void>;
   /** 记录一次沙箱画布同步并静默持久化快照 */
   recordSyncState: (msg: SandboxSyncStateMessage) => void;
@@ -828,6 +827,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, [cleanupLocalStream, clearModelConfigMutate, queryClient, store, userId, navigate]);
 
+  /**
+   * 发起一轮主 Agent 实时对话：立即追加本地用户/助手消息并消费直连 SSE，统一处理中止与错误展示。
+   * @param options 展示文本、发送给模型的文本、里程碑/划词引用、可覆盖会话与显式目标课件
+   * @returns
+   */
   const runLiveTurn = useCallback(
     async (options: {
       userDisplayText: string;
@@ -835,6 +839,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       milestone?: SandboxEmitMilestoneMessage;
       selectionQuote?: LessonSelectionQuote;
       sessionIdOverride?: string;
+      /** 显式指定的目标课件 ID（重做已有课件时使用，省略时取当前活跃课件） */
+      targetLabId?: string;
     }) => {
       const config = getModelConfig();
       if (!config) return;
@@ -879,7 +885,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       await Promise.resolve()
         .then(() => {
           const latest = store.getState();
-          const currentActiveLab = latest.sessionLabs.find((lab) => lab.id === latest.activeLabId);
+          const targetLabId = options.targetLabId ?? latest.activeLabId;
+          const targetLab = latest.sessionLabs.find((lab) => lab.id === targetLabId);
           return fetch(`/api/sessions/${sessionId}/turns`, {
             method: 'POST',
             credentials: 'include',
@@ -890,8 +897,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             body: JSON.stringify({
               ...(options.message ? { message: options.message } : {}),
               ...(latest.bridge.snapshot ? { snapshot: latest.bridge.snapshot } : {}),
-              ...(latest.activeLabId ? { labId: latest.activeLabId } : {}),
-              ...(currentActiveLab?.sectionId ? { sectionId: currentActiveLab.sectionId } : {}),
+              ...(targetLabId ? { labId: targetLabId } : {}),
+              ...(targetLab?.sectionId ? { sectionId: targetLab.sectionId } : {}),
               ...(options.selectionQuote ? { selectionQuote: options.selectionQuote } : {}),
               ...(options.milestone
                 ? {
@@ -1140,6 +1147,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [store],
   );
 
+  /**
+   * 将工作台「重新生成」转为显式的主 Agent 重做回合：发起前检查模型配置与单回合占用，
+   * 把请求显示在对话中并切换舞台，等待回合结束（成功、失败或中止）后清理重做状态；不在此处提前清空课件。
+   * @param labId 目标交互课件 UUID
+   * @returns
+   */
   const regenerateLab = useCallback(
     async (labId: string) => {
       if (!getModelConfig()) {
@@ -1147,87 +1160,26 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         return;
       }
       const s = store.getState();
+      if (s.isStreaming) return;
+      const lab = s.sessionLabs.find((item) => item.id === labId);
+      if (!lab) return;
+
       s.setRegeneratingLabId(labId);
       s.setActiveLabId(labId);
-      s.setSessionLabs((prev) =>
-        prev.map((item) =>
-          item.id === labId ? { ...item, status: 'generating', html: '', lastError: null } : item,
-        ),
-      );
-      const markRegenerateFailed = (message: string) => {
-        store
-          .getState()
-          .setSessionLabs((prev) =>
-            prev.map((item) =>
-              item.id === labId
-                ? { ...item, status: 'failed', html: '', lastError: message }
-                : item,
-            ),
-          );
-      };
-
-      await fetch(`/api/labs/${labId}/regenerate`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-        .then(async (res) => {
-          const body = (await res.json().catch(() => null)) as
-            | { lab?: unknown; message?: string; code?: string }
-            | unknown;
-          if (
-            res.status === 400 &&
-            body &&
-            typeof body === 'object' &&
-            'code' in body &&
-            body.code === 'MODEL_CONFIG_REQUIRED'
-          ) {
-            store.getState().openSettings('model');
-            return;
-          }
-          if (res.ok) {
-            const regenerated = InteractiveLabSchema.parse(body);
-            store
-              .getState()
-              .setSessionLabs((prev) =>
-                prev.map((item) => (item.id === regenerated.id ? regenerated : item)),
-              );
-            store.getState().setActiveLabId(regenerated.id);
-            store.getState().setStageModeDirect('lab');
-            useLayoutStore.getState().openStagePanel();
-            store.getState().clearLabRuntimeError(regenerated.id);
-            return;
-          }
-
-          const errBody =
-            body && typeof body === 'object' ? (body as { lab?: unknown; message?: string }) : null;
-          const parsedFailedLab = errBody?.lab ? InteractiveLabSchema.safeParse(errBody.lab) : null;
-          if (parsedFailedLab?.success) {
-            store
-              .getState()
-              .setSessionLabs((prev) =>
-                prev.map((item) =>
-                  item.id === parsedFailedLab.data.id ? parsedFailedLab.data : item,
-                ),
-              );
-          } else {
-            markRegenerateFailed(
-              errBody?.message ?? `交互式课件重新生成失败（HTTP ${res.status}）`,
-            );
-          }
-        })
-        .catch((err) => {
-          markRegenerateFailed(err instanceof Error ? err.message : '交互式课件重新生成请求失败');
-        })
-        .finally(() => {
-          const latest = store.getState();
-          if (latest.regeneratingLabId === labId) {
-            latest.setRegeneratingLabId(null);
-          }
-        });
+      s.setStageModeDirect('lab');
+      useLayoutStore.getState().openStagePanel();
+      // 前端只表达显式重做意图与目标引用；读取要求、校验与原地更新的约定由主 Agent 提示词和工具负责
+      await runLiveTurn({
+        userDisplayText: `重新生成交互式课件「${lab.title}」`,
+        message: `请重新生成交互课件「${lab.title}」（目标课件 ID：${labId}），先读取该课件已保存的教学目标与需求，再原地重做并更新同一课件。`,
+        targetLabId: labId,
+      }).catch(() => undefined);
+      const latest = store.getState();
+      if (latest.regeneratingLabId === labId) {
+        latest.setRegeneratingLabId(null);
+      }
     },
-    [getModelConfig, store],
+    [getModelConfig, runLiveTurn, store],
   );
 
   const actions = useMemo<WorkbenchActions>(

@@ -6,6 +6,8 @@ interface LabAnchorCardProps {
   lab: LessonAnchoredLab;
   isActive: boolean;
   isRegenerating?: boolean;
+  /** 是否有对话回合正在流式执行，期间禁用重做入口 */
+  regenerateDisabled?: boolean;
   onOpenLab: (labId: string) => void;
   onRegenerateLab?: (labId: string) => void;
 }
@@ -40,6 +42,7 @@ export function LabAnchorCard({
   lab,
   isActive,
   isRegenerating = false,
+  regenerateDisabled = false,
   onOpenLab,
   onRegenerateLab,
 }: LabAnchorCardProps) {
@@ -94,17 +97,20 @@ export function LabAnchorCard({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {effectiveStatus === 'failed' && onRegenerateLab ? (
+          {onRegenerateLab ? (
             <Button
               size="sm"
-              variant="primary"
-              isDisabled={isRegenerating}
+              variant={effectiveStatus === 'failed' ? 'primary' : 'outline'}
+              isDisabled={isRegenerating || regenerateDisabled}
               data-testid={`lab-card-regenerate-${lab.id}`}
               onPress={() => onRegenerateLab(lab.id)}
               className="h-8 gap-1.5 rounded-lg px-3 text-xs font-medium"
             >
-              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>重新生成</span>
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`}
+                strokeWidth={1.5}
+              />
+              <span>{isRegenerating ? '重新生成中…' : '重新生成'}</span>
             </Button>
           ) : null}
 
