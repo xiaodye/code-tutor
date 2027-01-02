@@ -1,23 +1,15 @@
 import type { LessonAnchoredLab } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
-import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  Code2,
-  FlaskConical,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, BookOpen, Code2, FlaskConical, Loader2, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getDemoLesson } from '../demos/demo-lessons';
 import { getDemoDefinition } from '../demos/registry';
 import { LivingTextbookReader } from '../lesson/LivingTextbookReader';
+import { LabRuntimeErrorCard } from './LabRuntimeErrorCard';
 import { SandboxFrame } from '../sandbox/SandboxFrame';
 import { SANDBOX_DIAGNOSTICS_HTML } from '../sandbox/diagnostics-lab';
+import { labRenderKey } from '../sandbox/runtime-diagnostic';
 import { useLayoutStore } from '../state/layout-store';
 import { useResolvedTheme } from '../state/theme-store';
 import {
@@ -82,7 +74,7 @@ export function LearningStage({ demo }: LearningStageProps) {
     recentLessonChange,
     clearRecentLessonChange,
     selectLab,
-    healing,
+    labRuntimeErrors,
     regeneratingLabId,
   } = useStageState(
     useShallow((state) => ({
@@ -91,17 +83,12 @@ export function LearningStage({ demo }: LearningStageProps) {
       recentLessonChange: state.recentLessonChange,
       clearRecentLessonChange: state.clearRecentLessonChange,
       selectLab: state.selectLab,
-      healing: state.healing,
+      labRuntimeErrors: state.labRuntimeErrors,
       regeneratingLabId: state.regeneratingLabId,
     })),
   );
-  const {
-    handleSandboxRuntimeError,
-    manualRetryLabHeal,
-    regenerateLab,
-    recordSyncState,
-    recordMilestone,
-  } = useWorkbenchActions();
+  const { handleSandboxRuntimeError, regenerateLab, recordSyncState, recordMilestone } =
+    useWorkbenchActions();
   const [showSourceModal, setShowSourceModal] = useState(false);
   const stageOpen = useLayoutStore((state) => state.stageOpen);
 
@@ -120,11 +107,7 @@ export function LearningStage({ demo }: LearningStageProps) {
     : activeLab
       ? activeLab.title
       : currentDemo.title;
-  const frameKey = isDiagnostics
-    ? 'diagnostics'
-    : activeLab
-      ? `lab-${activeLab.id}-${activeLab.updatedAt}`
-      : activeDemo;
+  const frameKey = isDiagnostics ? 'diagnostics' : activeLab ? labRenderKey(activeLab) : activeDemo;
 
   const effectiveMode = isDiagnostics ? 'lab' : stageMode;
 
@@ -134,6 +117,12 @@ export function LearningStage({ demo }: LearningStageProps) {
     !activeLab.html;
   const isFailedLabPlaceholder = activeLab?.status === 'failed' && !activeLab.html;
   const showsLabSandbox = !isGeneratingLabPlaceholder && !isFailedLabPlaceholder;
+  const storedDiagnostic =
+    usingGeneratedLab && activeLab ? labRuntimeErrors[activeLab.id] : undefined;
+  const runtimeDiagnostic =
+    storedDiagnostic && activeLab && storedDiagnostic.renderKey === labRenderKey(activeLab)
+      ? storedDiagnostic
+      : null;
 
   const readerSessionKey =
     activeSessionKind === 'demo' ? `demo-${activeDemo}` : `live-${activeSessionId ?? 'empty'}`;
@@ -177,14 +166,11 @@ export function LearningStage({ demo }: LearningStageProps) {
   };
 
   const showPersistedFailedBanner =
-    usingGeneratedLab &&
-    activeLab?.status === 'failed' &&
-    Boolean(activeLab.html) &&
-    healing.status === 'idle';
+    usingGeneratedLab && activeLab?.status === 'failed' && Boolean(activeLab.html);
 
   const hasLabTopStrip =
     (activeSessionKind === 'live' && sessionLabs.length > 0) ||
-    (usingGeneratedLab && healing.status !== 'idle') ||
+    Boolean(runtimeDiagnostic) ||
     showPersistedFailedBanner;
 
   const renderSandboxPane = (visible: boolean) => (
@@ -241,32 +227,11 @@ export function LearningStage({ demo }: LearningStageProps) {
             </div>
           ) : null}
 
-          {usingGeneratedLab && healing.status === 'healing' ? (
-            <div
-              data-testid="lab-healing-banner"
-              className="flex items-center justify-between gap-2 rounded-lg border border-(--ct-amber)/30 bg-(--ct-amber-soft) px-3 py-2 text-xs text-(--ct-amber)"
-            >
-              <div className="flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
-                <span className="font-medium tabular-nums">
-                  {healing.message ||
-                    `正在自动修复课件（第 ${healing.attempt} / ${healing.maxAttempts} 次）`}
-                </span>
-              </div>
-              <span className="font-mono text-xs text-(--ct-amber)">Self-Healing</span>
-            </div>
-          ) : null}
-
-          {usingGeneratedLab && healing.status === 'healed' ? (
-            <div
-              data-testid="lab-healed-banner"
-              className="flex items-center justify-between gap-2 rounded-lg border border-(--ct-green)/30 bg-(--ct-green-soft) px-3 py-2 text-xs text-(--ct-green)"
-            >
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} />
-                <span>{healing.message || '课件运行时错误已自动修复并热替换渲染'}</span>
-              </div>
-            </div>
+          {runtimeDiagnostic ? (
+            <LabRuntimeErrorCard
+              key={`${runtimeDiagnostic.labId}-${runtimeDiagnostic.renderKey}-${runtimeDiagnostic.capturedAt}`}
+              diagnostic={runtimeDiagnostic}
+            />
           ) : null}
 
           {showPersistedFailedBanner && activeLab ? (
@@ -280,7 +245,7 @@ export function LearningStage({ demo }: LearningStageProps) {
                   strokeWidth={1.5}
                 />
                 <div>
-                  <p className="font-medium text-(--ct-red)">交互式课件最近一次修复未成功</p>
+                  <p className="font-medium text-(--ct-red)">交互式课件最近一次构建未成功</p>
                   <p className="mt-1 text-xs leading-relaxed text-(--ct-text-2)">
                     {activeLab.lastError ||
                       '可点击「重新生成」重新构建交互式课件，或查看源码排查。'}
@@ -299,66 +264,6 @@ export function LearningStage({ demo }: LearningStageProps) {
                   <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>重新生成</span>
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  data-testid="lab-view-source-btn"
-                  onPress={() => setShowSourceModal(true)}
-                  className="h-8 gap-2 rounded-lg px-3 text-xs font-medium"
-                >
-                  <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>查看课件源码</span>
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {usingGeneratedLab && healing.status === 'failed' ? (
-            <div
-              data-testid="lab-heal-failed-card"
-              className="flex flex-col gap-3 rounded-lg border border-(--ct-red)/30 bg-(--ct-red-soft) p-3 text-xs text-(--ct-text)"
-            >
-              <div className="flex items-start gap-2">
-                <AlertTriangle
-                  className="mt-0.5 h-4 w-4 shrink-0 text-(--ct-red)"
-                  strokeWidth={1.5}
-                />
-                <div>
-                  <p className="font-medium text-(--ct-red) tabular-nums">
-                    {healing.circuitBroken
-                      ? `自动修复已达上限（${healing.maxAttempts} 次）并熔断降级`
-                      : '课件自动修复未成功'}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-(--ct-text-2)">
-                    {healing.message || healing.lastRuntimeError?.message}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  data-testid="lab-manual-retry-btn"
-                  onPress={() => void manualRetryLabHeal()}
-                  className="h-8 gap-2 rounded-lg px-3 text-xs font-medium"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>手动重试修复</span>
-                </Button>
-                {activeLab ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    isDisabled={regeneratingLabId === activeLab.id}
-                    data-testid="lab-regenerate-btn"
-                    onPress={() => void regenerateLab(activeLab.id)}
-                    className="h-8 gap-2 rounded-lg px-3 text-xs font-medium"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    <span>重新生成</span>
-                  </Button>
-                ) : null}
                 <Button
                   size="sm"
                   variant="outline"
@@ -429,9 +334,7 @@ export function LearningStage({ demo }: LearningStageProps) {
             onSyncState={recordSyncState}
             // 常驻 iframe 隐藏后内部计时器仍可能触发里程碑；仅课件可见时响应，避免阅读时后台唤起私教回合
             onMilestone={labVisible ? recordMilestone : undefined}
-            onRuntimeError={
-              usingGeneratedLab ? (err) => void handleSandboxRuntimeError(err) : undefined
-            }
+            onRuntimeError={usingGeneratedLab ? handleSandboxRuntimeError : undefined}
           />
         )}
       </div>

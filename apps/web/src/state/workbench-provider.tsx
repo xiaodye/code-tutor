@@ -45,6 +45,7 @@ import {
   useModelConfigState,
   useSessionListState,
 } from '../query/use-server-state';
+import { createLabRuntimeDiagnostic } from '../sandbox/runtime-diagnostic';
 import { useLayoutStore } from './layout-store';
 import { usePreferencesHydration } from './preferences-hydration';
 import { applyThemeToDocument, useResolvedTheme } from './theme-store';
@@ -58,7 +59,6 @@ import {
 import {
   createWorkbenchStore,
   INITIAL_BRIDGE,
-  INITIAL_HEALING,
   type WorkbenchStoreApi,
   type WorkbenchStoreState,
 } from './workbench-store';
@@ -104,10 +104,8 @@ export interface WorkbenchActions {
   distillMessageToLesson: (text: string) => Promise<void>;
   /** 中止当前流式回复 */
   stopStreaming: () => Promise<void>;
-  /** 处理沙箱运行时错误触发的自动修复 */
-  handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => Promise<void>;
-  /** 手动重试最近一次失败的课件修复 */
-  manualRetryLabHeal: () => Promise<void>;
+  /** 记录沙箱运行时异常为当前课件的本地诊断（不自动发起对话或修复） */
+  handleSandboxRuntimeError: (err: SandboxRuntimeErrorMessage) => void;
   /** 重新生成指定交互课件 */
   regenerateLab: (labId: string) => Promise<void>;
   /** 记录一次沙箱画布同步并静默持久化快照 */
@@ -148,8 +146,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const activeTurnIdRef = useRef<string | null>(null);
   const streamingSessionIdRef = useRef<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
-  const healInFlightRef = useRef<boolean>(false);
-  const autoHealAttemptsForLabRef = useRef<Map<string, number>>(new Map());
   const resumeAttemptedForUserRef = useRef<string | null>(null);
   const suppressAutoRedirectRef = useRef<boolean>(false);
 
@@ -261,7 +257,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const nextLabId = detail.session.activeLabId ?? detail.labs[0]?.id ?? null;
       s.setActiveLabId(nextLabId);
       s.setStageModeDirect(detail.lesson ? 'reading' : nextLabId ? 'lab' : 'reading');
-      s.setHealing(INITIAL_HEALING);
+      s.clearAllLabRuntimeErrors();
       s.setBridge(INITIAL_BRIDGE);
 
       const mappedMessages: ChatMessage[] = detail.turns.map((turn) => ({
@@ -513,8 +509,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           s.setStageModeDirect('lab');
           useLayoutStore.getState().openStagePanel();
         }
-        s.setHealing(INITIAL_HEALING);
-        autoHealAttemptsForLabRef.current.delete(lab.id);
+        s.clearLabRuntimeError(lab.id);
         s.setMessages((prev) =>
           prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: lab.id } : m)),
         );
@@ -525,30 +520,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
           ...prev.filter((item) => item.id !== updatedLab.id),
         ]);
         s.setActiveLabId(updatedLab.id);
-        s.setHealing(INITIAL_HEALING);
-        autoHealAttemptsForLabRef.current.delete(updatedLab.id);
+        s.clearLabRuntimeError(updatedLab.id);
         s.setMessages((prev) =>
           prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: updatedLab.id } : m)),
-        );
-      } else if (payload.type === 'lab_healing_status') {
-        s.setSessionLabs((prev) =>
-          prev.map((item) =>
-            item.id === payload.labId
-              ? {
-                  ...item,
-                  status:
-                    payload.status === 'healed'
-                      ? 'ready'
-                      : payload.status === 'healing'
-                        ? 'healing'
-                        : 'failed',
-                  // attempt === 0 表示后台首次生成即校验失败，清空残次 HTML 阻止渲染进沙箱
-                  html: payload.status === 'failed' && payload.attempt === 0 ? '' : item.html,
-                  lastError:
-                    payload.status === 'failed' ? (payload.message ?? item.lastError) : null,
-                }
-              : item,
-          ),
         );
       } else if (payload.type === 'turn_completed') {
         writeActiveTurnResume(null);
@@ -726,7 +700,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     s.setRecentLessonChange(null);
     s.setPendingSelectionQuote(null);
     s.setStageModeDirect('reading');
-    s.setHealing(INITIAL_HEALING);
+    s.clearAllLabRuntimeErrors();
     s.setBridge(INITIAL_BRIDGE);
     s.setMessages(buildLiveWelcomeMessages(config, created.id));
     return created;
@@ -823,7 +797,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const s = store.getState();
       s.setSessionLabs([]);
       s.setActiveLabId(null);
-      s.setHealing(INITIAL_HEALING);
+      s.clearAllLabRuntimeErrors();
       s.setBridge(INITIAL_BRIDGE);
       s.setMessages(buildLiveWelcomeMessages(saved, `${Date.now()}`));
       return saved;
@@ -1047,7 +1021,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       s.setRecentLessonChange(null);
       s.setPendingSelectionQuote(null);
       s.setStageModeDirect('reading');
-      s.setHealing(INITIAL_HEALING);
+      s.clearAllLabRuntimeErrors();
       s.setBridge(INITIAL_BRIDGE);
       s.setMessages(buildLiveWelcomeMessages(config, created.id));
       useLayoutStore.getState().setChatOpen(true);
@@ -1154,150 +1128,17 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     [getModelConfig, runLiveTurn, store],
   );
 
-  const executeLabHeal = useCallback(
-    async (labId: string, runtimeErr: SandboxRuntimeErrorMessage, manualRetry: boolean) => {
-      if (!getModelConfig() || healInFlightRef.current) return;
-
-      const currentAttempts = autoHealAttemptsForLabRef.current.get(labId) ?? 0;
-      if (!manualRetry && currentAttempts >= 2) {
-        store.getState().setHealing({
-          status: 'failed',
-          attempt: currentAttempts,
-          maxAttempts: 2,
-          circuitBroken: true,
-          message: `自动修复已达到上限（2 次），请手动重试或查看课件源码。错误：${runtimeErr.message}`,
-          lastRuntimeError: runtimeErr,
-        });
-        return;
-      }
-
-      healInFlightRef.current = true;
-      const nextAttempt = currentAttempts + 1;
-      if (!manualRetry) {
-        autoHealAttemptsForLabRef.current.set(labId, nextAttempt);
-      }
-
-      store.getState().setHealing({
-        status: 'healing',
-        attempt: nextAttempt,
-        maxAttempts: 2,
-        circuitBroken: false,
-        message: manualRetry
-          ? '正在手动重试修复课件...'
-          : `正在自动修复课件（第 ${nextAttempt} / 2 次）...`,
-        lastRuntimeError: runtimeErr,
-      });
-
-      await fetch(`/api/labs/${labId}/heal`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-        },
-        body: JSON.stringify({
-          errorMessage: runtimeErr.message,
-          line: runtimeErr.line,
-          col: runtimeErr.col,
-          stack: runtimeErr.stack,
-          manualRetry,
-        }),
-      })
-        .then(async (res) => {
-          if (res.status === 400) {
-            const errBody = (await res
-              .clone()
-              .json()
-              .catch(() => null)) as { code?: string } | null;
-            if (errBody?.code === 'MODEL_CONFIG_REQUIRED') {
-              store.getState().openSettings('model');
-              store.getState().setHealing(INITIAL_HEALING);
-              return;
-            }
-          }
-
-          const contentType = res.headers.get('content-type') ?? '';
-          if (contentType.includes('text/event-stream')) {
-            await consumeSseResponse(res, (envelope) => {
-              const payload = envelope.payload;
-              if (payload.type === 'lab_healed') {
-                const healedLab = payload.lab;
-                store
-                  .getState()
-                  .setSessionLabs((prev) =>
-                    prev.map((item) => (item.id === healedLab.id ? healedLab : item)),
-                  );
-              } else if (payload.type === 'lab_healing_status') {
-                store.getState().setHealing((prev) => ({
-                  ...prev,
-                  status: payload.status,
-                  attempt: payload.attempt,
-                  maxAttempts: payload.maxAttempts,
-                  circuitBroken: payload.circuitBroken,
-                  message: payload.message ?? prev.message,
-                }));
-              }
-            });
-          } else {
-            const json = (await res.json()) as {
-              lab?: InteractiveLab;
-              healed?: boolean;
-              circuitBroken?: boolean;
-              attempt?: number;
-              maxAttempts?: number;
-              error?: string;
-            };
-            if (json.lab) {
-              const updatedLab = json.lab;
-              store
-                .getState()
-                .setSessionLabs((prev) =>
-                  prev.map((item) => (item.id === updatedLab.id ? updatedLab : item)),
-                );
-            }
-            store.getState().setHealing({
-              status: json.healed ? 'healed' : 'failed',
-              attempt: json.attempt ?? nextAttempt,
-              maxAttempts: json.maxAttempts ?? 2,
-              circuitBroken: Boolean(json.circuitBroken),
-              message: json.healed
-                ? `课件已自动修复（第 ${json.attempt ?? nextAttempt} 次）`
-                : (json.error ?? '课件修复失败'),
-              lastRuntimeError: runtimeErr,
-            });
-          }
-        })
-        .catch((err) => {
-          store.getState().setHealing({
-            status: 'failed',
-            attempt: nextAttempt,
-            maxAttempts: 2,
-            circuitBroken: !manualRetry && nextAttempt >= 2,
-            message: err instanceof Error ? err.message : '课件自动修复请求失败',
-            lastRuntimeError: runtimeErr,
-          });
-        })
-        .finally(() => {
-          healInFlightRef.current = false;
-        });
-    },
-    [getModelConfig, store],
-  );
-
   const handleSandboxRuntimeError = useCallback(
-    async (err: SandboxRuntimeErrorMessage) => {
+    (err: SandboxRuntimeErrorMessage) => {
       const s = store.getState();
       if (s.activeSessionKind !== 'live' || !s.activeLabId) return;
-      await executeLabHeal(s.activeLabId, err, false);
+      const lab = s.sessionLabs.find((item) => item.id === s.activeLabId);
+      if (!lab) return;
+      // 只更新本地诊断；是否复制、何时向私教提出修复请求完全由学习者决定
+      s.setLabRuntimeError(createLabRuntimeDiagnostic(lab, err));
     },
-    [executeLabHeal, store],
+    [store],
   );
-
-  const manualRetryLabHeal = useCallback(async () => {
-    const s = store.getState();
-    if (!s.activeLabId || !s.healing.lastRuntimeError) return;
-    await executeLabHeal(s.activeLabId, s.healing.lastRuntimeError, true);
-  }, [executeLabHeal, store]);
 
   const regenerateLab = useCallback(
     async (labId: string) => {
@@ -1308,7 +1149,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const s = store.getState();
       s.setRegeneratingLabId(labId);
       s.setActiveLabId(labId);
-      s.setHealing(INITIAL_HEALING);
       s.setSessionLabs((prev) =>
         prev.map((item) =>
           item.id === labId ? { ...item, status: 'generating', html: '', lastError: null } : item,
@@ -1356,7 +1196,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             store.getState().setActiveLabId(regenerated.id);
             store.getState().setStageModeDirect('lab');
             useLayoutStore.getState().openStagePanel();
-            autoHealAttemptsForLabRef.current.delete(regenerated.id);
             return;
           }
 
@@ -1406,7 +1245,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       distillMessageToLesson,
       stopStreaming,
       handleSandboxRuntimeError,
-      manualRetryLabHeal,
       regenerateLab,
       recordSyncState,
       recordMilestone,
@@ -1419,7 +1257,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       distillMessageToLesson,
       enterEmptyLiveState,
       handleSandboxRuntimeError,
-      manualRetryLabHeal,
       recordMilestone,
       recordSyncState,
       regenerateLab,

@@ -7,9 +7,9 @@ import type {
   LessonSelectionQuote,
   LessonStageMode,
   PublicModelConfig,
-  SandboxRuntimeErrorMessage,
 } from '@warm-tutor/shared';
 import type { StateCreator } from 'zustand';
+import type { LabRuntimeDiagnostic } from '../../sandbox/runtime-diagnostic';
 import type { ChatMessage } from '../workbench-messages';
 
 /** 统一设置弹窗内部的一级分区标签 */
@@ -28,22 +28,6 @@ export interface BridgeTelemetry {
   lastReason: string;
   /** 最近一次同步的交互课件画布状态快照 */
   snapshot: BridgeSnapshot | null;
-}
-
-/** 交互课件 Self-Healing 自修复实时状态 */
-export interface LabHealingState {
-  /** 自修复生命周期阶段 */
-  status: 'idle' | 'healing' | 'healed' | 'failed';
-  /** 当前累计自动修复次数 */
-  attempt: number;
-  /** 最大允许自动修复上限（默认 2） */
-  maxAttempts: number;
-  /** 是否已达到上限触发熔断降级 */
-  circuitBroken: boolean;
-  /** 轻量横幅提示文案 */
-  message: string;
-  /** 最近一次捕获到的原始运行时错误信息（用于降级卡片展示与手动重试） */
-  lastRuntimeError: SandboxRuntimeErrorMessage | null;
 }
 
 /** 最近一次活教材局部变更的定位提示 */
@@ -88,7 +72,7 @@ export interface ChatState {
   hasUnreadChat: boolean;
 }
 
-/** 课件与教材切片：交互课件、活教材、自愈与桥接遥测 */
+/** 课件与教材切片：交互课件、活教材、运行时诊断与桥接遥测 */
 export interface StageState {
   /** 当前会话的交互课件列表 */
   sessionLabs: InteractiveLab[];
@@ -100,8 +84,8 @@ export interface StageState {
   recentLessonChange: RecentLessonChange | null;
   /** 最近一次由后端事件触发自动切换的课件 ID */
   lastAutoSwitchedLabId: string | null;
-  /** 课件自修复实时状态 */
-  healing: LabHealingState;
+  /** 按课件 ID 记录的本渲染版本最近一次运行时诊断 */
+  labRuntimeErrors: Record<string, LabRuntimeDiagnostic>;
   /** 正在重新生成的课件 ID */
   regeneratingLabId: string | null;
   /** 沙箱桥接遥测快照 */
@@ -172,7 +156,7 @@ export interface StageActions {
   ) => void;
   /** 设置当前选中的交互课件 ID */
   setActiveLabId: (labId: string | null) => void;
-  /** 选择交互课件：重置自愈状态，并在有选中项时切入课件舞台 */
+  /** 选择交互课件：在有选中项时切入课件舞台，并保留各课件对应的运行时诊断 */
   selectLab: (labId: string | null) => void;
   /** 设置当前会话活教材文档 */
   setSessionLesson: (
@@ -186,8 +170,12 @@ export interface StageActions {
   setLastAutoSwitchedLabId: (labId: string | null) => void;
   /** 清除自动切换课件信号 */
   clearAutoSwitchSignal: () => void;
-  /** 替换或函数式更新课件自修复状态 */
-  setHealing: (next: LabHealingState | ((previous: LabHealingState) => LabHealingState)) => void;
+  /** 记录指定课件当前渲染版本的最近一次运行时诊断 */
+  setLabRuntimeError: (diagnostic: LabRuntimeDiagnostic) => void;
+  /** 清除指定课件的运行时诊断（新版加载或会话复位时） */
+  clearLabRuntimeError: (labId: string) => void;
+  /** 清空全部课件运行时诊断（切换会话或重建会话现场时） */
+  clearAllLabRuntimeErrors: () => void;
   /** 设置正在重新生成的课件 ID */
   setRegeneratingLabId: (labId: string | null) => void;
   /** 替换或函数式更新沙箱桥接遥测 */
@@ -225,7 +213,7 @@ export type ResetSessionRuntimeOptions =
 
 /** 会话运行时统一复位动作 */
 export interface ResetActions {
-  /** 中止流并清空消息、活教材、课件、引用、自愈与桥接状态，按目标重建会话现场 */
+  /** 中止流并清空消息、活教材、课件、引用、运行时诊断与桥接状态，按目标重建会话现场 */
   resetSessionRuntime: (options: ResetSessionRuntimeOptions) => void;
 }
 
