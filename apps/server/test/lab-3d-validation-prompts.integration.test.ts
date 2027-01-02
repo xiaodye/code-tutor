@@ -1,9 +1,4 @@
-import {
-  HealLabResultSchema,
-  InteractiveLabSchema,
-  LearningSessionSchema,
-  SessionDetailResponseSchema,
-} from '@warm-tutor/shared';
+import { LearningSessionSchema, SessionDetailResponseSchema } from '@warm-tutor/shared';
 import { getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
@@ -136,7 +131,7 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
     }
   });
 
-  it('rejects inline external ESM static/dynamic imports with window.THREE guidance and succeeds on 1x targeted retry', async () => {
+  it('returns external ESM diagnostics to the main agent, then saves only the corrected candidate in the same turn', async () => {
     const ctx = createIntegrationTestContext(
       [
         {
@@ -144,18 +139,33 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
           toolCalls: [
             {
               id: 'tc-3d-esm',
-              name: 'generate_interactive_lab',
+              name: 'create_interactive_lab',
               arguments: {
                 title: '地球公转 3D 实验',
                 objective: '理解黄赤交角与四季成因',
                 prompt: '使用三维视角展示太阳与地球，允许调节地轴倾角与公转角度',
+                html: INVALID_EXTERNAL_ESM_HTML,
               },
             },
           ],
         },
-        { scene: 'lab_generate', text: INVALID_EXTERNAL_ESM_HTML },
-        { scene: 'lab_generate', text: THREE_VALID_LAB_HTML },
+        {
+          scene: 'tutor',
+          toolCalls: [
+            {
+              id: 'tc-3d-esm-fixed',
+              name: 'create_interactive_lab',
+              arguments: {
+                title: '地球公转 3D 实验',
+                objective: '理解黄赤交角与四季成因',
+                prompt: '使用三维视角展示太阳与地球，允许调节地轴倾角与公转角度',
+                html: THREE_VALID_LAB_HTML,
+              },
+            },
+          ],
+        },
         { scene: 'tutor', text: '3D 课件已生成。' },
+        { scene: 'tutor', text: '这是一个基于当前课件元数据的后续回答。' },
       ],
       { defaultAuth: true },
     );
@@ -170,22 +180,26 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
       expect(turnRes.status).toBe(200);
       await turnRes.text();
 
-      const labCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate');
-      expect(labCalls).toHaveLength(2);
+      const tutorCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'tutor');
+      expect(tutorCalls).toHaveLength(3);
 
-      const retryPrompt = JSON.stringify(labCalls[1]?.context.messages ?? []);
-      expect(retryPrompt).toContain('https://cdn.example.com/three.module.js');
-      expect(retryPrompt).toContain('https://cdn.example.com/extra-three.js');
-      expect(retryPrompt).toContain('https://cdn.example.com/compact-named.js');
-      expect(retryPrompt).toContain('https://cdn.example.com/compact-star.js');
-      expect(retryPrompt).toContain('https://cdn.example.com/compact-export.js');
-      expect(retryPrompt).toContain('//cdn.example.com/protocol-relative.js');
-      expect(retryPrompt).not.toContain('comment-example.js');
-      expect(retryPrompt).not.toContain('string-example.js');
-      expect(retryPrompt).toContain('window.THREE');
-      expect(retryPrompt).toContain('OrbitControls');
-      expect(retryPrompt).toContain('CSS2DRenderer');
-      expect(retryPrompt).toContain('CSS2DObject');
+      // 同一主 Agent 回合内，第二次调用能看到先前候选与校验诊断
+      const retryMessages = tutorCalls[1]?.context.messages ?? [];
+      expect(JSON.stringify(retryMessages)).toContain('External ESM Lab');
+      const retryDiagnostics = JSON.stringify(retryMessages.filter((m) => m.role === 'toolResult'));
+      expect(retryDiagnostics).toContain('https://cdn.example.com/three.module.js');
+      expect(retryDiagnostics).toContain('https://cdn.example.com/extra-three.js');
+      expect(retryDiagnostics).toContain('https://cdn.example.com/compact-named.js');
+      expect(retryDiagnostics).toContain('https://cdn.example.com/compact-star.js');
+      expect(retryDiagnostics).toContain('https://cdn.example.com/compact-export.js');
+      expect(retryDiagnostics).toContain('//cdn.example.com/protocol-relative.js');
+      expect(retryDiagnostics).not.toContain('comment-example.js');
+      expect(retryDiagnostics).not.toContain('string-example.js');
+      expect(retryDiagnostics).toContain('window.THREE');
+      expect(retryDiagnostics).toContain('OrbitControls');
+      expect(retryDiagnostics).toContain('CSS2DRenderer');
+      expect(retryDiagnostics).toContain('CSS2DObject');
+      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate')).toHaveLength(0);
 
       const detail = SessionDetailResponseSchema.parse(
         await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
@@ -195,17 +209,24 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
       expect(detail.labs[0]?.html).toContain('data-three-lab-marker="three-valid"');
       expect(detail.labs[0]?.html).not.toContain('cdn.example.com');
 
-      // 架构不变量：主对话仅收到精简元数据，绝不注入完整 HTML
-      const tutorCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'tutor');
-      const serializedFollowUp = JSON.stringify(tutorCalls[1]?.context.messages ?? []);
+      // 后续普通教学回合不携带完整 HTML 源码
+      const followUpRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '继续讲解地轴倾角', modelConfig: MODEL_CONFIG }),
+      });
+      await followUpRes.text();
+      const followUpCall = ctx.fakeLlm.requests.at(-1);
+      const serializedFollowUp = JSON.stringify(followUpCall?.context.messages ?? []);
       expect(serializedFollowUp).not.toContain('data-three-lab-marker');
       expect(serializedFollowUp).not.toContain('new THREE.Scene');
+      expect(serializedFollowUp).toContain(detail.labs[0]!.id);
     } finally {
       await ctx.cleanup();
     }
   });
 
-  it('injects 3D selection and dual-track theme specs into generate, iterate and heal subcalls, and runs a valid Three.js lab end-to-end', async () => {
+  it('loads the 3D visual and teaching specs into the single tutor system prompt and saves a valid Three.js lab', async () => {
     const ctx = createIntegrationTestContext(
       [
         {
@@ -213,39 +234,23 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
           toolCalls: [
             {
               id: 'tc-3d-gen',
-              name: 'generate_interactive_lab',
+              name: 'create_interactive_lab',
               arguments: {
                 title: '三维向量叉积',
                 objective: '用立体视角理解叉积方向',
                 prompt: '使用 window.THREE 展示三维向量与叉积，支持 OrbitControls 与视角重置',
+                html: THREE_VALID_LAB_HTML,
               },
             },
           ],
         },
-        { scene: 'lab_generate', text: THREE_VALID_LAB_HTML },
         { scene: 'tutor', text: '已生成三维向量课件。' },
-        {
-          scene: 'tutor',
-          toolCalls: [
-            {
-              id: 'tc-3d-iter',
-              name: 'update_interactive_lab',
-              arguments: {
-                instruction: '增加坐标网格与主题同步',
-                summary: '补充坐标网格与明暗同步',
-              },
-            },
-          ],
-        },
-        { scene: 'lab_iterate', text: THREE_VALID_LAB_HTML },
-        { scene: 'tutor', text: '已原地更新三维课件。' },
-        { scene: 'lab_heal', text: THREE_VALID_LAB_HTML },
       ],
       { defaultAuth: true },
     );
 
     try {
-      const session = await createSession(ctx, '3D 提示词与三条链路测试');
+      const session = await createSession(ctx, '3D 提示词与创建链路测试');
       const genRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -257,67 +262,22 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
       const detail = SessionDetailResponseSchema.parse(
         await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
       );
-      const labId = detail.labs[0]!.id;
+      expect(detail.labs).toHaveLength(1);
       expect(detail.labs[0]?.status).toBe('ready');
+      expect(detail.labs[0]?.html).toContain('data-three-lab-marker="three-valid"');
+      expect(ctx.fakeLlm.requests.filter((r) => r.scene !== 'tutor')).toHaveLength(0);
 
-      const iterRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: '增加坐标网格',
-          labId,
-          modelConfig: MODEL_CONFIG,
-        }),
-      });
-      expect(iterRes.status).toBe(200);
-      await iterRes.text();
-
-      const healRes = await ctx.app.request(`/api/labs/${labId}/heal`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          errorMessage: 'TypeError: vector is not a function',
-          modelConfig: MODEL_CONFIG,
-        }),
-      });
-      expect(healRes.status).toBe(200);
-      const healResult = HealLabResultSchema.parse(await healRes.json());
-      expect(healResult.healed).toBe(true);
-      expect(healResult.lab.html).toContain('data-three-lab-marker="three-valid"');
-
-      const persisted = InteractiveLabSchema.parse(
-        await (await ctx.app.request(`/api/labs/${labId}`)).json(),
-      );
-      expect(persisted.status).toBe('ready');
-
-      const tutorCalls = ctx.fakeLlm.requests.filter((r) => r.scene === 'tutor');
-      const tutorSystemPrompt = getCurrentSystemPrompt(tutorCalls[0]?.context.messages ?? []);
-      expect(tutorSystemPrompt).toContain('2D');
-      expect(tutorSystemPrompt).toContain('三维');
-      expect(tutorSystemPrompt).toContain('window.THREE');
-      expect(tutorSystemPrompt).toContain('精简元数据');
-      expect(JSON.stringify(getCurrentTools(tutorCalls[0]?.context.messages ?? []))).toContain(
-        'window.THREE',
-      );
-
-      const subcalls = (['lab_generate', 'lab_iterate', 'lab_heal'] as const).map((scene) => {
-        const call = ctx.fakeLlm.requests.find((r) => r.scene === scene);
-        expect(call, `missing subcall for ${scene}`).toBeTruthy();
-        return call!;
-      });
-      for (const call of subcalls) {
-        const prompt = getCurrentSystemPrompt(call.context.messages);
-        for (const phrase of REQUIRED_3D_PROMPT_PHRASES) {
-          expect(prompt, `${call.scene} system prompt missing: ${phrase}`).toContain(phrase);
-        }
-        expect(prompt).toContain('重置视角');
-        expect(prompt).toContain('2D');
+      const tutorCall = ctx.fakeLlm.requests.find((r) => r.scene === 'tutor');
+      expect(tutorCall).toBeTruthy();
+      const tutorSystemPrompt = getCurrentSystemPrompt(tutorCall?.context.messages ?? []);
+      for (const phrase of REQUIRED_3D_PROMPT_PHRASES) {
+        expect(tutorSystemPrompt, `tutor system prompt missing: ${phrase}`).toContain(phrase);
       }
-
-      // 三条链路各自完整跑通且没有被校验误拦截（每条子调用只发生 1 次）
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate')).toHaveLength(1);
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_iterate')).toHaveLength(1);
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_heal')).toHaveLength(1);
+      expect(tutorSystemPrompt).toContain('重置视角');
+      expect(tutorSystemPrompt).toContain('2D');
+      const toolSchemas = JSON.stringify(getCurrentTools(tutorCall?.context.messages ?? []));
+      expect(toolSchemas).toContain('create_interactive_lab');
+      expect(toolSchemas).toContain('"html"');
     } finally {
       await ctx.cleanup();
     }

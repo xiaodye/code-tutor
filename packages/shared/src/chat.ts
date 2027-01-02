@@ -88,11 +88,11 @@ export const InteractiveLabSchema = z.object({
   turnId: z.string().uuid().nullable(),
   /** 面向学习者展示的课件标题 */
   title: z.string().min(1),
-  /** 锚定在活教材中的所属章节标识 */
+  /** 锚定在活教材中的章节 sectionId；默认值 `lab` 表示不属于任何已保存章节的独立课件 */
   sectionId: z.string().min(1).default('lab'),
   /** 课件对应的核心教学目标摘要 */
   objective: z.string(),
-  /** 触发独立子调用生成该课件的原始需求说明 */
+  /** 创建或迭代该课件的需求说明（后续重做时复用；未提供独立需求时回退为 objective） */
   prompt: z.string(),
   /** 单文件自包含 HTML/Canvas/SVG 课件源码 */
   html: z.string(),
@@ -357,13 +357,7 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     card: LessonChangeCardSchema,
   }),
   z.object({
-    /** 文内交互实验骨架占位已创建事件（后台独立子调用异步生成中） */
-    type: z.literal('lab_placeholder_created'),
-    /** 处于 generating 状态的占位课件实体 */
-    lab: InteractiveLabSchema,
-  }),
-  z.object({
-    /** 独立子调用成功生成交互课件事件 */
+    /** 主 Agent 提交的候选通过静态校验并保存后的课件就绪事件 */
     type: z.literal('lab_generated'),
     /** 完整持久化后的交互课件对象（前端收到后自动切换至交互课件舞台） */
     lab: InteractiveLabSchema,

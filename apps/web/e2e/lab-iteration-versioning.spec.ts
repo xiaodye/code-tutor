@@ -144,10 +144,6 @@ test.describe('Lab in-place iteration & multi-section labs', () => {
           summary: '新增通胀率滑块',
         }),
         sseChunk(TURN_2_ID, '3-0', {
-          type: 'lab_placeholder_created',
-          lab: { ...lab2, html: '', status: 'generating' },
-        }),
-        sseChunk(TURN_2_ID, '4-0', {
           type: 'lab_generated',
           lab: lab2,
         }),

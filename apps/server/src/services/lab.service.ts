@@ -6,11 +6,7 @@ import type {
   ModelConfig,
   TutorSsePayload,
 } from '@warm-tutor/shared';
-import {
-  createLabSubagent,
-  type GenerateLabHtmlInput,
-  type PiStreamFnFactory,
-} from '../agent/index.js';
+import { createLabSubagent, type PiStreamFnFactory } from '../agent/index.js';
 import { LabNotFoundError, type SessionRepository } from '../repositories/session.repository.js';
 
 /** 交互课件单次生成流程允许的最大自动修复次数（硬性熔断上限） */
@@ -61,131 +57,35 @@ export function createLabService(deps: LabServiceDependencies) {
 
   return {
     /**
-     * 先在数据库中创建处于 `generating` 状态的轻量占位交互课件记录（用于正文骨架卡即时渲染）。
-     * @param input 占位课件元信息与所属活教材章节 ID
+     * 保存主 Agent 已提交并通过静态校验的完整单文件课件，直接进入 `ready` 状态。
+     * 不在此处再次校验或调用模型，调用方须在持久化前完成确定性 HTML 校验。
+     * @param input 课件元信息、可选章节锚点与完整 HTML
      * @returns
      */
-    async createLabPlaceholder(input: {
-      sessionId: string;
-      turnId?: string | null;
-      sectionId: string;
-      title: string;
-      objective: string;
-      prompt: string;
-    }): Promise<InteractiveLab> {
-      return deps.sessionRepo.createLab({
-        sessionId: input.sessionId,
-        turnId: input.turnId ?? null,
-        sectionId: input.sectionId,
-        title: input.title,
-        objective: input.objective,
-        prompt: input.prompt,
-        html: '',
-        status: 'generating',
-        maxRepairs: MAX_AUTO_LAB_REPAIRS,
-      });
-    },
-
-    /**
-     * 在后台通过独立课件子 Agent 生成单文件 HTML，校验通过后更新占位记录；
-     * 失败时绝不写入残次 HTML，明确落库 `failed` 状态与可读原因。
-     * @param labId 占位课件 UUID
-     * @param input 生成需求、模型配置与可级联中止的 AbortSignal
-     * @returns
-     */
-    async populateLabPlaceholder(
-      labId: string,
-      input: GenerateLabHtmlInput,
-    ): Promise<InteractiveLab> {
-      try {
-        const result = await labSubagent.generateHtml(input);
-        if (!result.ok) {
-          throw new Error(result.message);
-        }
-
-        return await deps.sessionRepo.replaceLabHtml({
-          labId,
-          html: result.html,
-        });
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        await deps.sessionRepo
-          .updateLab(labId, { status: 'failed', html: '', lastError: reason })
-          .catch(() => null);
-        throw err;
-      }
-    },
-
-    /**
-     * 通过独立课件子 Agent 生成单文件交互课件并持久化到 PostgreSQL。
-     * 校验失败时落库为 `failed`（`html` 为空）以阻止残次页面进入沙箱，供用户点击「重新生成」。
-     * @param input 课件生成请求上下文与教学目标
-     * @returns
-     */
-    async generateLab(input: {
+    async createLab(input: {
       sessionId: string;
       turnId?: string | null;
       sectionId?: string;
       title: string;
       objective: string;
       prompt: string;
-      modelConfig: ModelConfig;
+      html: string;
       signal?: AbortSignal;
     }): Promise<InteractiveLab> {
-      /**
-       * 将生成失败的交互课件持久化为 `failed` 态（`html` 留空以阻止残次页面进入沙箱）。
-       * @param reason 可读失败原因
-       * @returns
-       */
-      const persistFailedLab = async (reason: string): Promise<InteractiveLab> => {
-        const failedLab = await deps.sessionRepo.createLab({
-          sessionId: input.sessionId,
-          turnId: input.turnId ?? null,
-          sectionId: input.sectionId ?? 'lab',
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
-          html: '',
-          status: 'failed',
-          maxRepairs: MAX_AUTO_LAB_REPAIRS,
-        });
-        return deps.sessionRepo.updateLab(failedLab.id, {
-          status: 'failed',
-          html: '',
-          lastError: reason,
-        });
-      };
-
-      try {
-        const result = await labSubagent.generateHtml({
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
-          modelConfig: input.modelConfig,
-          signal: input.signal,
-        });
-
-        if (!result.ok) {
-          return persistFailedLab(result.message);
-        }
-
-        return deps.sessionRepo.createLab({
-          sessionId: input.sessionId,
-          turnId: input.turnId ?? null,
-          sectionId: input.sectionId ?? 'lab',
-          title: input.title,
-          objective: input.objective,
-          prompt: input.prompt,
-          html: result.html,
-          maxRepairs: MAX_AUTO_LAB_REPAIRS,
-        });
-      } catch (err) {
-        if (input.signal?.aborted) {
-          throw err;
-        }
-        const reason = err instanceof Error ? err.message : String(err);
-        return persistFailedLab(reason);
+      if (input.signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
       }
+      return deps.sessionRepo.createLab({
+        sessionId: input.sessionId,
+        turnId: input.turnId ?? null,
+        ...(input.sectionId !== undefined ? { sectionId: input.sectionId } : {}),
+        title: input.title,
+        objective: input.objective,
+        prompt: input.prompt,
+        html: input.html,
+        status: 'ready',
+        maxRepairs: MAX_AUTO_LAB_REPAIRS,
+      });
     },
 
     /**

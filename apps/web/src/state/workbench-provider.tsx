@@ -150,7 +150,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const streamAbortRef = useRef<AbortController | null>(null);
   const healInFlightRef = useRef<boolean>(false);
   const autoHealAttemptsForLabRef = useRef<Map<string, number>>(new Map());
-  const placeholderLabIdsRef = useRef<Set<string>>(new Set());
   const resumeAttemptedForUserRef = useRef<string | null>(null);
   const suppressAutoRedirectRef = useRef<boolean>(false);
 
@@ -501,24 +500,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
               : m,
           ),
         );
-      } else if (payload.type === 'lab_placeholder_created') {
-        const placeholder = payload.lab;
-        placeholderLabIdsRef.current.add(placeholder.id);
-        s.setSessionLabs((prev) => [
-          placeholder,
-          ...prev.filter((item) => item.id !== placeholder.id),
-        ]);
-        s.setActiveLabId(placeholder.id);
-        s.setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, labId: placeholder.id } : m)),
-        );
       } else if (payload.type === 'lab_generated') {
         const lab = payload.lab;
-        const replacedPlaceholder = placeholderLabIdsRef.current.delete(lab.id);
+        const anchoredInLesson = Boolean(
+          s.sessionLesson?.sections.some((section) => section.sectionId === lab.sectionId),
+        );
         s.setSessionLabs((prev) => [lab, ...prev.filter((item) => item.id !== lab.id)]);
         s.setActiveLabId(lab.id);
-        if (!replacedPlaceholder) {
-          // 传统直接调用 generate_interactive_lab（非活教材占位）时自动切入实验舞台
+        if (!anchoredInLesson) {
+          // 独立课件创建成功后直接切入实验舞台；章节实验保留在阅读视图的章节入口中
           s.setLastAutoSwitchedLabId(lab.id);
           s.setStageModeDirect('lab');
           useLayoutStore.getState().openStagePanel();

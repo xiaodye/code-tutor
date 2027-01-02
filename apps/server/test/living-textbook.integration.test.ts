@@ -54,7 +54,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     await new Promise<void>((resolve) => stubServer.close(() => resolve()));
   });
 
-  it('streams living textbook first, emits lab placeholder, generates lab HTML in isolated subcall, persists change cards, and replays via Last-Event-ID', async () => {
+  it('saves living textbook first, then creates anchored lab via explicit main-agent tool call, persists change cards, and replays via Last-Event-ID', async () => {
     const ctx = createIntegrationTestContext(
       [
         // Step 1: agent calls web_search
@@ -99,23 +99,29 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
                     domain: '127.0.0.1',
                   },
                 ],
-                lab: {
-                  sectionId: 'rule-of-72',
-                  title: '复利增长交互曲线',
-                  objective: '拖动年利率滑块对比单利与复利曲线差异',
-                  prompt: '使用 Chart.js 绘制单利与复利增长曲线，支持调节年利率与年限。',
-                },
               },
             },
           ],
         },
-        // Step 3: isolated pi-ai subcall returns HTML for placeholder lab
+        // Step 3: after the lesson is saved, the main agent explicitly submits the anchored lab HTML
         {
-          text: GENERATED_LAB_HTML,
+          toolCalls: [
+            {
+              id: 'tc-lab',
+              name: 'create_interactive_lab',
+              arguments: {
+                sectionId: 'rule-of-72',
+                title: '复利增长交互曲线',
+                objective: '拖动年利率滑块对比单利与复利曲线差异',
+                prompt: '使用 Chart.js 绘制单利与复利增长曲线，支持调节年利率与年限。',
+                html: GENERATED_LAB_HTML,
+              },
+            },
+          ],
         },
         // Step 4: main tutor replies with concise 2-sentence conversational guidance
         {
-          text: '我已在右侧为你整理好《复利与 72 法则》活教材，并正在准备配套交互曲线。先读第一小节，猜猜年利率 8% 大约几年翻倍？',
+          text: '我已在右侧为你整理好《复利与 72 法则》活教材，并放好了配套交互曲线。先读第一小节，猜猜年利率 8% 大约几年翻倍？',
           usage: { input: 120, output: 42 },
         },
       ],
@@ -158,25 +164,23 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       const events = parseSseEnvelopes(await turnRes.text());
       const types = events.map((e) => e.payload.type);
 
-      // Verify progressive order: research -> lesson stream -> lesson updated -> placeholder -> lab ready -> completed
+      // Verify progressive order: research -> lesson stream -> lesson updated -> lab ready -> completed
       expect(types).toContain('research_step');
       expect(types).toContain('lesson_stream_delta');
       expect(types).toContain('lesson_updated');
-      expect(types).toContain('lab_placeholder_created');
       expect(types).toContain('lab_generated');
       expect(types).toContain('lesson_change_card');
-      expect(types.indexOf('lesson_updated')).toBeLessThan(
-        types.indexOf('lab_placeholder_created'),
-      );
-      expect(types.indexOf('lab_placeholder_created')).toBeLessThan(types.indexOf('lab_generated'));
+      expect(types).not.toContain('lab_placeholder_created');
+      expect(types.indexOf('lesson_updated')).toBeLessThan(types.indexOf('lab_generated'));
 
-      // Verify architectural invariant: full HTML NEVER enters main tutor LLM requests!
-      const tutorRequests = ctx.fakeLlm.requests.filter((r) => r.scene !== 'lab_generate');
-      for (const req of tutorRequests) {
-        const serialized = JSON.stringify(req.context.messages);
-        expect(serialized).not.toContain('Compound Interest Lab v1');
-        expect(serialized).not.toContain('<!doctype html>');
-      }
+      // The successful tool result must not echo full HTML back to the model
+      const labResultMessages = (ctx.fakeLlm.requests.at(-1)?.context.messages ?? []).filter(
+        (m) => m.role === 'toolResult' && m.toolName === 'create_interactive_lab',
+      );
+      expect(JSON.stringify(labResultMessages)).not.toContain('Compound Interest Lab v1');
+      expect(JSON.stringify(labResultMessages)).toContain('rule-of-72');
+      // Only the main tutor loop is used; no independent lab generation subcall
+      expect(ctx.fakeLlm.requests.every((r) => r.scene === 'tutor')).toBe(true);
 
       // Verify Last-Event-ID replay retrieves remaining events cleanly
       const midEvent = events.find((e) => e.payload.type === 'lesson_updated')!;
@@ -185,7 +189,6 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       });
       expect(replayRes.status).toBe(200);
       const replayed = parseSseEnvelopes(await replayRes.text());
-      expect(replayed.some((e) => e.payload.type === 'lab_placeholder_created')).toBe(true);
       expect(replayed.some((e) => e.payload.type === 'lab_generated')).toBe(true);
 
       // Verify full persistence via GET /api/sessions/:id
@@ -287,7 +290,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
     }
   });
 
-  it('preserves already-persisted living textbook when turn is aborted during background lab generation', async () => {
+  it('preserves already-persisted living textbook when turn is aborted while the model is still replying', async () => {
     const ctx = createIntegrationTestContext(
       [
         {
@@ -301,24 +304,14 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
                   {
                     sectionId: 'sec-1',
                     title: '核心概念',
-                    markdown: '即使后续实验生成被中止，这一节也必须完整保留。',
+                    markdown: '即使后续回复被中止，这一节也必须完整保留。',
                   },
                 ],
-                lab: {
-                  sectionId: 'sec-1',
-                  title: '慢速实验',
-                  objective: '验证中断级联',
-                  prompt: 'slow lab',
-                },
               },
             },
           ],
         },
-        // Slow isolated subcall that gets aborted
-        {
-          delayMs: 250,
-          text: '<html><body>too slow</body></html>',
-        },
+        // Slow follow-up model reply that gets aborted after the lesson was saved
         {
           delayMs: 250,
           text: 'should not finish',
@@ -361,7 +354,7 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       const detail = SessionDetailResponseSchema.parse(await detailRes.json());
       expect(detail.lesson?.title).toBe('可中断活教材示例');
       expect(detail.lesson?.sections[0]?.markdown).toContain('必须完整保留');
-      // Aborting while background lab is pending must persist `aborted`, never `completed`
+      // Aborting mid-turn must persist `aborted`, never `completed`
       const assistantTurn = detail.turns.find((t) => t.id === turnId);
       expect(assistantTurn?.status).toBe('aborted');
     } finally {
