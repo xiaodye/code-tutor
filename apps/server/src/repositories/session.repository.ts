@@ -482,6 +482,54 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
+     * 仅当课件属于指定学习会话时，原地覆写其 HTML 并重置自修复计数；
+     * 课件不存在或属于其他会话时返回 null，不泄露其内容。
+     * @param input 目标课件 ID、当前会话 ID、完整新 HTML 与可选需求追加
+     * @returns
+     */
+    async replaceLabHtmlInSession(input: {
+      labId: string;
+      sessionId: string;
+      html: string;
+      promptAppend?: string;
+    }): Promise<InteractiveLab | null> {
+      return db.transaction(async (tx) => {
+        const currentRows = await tx
+          .select()
+          .from(interactiveLabs)
+          .where(
+            and(
+              eq(interactiveLabs.id, input.labId),
+              eq(interactiveLabs.sessionId, input.sessionId),
+            ),
+          )
+          .limit(1);
+        const current = currentRows[0];
+        if (!current) return null;
+
+        const nextPrompt = input.promptAppend
+          ? `${current.prompt}\n[增量迭代] ${input.promptAppend}`.trim()
+          : current.prompt;
+
+        const [updated] = await tx
+          .update(interactiveLabs)
+          .set({
+            html: input.html,
+            prompt: nextPrompt,
+            status: 'ready',
+            repairCount: 0,
+            lastError: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(interactiveLabs.id, input.labId))
+          .returning();
+        if (!updated) return null;
+
+        return mapLabRow(updated);
+      });
+    },
+
+    /**
      * 按 UUID 读取单个交互课件；传入 `userId` 时强校验所属会话归属。
      * @param labId 课件 UUID
      * @param userId 可选当前登录用户 UUID

@@ -2,11 +2,7 @@ import type { ModelConfig } from '@warm-tutor/shared';
 import { validateAndExtractLabHtml } from './lab-html-validator.js';
 import type { PiStreamFnFactory } from './model/runtime.js';
 import { runIndependentPiSubcall } from './model/subcall.js';
-import {
-  LAB_GENERATOR_SYSTEM_PROMPT,
-  LAB_HEALER_SYSTEM_PROMPT,
-  LAB_ITERATOR_SYSTEM_PROMPT,
-} from './prompts/index.js';
+import { LAB_GENERATOR_SYSTEM_PROMPT, LAB_HEALER_SYSTEM_PROMPT } from './prompts/index.js';
 
 /** 交互式课件生成与原地修改独立子调用默认硬超时上限（毫秒，默认 90 秒） */
 export const DEFAULT_LAB_GEN_TIMEOUT_MS = 90_000;
@@ -57,14 +53,6 @@ export interface LabSubcallBaseInput {
 
 /** 交互课件首次生成或重新生成的子调用入参 */
 export type GenerateLabHtmlInput = LabSubcallBaseInput;
-
-/** 交互课件原地增量迭代的子调用入参 */
-export interface IterateLabHtmlInput extends LabSubcallBaseInput {
-  /** 本次原地增量修改指令 */
-  instruction: string;
-  /** 当前已持久化的可用单文件 HTML 源码 */
-  currentHtml: string;
-}
 
 /** 交互课件 Self-Healing 自修复的子调用入参 */
 export interface HealLabHtmlInput extends LabSubcallBaseInput {
@@ -128,7 +116,7 @@ function buildTargetedRetryPrompt(
 
 /**
  * 创建交互课件独立子 Agent 管线：
- * 统一封装首次生成/重新生成、原地增量迭代与 Self-Healing 自修复三条子调用路径，
+ * 统一封装首次生成/重新生成与 Self-Healing 自修复两条子调用路径，
  * 共用「独立 `pi-ai` 子调用 → HTML 强校验 → 失败携带违规清单定向重试 1 次」防线，隔离于主对话上下文。
  * @param deps 模型流工厂与单次子调用超时配置
  * @returns
@@ -198,31 +186,6 @@ export function createLabSubagent(deps: LabSubagentDependencies) {
         purpose: 'lab_generate',
         systemPrompt: LAB_GENERATOR_SYSTEM_PROMPT,
         prompt: buildLabGenerationPrompt(input),
-        modelConfig: input.modelConfig,
-        timeoutMs: labGenTimeoutMs,
-        signal: input.signal,
-      });
-    },
-
-    /**
-     * 基于现有课件 HTML 与增量修改指令，通过独立子调用原地迭代单文件 HTML（含强校验与 1 次定向重试）。
-     * @param input 当前课件元信息、源码、修改指令与模型配置
-     * @returns
-     */
-    iterateHtml(input: IterateLabHtmlInput): Promise<LabSubagentResult> {
-      return runValidatedLabSubcall({
-        purpose: 'lab_iterate',
-        systemPrompt: LAB_ITERATOR_SYSTEM_PROMPT,
-        prompt: [
-          `课件标题：${input.title}`,
-          `原始教学目标：${input.objective}`,
-          `原始需求：${input.prompt}`,
-          `本次增量修改指令：${input.instruction}`,
-          '当前 HTML 源码：',
-          '```html',
-          input.currentHtml,
-          '```',
-        ].join('\n'),
         modelConfig: input.modelConfig,
         timeoutMs: labGenTimeoutMs,
         signal: input.signal,

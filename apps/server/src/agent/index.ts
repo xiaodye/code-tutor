@@ -44,7 +44,6 @@ export {
   DEFAULT_LAB_HEAL_TIMEOUT_MS,
   type GenerateLabHtmlInput,
   type HealLabHtmlInput,
-  type IterateLabHtmlInput,
   type LabSubagent,
   type LabSubagentDependencies,
   type LabSubagentResult,

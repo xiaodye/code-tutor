@@ -21,8 +21,6 @@ export interface TutorToolContext {
   turnId: string;
   /** 后端解密后的用户模型配置 */
   modelConfig: ModelConfig;
-  /** 读取当前会话最新活跃交互课件 UUID 的只读访问器 */
-  getActiveLabId: () => string | null;
   /** 交互课件持久化与独立子管线服务 */
   labService: LabService;
   /** 可选活教材主文档仓储 */

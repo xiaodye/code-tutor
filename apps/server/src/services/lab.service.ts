@@ -146,40 +146,39 @@ export function createLabService(deps: LabServiceDependencies) {
     },
 
     /**
-     * 基于现有课件 HTML 与修改意图，通过独立子 Agent 原地增量修改并覆写主表记录。
-     * 校验失败时绝不破坏原有可用 HTML 源码。
-     * @param input 目标课件 ID、修改指令与模型配置
+     * 保存主 Agent 已通过静态校验的修订版完整 HTML，原地替换同一课件并重置自修复计数。
+     * 课件不存在或不属于指定会话时返回 null 且不写入。
+     * @param input 目标课件 ID、当前会话 ID、完整新 HTML 与修改摘要
      * @returns
      */
-    async iterateLab(input: {
+    async updateLabHtml(input: {
       labId: string;
-      instruction: string;
-      modelConfig: ModelConfig;
+      sessionId: string;
+      html: string;
+      summary: string;
       signal?: AbortSignal;
-    }): Promise<InteractiveLab> {
-      const current = await deps.sessionRepo.getLabById(input.labId);
-      if (!current) throw new LabNotFoundError(input.labId);
-
-      const result = await labSubagent.iterateHtml({
-        title: current.title,
-        objective: current.objective,
-        prompt: current.prompt,
-        instruction: input.instruction,
-        currentHtml: current.html,
-        modelConfig: input.modelConfig,
-        signal: input.signal,
-      });
-
-      if (!result.ok) {
-        // 原地迭代失败时保留上一份已知可用 HTML，绝不将残次代码写入渲染层
-        throw new Error(result.message);
+    }): Promise<InteractiveLab | null> {
+      if (input.signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
       }
-
-      return deps.sessionRepo.replaceLabHtml({
+      return deps.sessionRepo.replaceLabHtmlInSession({
         labId: input.labId,
-        html: result.html,
-        promptAppend: input.instruction,
+        sessionId: input.sessionId,
+        html: input.html,
+        promptAppend: input.summary,
       });
+    },
+
+    /**
+     * 按 ID 读取当前会话内的持久化交互课件；课件不存在或属于其他会话时返回 null。
+     * @param labId 课件 UUID
+     * @param sessionId 当前学习会话 UUID
+     * @returns
+     */
+    async findLabInSession(labId: string, sessionId: string): Promise<InteractiveLab | null> {
+      const lab = await deps.sessionRepo.getLabById(labId);
+      if (!lab || lab.sessionId !== sessionId) return null;
+      return lab;
     },
 
     /**

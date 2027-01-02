@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 · 主 Agent 直接创建交互课件
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## 行为与交付边界
 

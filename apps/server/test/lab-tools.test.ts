@@ -74,13 +74,18 @@ function makeContext(overrides: Partial<TutorToolContext> = {}) {
     createLab: vi.fn(async (input: { sectionId?: string; title: string }) =>
       makeFakeLab({ title: input.title, sectionId: input.sectionId ?? 'lab' }),
     ),
+    findLabInSession: vi.fn(async (labId: string, sessionId: string) =>
+      labId === LAB_ID && sessionId === SESSION_ID ? makeFakeLab() : null,
+    ),
+    updateLabHtml: vi.fn(async (input: { labId: string; html: string }) =>
+      input.labId === LAB_ID ? makeFakeLab({ html: input.html }) : null,
+    ),
   } as unknown as LabService;
 
   const ctx: TutorToolContext = {
     sessionId: SESSION_ID,
     turnId: TURN_ID,
     modelConfig: MODEL_CONFIG,
-    getActiveLabId: () => LAB_ID,
     labService,
     lessonRepo: makeLessonRepo(),
     ...overrides,
@@ -206,5 +211,96 @@ describe('create_interactive_lab: direct main-agent creation', () => {
 
     expect(result.isError).toBe(true);
     expect(labService.createLab).not.toHaveBeenCalled();
+  });
+});
+
+describe('read_interactive_lab: session-scoped source lookup', () => {
+  it('returns the current saved HTML and metadata for a lab in the current session', async () => {
+    const { ctx } = makeContext();
+    const tool = createTutorTools(ctx).find((t) => t.name === 'read_interactive_lab')!;
+
+    const result = await tool.execute('tc-read', { labId: LAB_ID });
+
+    expect(result.isError).toBeFalsy();
+    const payload = JSON.parse((result.content[0] as { text: string }).text) as {
+      labId: string;
+      html: string;
+      sectionId: string;
+      objective: string;
+      prompt: string;
+    };
+    expect(payload.labId).toBe(LAB_ID);
+    expect(payload.html).toContain(HTML_SENTINEL);
+    expect(payload.sectionId).toBe('invariant');
+    expect(payload.objective).toBe('理解区间收敛');
+    expect(payload.prompt).toBe('build binary search stepper');
+    expect((result.details as TutorToolDetails).lab).toBeUndefined();
+  });
+
+  it('reports not_found without returning source for labs outside the current session', async () => {
+    const { ctx, labService } = makeContext();
+    (labService.findLabInSession as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);
+    const tool = createTutorTools(ctx).find((t) => t.name === 'read_interactive_lab')!;
+
+    const result = await tool.execute('tc-read-other', { labId: LAB_ID });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain('当前会话中不存在课件');
+  });
+});
+
+describe('update_interactive_lab: validated in-place replacement', () => {
+  it('validates full HTML, updates the target lab in the current session, and returns compact metadata', async () => {
+    const { ctx, labService } = makeContext();
+    const tool = createTutorTools(ctx).find((t) => t.name === 'update_interactive_lab')!;
+
+    const result = await tool.execute('tc-update', {
+      labId: LAB_ID,
+      html: VALID_HTML,
+      summary: '新增对比开关',
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(labService.updateLabHtml).toHaveBeenCalledWith({
+      labId: LAB_ID,
+      sessionId: SESSION_ID,
+      html: VALID_HTML,
+      summary: '新增对比开关',
+    });
+    expect(JSON.stringify(result.content)).not.toContain(HTML_SENTINEL);
+    expect(JSON.stringify(result.content)).toContain(LAB_ID);
+    const details = result.details as TutorToolDetails;
+    expect(details.labUpdated?.lab.id).toBe(LAB_ID);
+    expect(details.changeCard?.changeKind).toBe('updated');
+  });
+
+  it('returns diagnostics as a tool error and does not update on invalid HTML', async () => {
+    const { ctx, labService } = makeContext();
+    const tool = createTutorTools(ctx).find((t) => t.name === 'update_interactive_lab')!;
+
+    const result = await tool.execute('tc-update-invalid', {
+      labId: LAB_ID,
+      html: BROKEN_HTML,
+      summary: '非法修订',
+    });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain('JavaScript 语法错误');
+    expect(labService.updateLabHtml).not.toHaveBeenCalled();
+  });
+
+  it('rejects updating a lab that is not in the current session without exposing data', async () => {
+    const { ctx, labService } = makeContext();
+    (labService.updateLabHtml as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);
+    const tool = createTutorTools(ctx).find((t) => t.name === 'update_interactive_lab')!;
+
+    const result = await tool.execute('tc-update-other', {
+      labId: LAB_ID,
+      html: VALID_HTML,
+      summary: '跨会话修订',
+    });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain('当前会话中不存在课件');
   });
 });

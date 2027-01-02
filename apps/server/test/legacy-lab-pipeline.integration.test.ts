@@ -1,8 +1,4 @@
-import {
-  HealLabResultSchema,
-  InteractiveLabSchema,
-  LearningSessionSchema,
-} from '@warm-tutor/shared';
+import { InteractiveLabSchema, LearningSessionSchema } from '@warm-tutor/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
@@ -19,14 +15,6 @@ const VALID_LAB_HTML = `<!DOCTYPE html>
 <body>
   <div id="app" class="plot">Validated Interactive Lab Ready</div>
   <script>const count = 1 + 2; document.getElementById('app').dataset.count = String(count);</script>
-</body>
-</html>`;
-
-const UPDATED_VALID_HTML = `<!DOCTYPE html>
-<html>
-<body>
-  <div id="app">Updated Valid Lab</div>
-  <script>console.log('updated ok');</script>
 </body>
 </html>`;
 
@@ -121,75 +109,7 @@ describe('Legacy lab iteration, self-healing and regenerate pipelines still acti
     }
   });
 
-  it('keeps working HTML when in-place iteration fails validation twice and heals with a targeted retry', async () => {
-    const ctx = createIntegrationTestContext(
-      [
-        {
-          scene: 'tutor',
-          toolCalls: [
-            {
-              id: 'tc-iter-fail',
-              name: 'update_interactive_lab',
-              arguments: { instruction: '加一个按钮', summary: '尝试加按钮' },
-            },
-          ],
-        },
-        {
-          scene: 'lab_iterate',
-          text: '<!DOCTYPE html><html><head><style>body{</head><body>x</body></html>',
-        },
-        {
-          scene: 'lab_iterate',
-          text: '<!DOCTYPE html><html><body><div>x</div><script>const a = 1;</body></html>',
-        },
-        { scene: 'tutor', text: '增量修改校验未通过，已保留原课件。' },
-        { scene: 'lab_heal', text: `${UPDATED_VALID_HTML}\n以上是修复说明，请查收！` },
-        { scene: 'lab_heal', text: UPDATED_VALID_HTML },
-      ],
-      { defaultAuth: true },
-    );
-
-    try {
-      const session = await createSession(ctx, '迭代与自修复强校验测试');
-      const labId = await insertLab(ctx, session.id, { html: VALID_LAB_HTML });
-
-      const iterRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: '加个按钮',
-          labId,
-          modelConfig: MODEL_CONFIG,
-        }),
-      });
-      await iterRes.text();
-
-      const afterFailedIter = InteractiveLabSchema.parse(
-        await (await ctx.app.request(`/api/labs/${labId}`)).json(),
-      );
-      expect(afterFailedIter.html).toContain('Validated Interactive Lab Ready');
-      expect(afterFailedIter.status).toBe('ready');
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_iterate')).toHaveLength(2);
-
-      const healRes = await ctx.app.request(`/api/labs/${labId}/heal`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          errorMessage: 'TypeError: x is not a function',
-          modelConfig: MODEL_CONFIG,
-        }),
-      });
-      expect(healRes.status).toBe(200);
-      const healResult = HealLabResultSchema.parse(await healRes.json());
-      expect(healResult.healed).toBe(true);
-      expect(healResult.lab.html).toContain('Updated Valid Lab');
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_heal')).toHaveLength(2);
-    } finally {
-      await ctx.cleanup();
-    }
-  });
-
-  it('never rejects custom CSS colors or gradients across main-agent create, legacy iteration and healing', async () => {
+  it('never rejects custom CSS colors or gradients across main-agent create and legacy healing', async () => {
     const ctx = createIntegrationTestContext(
       [
         {
@@ -207,18 +127,6 @@ describe('Legacy lab iteration, self-healing and regenerate pipelines still acti
           ],
         },
         { scene: 'tutor', text: '已生成课件。' },
-        {
-          scene: 'tutor',
-          toolCalls: [
-            {
-              id: 'tc-iter-visual',
-              name: 'update_interactive_lab',
-              arguments: { instruction: '加图例', summary: '补充图例' },
-            },
-          ],
-        },
-        { scene: 'lab_iterate', text: RICH_COLOR_LAB_HTML },
-        { scene: 'tutor', text: '已更新课件。' },
         { scene: 'lab_heal', text: RICH_COLOR_LAB_HTML },
       ],
       { defaultAuth: true },
@@ -235,13 +143,6 @@ describe('Legacy lab iteration, self-healing and regenerate pipelines still acti
       const detail = await (await ctx.app.request(`/api/sessions/${session.id}`)).json();
       const labId = (detail as { labs: Array<{ id: string }> }).labs[0]!.id;
 
-      const iterRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: '加图例', labId, modelConfig: MODEL_CONFIG }),
-      });
-      await iterRes.text();
-
       const healRes = await ctx.app.request(`/api/labs/${labId}/heal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -249,8 +150,6 @@ describe('Legacy lab iteration, self-healing and regenerate pipelines still acti
       });
       expect(healRes.status).toBe(200);
 
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate')).toHaveLength(0);
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_iterate')).toHaveLength(1);
       expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_heal')).toHaveLength(1);
     } finally {
       await ctx.cleanup();

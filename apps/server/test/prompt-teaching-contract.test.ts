@@ -14,6 +14,8 @@ describe('tutor system prompt teaching contract', () => {
       '过程与结果严格分流',
       'create_living_textbook',
       'create_interactive_lab',
+      'read_interactive_lab',
+      'update_interactive_lab',
       'web_search',
       'fetch_webpage',
       'window.THREE',
