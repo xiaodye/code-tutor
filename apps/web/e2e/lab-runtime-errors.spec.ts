@@ -5,6 +5,8 @@ import { collectBrowserErrors } from './support/browser-errors';
 const SESSION_ID = '66661111-1111-4111-8111-111111111111';
 const LAB_ONE_ID = '66662222-2222-4222-8222-222222222222';
 const LAB_TWO_ID = '66663333-3333-4333-8333-333333333333';
+const LINE_ONLY_LAB_ID = '66667777-7777-4777-8777-777777777777';
+const CLEAN_LAB_ID = '66668888-8888-4888-8888-888888888888';
 const TURN_ID = '66664444-4444-4444-8444-444444444444';
 const USER_TURN_ID = '66665555-5555-4555-8555-555555555555';
 const NOW = '2026-12-31T00:00:00.000Z';
@@ -32,6 +34,25 @@ const PLAIN_REJECTION_LAB_TWO_HTML = `<!DOCTYPE html>
       Promise.reject('plain string rejection');
     }, 30);
   </script>
+</body>
+</html>`;
+
+const LINE_ONLY_ERROR_LAB_HTML = `<!DOCTYPE html>
+<html>
+<body style="padding: 16px;">
+  <div id="line-only-lab">Line only error lab</div>
+  <script>
+    setTimeout(function () {
+      throw 'line only failure';
+    }, 30);
+  </script>
+</body>
+</html>`;
+
+const CLEAN_LAB_HTML = `<!DOCTYPE html>
+<html>
+<body style="padding: 16px;">
+  <div id="clean-lab">Clean lab ready</div>
 </body>
 </html>`;
 
@@ -146,6 +167,8 @@ test.describe('Lab runtime diagnostics beside the sandbox', () => {
     const sessions = [
       makeLab(LAB_ONE_ID, '会抛错的实验课件', CRASHING_LAB_ONE_HTML),
       makeLab(LAB_TWO_ID, '无堆栈报错课件', PLAIN_REJECTION_LAB_TWO_HTML),
+      makeLab(LINE_ONLY_LAB_ID, '只有行号没有堆栈课件', LINE_ONLY_ERROR_LAB_HTML),
+      makeLab(CLEAN_LAB_ID, '正常可用的课件', CLEAN_LAB_HTML),
     ];
     await setupSessionRoutes(page, sessions);
 
@@ -179,6 +202,16 @@ test.describe('Lab runtime diagnostics beside the sandbox', () => {
     await stack.locator('summary').click();
     await expect(stack).toHaveAttribute('open', '');
 
+    // Diagnostic text is real DOM-selectable, not just styled for copying
+    await page.getByTestId('lab-runtime-error-message').selectText();
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain(
+      'renderCanvasGrid is not defined',
+    );
+    await stack.locator('pre').selectText();
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain(
+      'renderCanvasGrid is not defined',
+    );
+
     // Clipboard copy contains title, message, location and stack
     await page.getByTestId('lab-runtime-error-copy-btn').click();
     await expect(page.getByTestId('lab-runtime-error-copy-status')).toContainText('已复制');
@@ -204,6 +237,7 @@ test.describe('Lab runtime diagnostics beside the sandbox', () => {
       'slider update failed',
     );
     await expect(page.getByTestId('lab-runtime-error-location')).toHaveCount(0);
+    await expect(page.getByTestId('lab-runtime-error-stack')).toBeVisible();
     expect(autoRequests).toEqual([]);
 
     // Switching to another lab shows that lab's own diagnostic
@@ -234,6 +268,38 @@ test.describe('Lab runtime diagnostics beside the sandbox', () => {
     );
     await expect(page.getByTestId('lab-runtime-error-message')).toHaveCSS('user-select', 'text');
 
+    // Restore the clipboard capture shim for the following copy assertions
+    await page.evaluate(() => {
+      type ClipboardWindow = Window & { copiedDiagnostics?: string[] };
+      const clipboardWindow = window as ClipboardWindow;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            clipboardWindow.copiedDiagnostics?.push(text);
+          },
+        },
+      });
+    });
+
+    // Line/column present but stack absent still shows and copies known metadata only
+    await page.getByTestId(`history-lab-btn-${LINE_ONLY_LAB_ID}`).click();
+    await expect(page.getByTestId('lab-runtime-error-title')).toHaveText('只有行号没有堆栈课件');
+    await expect(page.getByTestId('lab-runtime-error-location')).toBeVisible();
+    await expect(page.getByTestId('lab-runtime-error-stack')).toHaveCount(0);
+    await page.getByTestId('lab-runtime-error-copy-btn').click();
+    const lineOnlyCopy = (await readCopiedTexts(page)).at(-1) ?? '';
+    expect(lineOnlyCopy).toContain('只有行号没有堆栈课件');
+    expect(lineOnlyCopy).toMatch(/位置：第 \d+ 行/);
+    expect(lineOnlyCopy).not.toContain('堆栈：');
+
+    // A diagnostic-less lab shows no card from another lab
+    await page.getByTestId(`history-lab-btn-${CLEAN_LAB_ID}`).click();
+    await expect(
+      page.frameLocator('[data-testid="sandbox-iframe"]').locator('#clean-lab'),
+    ).toHaveText('Clean lab ready');
+    await expect(page.getByTestId('lab-runtime-error-card')).toHaveCount(0);
+
     // Switching back shows the first lab's latest diagnostic, not the second lab's
     await page.getByTestId(`history-lab-btn-${LAB_ONE_ID}`).click();
     await expect(page.getByTestId('lab-runtime-error-title')).toHaveText('会抛错的实验课件');
@@ -246,7 +312,8 @@ test.describe('Lab runtime diagnostics beside the sandbox', () => {
       (msg) =>
         !msg.includes('renderCanvasGrid is not defined') &&
         !msg.includes('slider update failed') &&
-        !msg.includes('plain string rejection'),
+        !msg.includes('plain string rejection') &&
+        !msg.includes('line only failure'),
     );
     expect(unexpectedPageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
@@ -312,16 +379,19 @@ test.describe('Lab runtime diagnostics beside the sandbox', () => {
     // Nothing has been sent merely because the error appeared
     expect(turnRequests).toBe(0);
 
-    // The learner decides when to paste, describe steps, and send
+    // The learner copies the diagnostic, pastes it, adds steps, and only then sends
+    await page.getByTestId('lab-runtime-error-copy-btn').click();
+    const copiedDiagnostic = (await readCopiedTexts(page)).at(-1) ?? '';
+    expect(copiedDiagnostic).toContain('renderCanvasGrid is not defined');
+    expect(turnRequests).toBe(0);
     await page
       .getByTestId('chat-input')
-      .fill(
-        '课件报错：renderCanvasGrid is not defined\n复现步骤：打开课件等待加载\n预期结果：应显示网格',
-      );
+      .fill(`${copiedDiagnostic}\n复现步骤：打开课件等待加载\n预期结果：应显示网格`);
     expect(turnRequests).toBe(0);
     await page.getByTestId('chat-send-btn').click();
 
     await expect.poll(() => turnRequests).toBe(1);
+    expect(lastRequestBody).toContain('会抛错的实验课件');
     expect(lastRequestBody).toContain('renderCanvasGrid is not defined');
     expect(lastRequestBody).toContain('复现步骤');
 

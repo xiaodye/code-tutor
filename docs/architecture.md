@@ -244,7 +244,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 - **TanStack Start / Router**：SSR 首屏、文件路由、工作台与记忆图谱页面。
 - **TanStack Query**：会话列表、模型配置等服务器状态。
-- **Zustand**：消息、舞台模式、当前课件、自愈状态与桥接观测快照等本地运行时状态。
+- **Zustand**：消息、舞台模式、当前课件、运行时诊断与桥接观测快照等本地运行时状态。
 - **WorkbenchProvider**：网络请求、SSE 消费、用户动作编排与会话现场复位。
 - **内置 Demo**：6 套免登录、免 API Key 的示例由本地 HTML 与本地引导回复运行，不调用真实模型。
 

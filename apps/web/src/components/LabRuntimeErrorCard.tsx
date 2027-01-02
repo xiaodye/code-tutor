@@ -1,5 +1,8 @@
 import type { LabRuntimeDiagnostic } from '../sandbox/runtime-diagnostic';
-import { formatLabRuntimeDiagnostic } from '../sandbox/runtime-diagnostic';
+import {
+  formatLabRuntimeDiagnostic,
+  formatLabRuntimeDiagnosticLocation,
+} from '../sandbox/runtime-diagnostic';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 
@@ -14,10 +17,7 @@ interface LabRuntimeErrorCardProps {
  */
 export function LabRuntimeErrorCard({ diagnostic }: LabRuntimeErrorCardProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'unavailable'>('idle');
-  const hasLocation = diagnostic.line !== undefined || diagnostic.col !== undefined;
-  const locationParts: string[] = [];
-  if (diagnostic.line !== undefined) locationParts.push(`第 ${diagnostic.line} 行`);
-  if (diagnostic.col !== undefined) locationParts.push(`第 ${diagnostic.col} 列`);
+  const location = formatLabRuntimeDiagnosticLocation(diagnostic);
 
   const handleCopy = async () => {
     const writeText = navigator.clipboard?.writeText;
@@ -71,9 +71,9 @@ export function LabRuntimeErrorCard({ diagnostic }: LabRuntimeErrorCardProps) {
         {diagnostic.message}
       </pre>
 
-      {hasLocation ? (
+      {location ? (
         <p data-testid="lab-runtime-error-location" className="font-mono text-(--ct-text-3)">
-          {locationParts.join('，')}
+          {location}
         </p>
       ) : null}
 

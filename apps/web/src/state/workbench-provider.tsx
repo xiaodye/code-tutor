@@ -1196,6 +1196,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             store.getState().setActiveLabId(regenerated.id);
             store.getState().setStageModeDirect('lab');
             useLayoutStore.getState().openStagePanel();
+            store.getState().clearLabRuntimeError(regenerated.id);
             return;
           }
 
@@ -1315,7 +1316,7 @@ export function useChatState<T>(selector: (state: ChatSlice) => T): T {
 }
 
 /**
- * 订阅课件与教材切片（交互课件、活教材、自愈与桥接遥测）。
+ * 订阅课件与教材切片（交互课件、活教材、运行时诊断与桥接遥测）。
  * @param selector 从课件与教材切片中选择字段
  * @returns
  */

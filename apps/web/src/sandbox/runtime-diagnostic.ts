@@ -52,12 +52,13 @@ export function createLabRuntimeDiagnostic(
 }
 
 /**
- * 格式化可复制的诊断文本：包含课件标题、错误消息以及可用的行列号和堆栈。
+ * 格式化可用的行列号位置文本；两者都缺失时返回 null。
  * @param diagnostic 运行时诊断
  * @returns
  */
-export function formatLabRuntimeDiagnostic(diagnostic: LabRuntimeDiagnostic): string {
-  const lines = [`课件：${diagnostic.title}`, `错误：${diagnostic.message}`];
+export function formatLabRuntimeDiagnosticLocation(
+  diagnostic: Pick<LabRuntimeDiagnostic, 'line' | 'col'>,
+): string | null {
   const locationParts: string[] = [];
   if (diagnostic.line !== undefined) {
     locationParts.push(`第 ${diagnostic.line} 行`);
@@ -65,8 +66,19 @@ export function formatLabRuntimeDiagnostic(diagnostic: LabRuntimeDiagnostic): st
   if (diagnostic.col !== undefined) {
     locationParts.push(`第 ${diagnostic.col} 列`);
   }
-  if (locationParts.length > 0) {
-    lines.push(`位置：${locationParts.join('，')}`);
+  return locationParts.length > 0 ? locationParts.join('，') : null;
+}
+
+/**
+ * 格式化可复制的诊断文本：包含课件标题、错误消息以及可用的行列号和堆栈。
+ * @param diagnostic 运行时诊断
+ * @returns
+ */
+export function formatLabRuntimeDiagnostic(diagnostic: LabRuntimeDiagnostic): string {
+  const lines = [`课件：${diagnostic.title}`, `错误：${diagnostic.message}`];
+  const location = formatLabRuntimeDiagnosticLocation(diagnostic);
+  if (location) {
+    lines.push(`位置：${location}`);
   }
   if (diagnostic.stack) {
     lines.push('堆栈：', diagnostic.stack);

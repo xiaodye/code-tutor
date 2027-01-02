@@ -320,7 +320,7 @@ test.describe('3D interactive lab sandbox runtime & WebGL fallback', () => {
     expect(sandboxState.threeResources).toEqual([]);
   });
 
-  test('degrades gracefully when WebGL is unavailable without triggering Self-Healing', async ({
+  test('degrades gracefully when WebGL is unavailable without requesting a runtime repair', async ({
     page,
     baseURL,
   }) => {
