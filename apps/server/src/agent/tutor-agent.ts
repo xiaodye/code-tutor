@@ -118,7 +118,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
     sessionId: input.sessionId,
     turnId: input.turnId,
     modelConfig: input.modelConfig,
-    getActiveLabId: () => activeLabId,
     labService: input.labService,
     lessonRepo: input.lessonRepo,
     researchService: input.researchService,

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   LAB_GENERATOR_SYSTEM_PROMPT,
   LAB_HEALER_SYSTEM_PROMPT,
-  LAB_ITERATOR_SYSTEM_PROMPT,
   LAB_VISUAL_DESIGN_SPEC,
   QUIZ_DESIGN_RULES,
   TUTOR_SYSTEM_PROMPT,
@@ -14,11 +13,14 @@ describe('tutor system prompt teaching contract', () => {
       '过程与结果严格分流',
       'create_living_textbook',
       'create_interactive_lab',
+      'read_interactive_lab',
+      'update_interactive_lab',
       'web_search',
       'fetch_webpage',
       'window.THREE',
       '完整单文件 HTML',
       '校验反馈闭环',
+      '再次调用 `update_interactive_lab`',
     ]) {
       expect(TUTOR_SYSTEM_PROMPT).toContain(phrase);
     }
@@ -57,7 +59,7 @@ describe('tutor system prompt teaching contract', () => {
 
 describe('lab system prompt teaching contract', () => {
   it('routes interaction by learner intent and closes the feedback loop on generation and iteration', () => {
-    for (const prompt of [LAB_GENERATOR_SYSTEM_PROMPT, LAB_ITERATOR_SYSTEM_PROMPT]) {
+    for (const prompt of [LAB_GENERATOR_SYSTEM_PROMPT, TUTOR_SYSTEM_PROMPT]) {
       for (const phrase of [
         '按“动词”路由',
         '先让学习者预测再运行',
@@ -82,11 +84,7 @@ describe('lab system prompt teaching contract', () => {
   });
 
   it('retains the shared visual design spec in all three lab prompts', () => {
-    for (const prompt of [
-      LAB_GENERATOR_SYSTEM_PROMPT,
-      LAB_ITERATOR_SYSTEM_PROMPT,
-      LAB_HEALER_SYSTEM_PROMPT,
-    ]) {
+    for (const prompt of [LAB_GENERATOR_SYSTEM_PROMPT, LAB_HEALER_SYSTEM_PROMPT]) {
       expect(prompt).toContain(LAB_VISUAL_DESIGN_SPEC);
     }
   });
@@ -95,7 +93,6 @@ describe('lab system prompt teaching contract', () => {
     for (const prompt of [
       TUTOR_SYSTEM_PROMPT,
       LAB_GENERATOR_SYSTEM_PROMPT,
-      LAB_ITERATOR_SYSTEM_PROMPT,
       LAB_HEALER_SYSTEM_PROMPT,
     ]) {
       expect(prompt).not.toContain('{{');

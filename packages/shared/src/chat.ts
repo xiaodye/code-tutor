@@ -363,7 +363,7 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     lab: InteractiveLabSchema,
   }),
   z.object({
-    /** 交互式课件原地增量迭代或重新生成后的热替换事件 */
+    /** 交互式课件原地更新或重新生成后的热替换事件 */
     type: z.literal('lab_updated'),
     /** 更新后的完整交互式课件对象 */
     lab: InteractiveLabSchema,

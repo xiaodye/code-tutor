@@ -5,7 +5,7 @@
 ## 文件
 
 - `tutor-system.md`：主私教 system prompt
-- `lab-generator-system.md`、`lab-iterator-system.md`、`lab-healer-system.md`：课件生成、迭代、修复
+- `lab-generator-system.md`、`lab-healer-system.md`：课件首次生成/重新生成与 Self-Healing 修复（主 Agent 的课件规范已合并进 `tutor-system.md`）
 - `lab-teaching-spec.md`：课件共用教学闭环
 - `lab-visual-design-spec.md`：课件共用视觉规范
 - `quiz-design-rules.md`：主私教与课件共用出题标准

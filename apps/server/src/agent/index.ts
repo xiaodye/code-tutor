@@ -44,7 +44,6 @@ export {
   DEFAULT_LAB_HEAL_TIMEOUT_MS,
   type GenerateLabHtmlInput,
   type HealLabHtmlInput,
-  type IterateLabHtmlInput,
   type LabSubagent,
   type LabSubagentDependencies,
   type LabSubagentResult,
@@ -60,7 +59,6 @@ export {
 export {
   LAB_GENERATOR_SYSTEM_PROMPT,
   LAB_HEALER_SYSTEM_PROMPT,
-  LAB_ITERATOR_SYSTEM_PROMPT,
   LAB_VISUAL_DESIGN_SPEC,
   QUIZ_DESIGN_RULES,
   TUTOR_SYSTEM_PROMPT,

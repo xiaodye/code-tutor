@@ -77,14 +77,16 @@ function createStubContext(overrides: Partial<TutorToolContext> = {}): TutorTool
     createLab: vi.fn(async (input: { sectionId?: string; title: string }) =>
       makeFakeLab({ sectionId: input.sectionId ?? 'lab', title: input.title }),
     ),
-    iterateLab: vi.fn(async () => makeFakeLab({ title: '迭代后的实验' })),
+    findLabInSession: vi.fn(async () => makeFakeLab()),
+    updateLabHtml: vi.fn(async (input: { html: string }) =>
+      makeFakeLab({ title: '迭代后的实验', html: input.html }),
+    ),
   } as unknown as LabService;
 
   return {
     sessionId: SESSION_ID,
     turnId: TURN_ID,
     modelConfig: MODEL_CONFIG,
-    getActiveLabId: () => LAB_ID,
     labService,
     ...overrides,
   };
@@ -129,12 +131,14 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
     const minimal = createTutorTools(createStubContext());
     expect(minimal.map((t) => t.name)).toEqual([
       'create_interactive_lab',
+      'read_interactive_lab',
       'update_interactive_lab',
     ]);
 
     const withLesson = createTutorTools(createStubContext({ lessonRepo }));
     expect(withLesson.map((t) => t.name)).toEqual([
       'create_interactive_lab',
+      'read_interactive_lab',
       'update_interactive_lab',
       'create_living_textbook',
       'patch_living_textbook',
@@ -143,6 +147,7 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
     const withResearch = createTutorTools(createStubContext({ researchService }));
     expect(withResearch.map((t) => t.name)).toEqual([
       'create_interactive_lab',
+      'read_interactive_lab',
       'update_interactive_lab',
       'web_search',
       'fetch_webpage',
@@ -151,6 +156,7 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
     const full = createTutorTools(createStubContext({ lessonRepo, researchService }));
     expect(full.map((t) => t.name)).toEqual([
       'create_interactive_lab',
+      'read_interactive_lab',
       'update_interactive_lab',
       'create_living_textbook',
       'patch_living_textbook',
@@ -163,7 +169,7 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
     const tools = createTutorTools(createStubContext({ lessonRepo, researchService }));
     const byName = new Map(tools.map((t) => [t.name, t]));
 
-    for (const readOnlyName of ['web_search', 'fetch_webpage']) {
+    for (const readOnlyName of ['read_interactive_lab', 'web_search', 'fetch_webpage']) {
       const tool = byName.get(readOnlyName)!;
       expect(tool.executionMode).toBe('parallel');
       expect(tool.replay).toBe('safe');
@@ -240,11 +246,12 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
     expect((createLabRes.details as TutorToolDetails).summary).toContain('边界可视化');
 
     const updateLabRes = await byName.get('update_interactive_lab')!.execute('tc-upd-lab', {
-      instruction: '增加步数计数器',
+      labId: LAB_ID,
+      html: VALID_LAB_HTML,
       summary: '新增步数统计',
     });
-    expect(ctx.labService.iterateLab).toHaveBeenCalledWith(
-      expect.objectContaining({ labId: LAB_ID, instruction: '增加步数计数器' }),
+    expect(ctx.labService.updateLabHtml).toHaveBeenCalledWith(
+      expect.objectContaining({ labId: LAB_ID, summary: '新增步数统计' }),
     );
     expect(JSON.stringify(updateLabRes.content)).not.toContain(HTML_SENTINEL);
     expect((updateLabRes.details as TutorToolDetails).changeCard?.summary).toBe('新增步数统计');

@@ -65,7 +65,6 @@ describe('agent subsystem facade and dependency boundaries', () => {
     expect(typeof agentFacade.validateAndExtractLabHtml).toBe('function');
     expect(typeof agentFacade.TUTOR_SYSTEM_PROMPT).toBe('string');
     expect(typeof agentFacade.LAB_GENERATOR_SYSTEM_PROMPT).toBe('string');
-    expect(typeof agentFacade.LAB_ITERATOR_SYSTEM_PROMPT).toBe('string');
     expect(typeof agentFacade.LAB_HEALER_SYSTEM_PROMPT).toBe('string');
     expect(typeof agentFacade.LAB_VISUAL_DESIGN_SPEC).toBe('string');
     expect(typeof agentFacade.QUIZ_DESIGN_RULES).toBe('string');

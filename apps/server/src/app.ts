@@ -36,7 +36,7 @@ export interface AppDependencies {
   corsOrigins?: string[];
   /** 可选按业务场景返回 Pi 1.x 原生 StreamFn 的工厂（测试注入 Fake，生产默认使用共享 Models 集合） */
   streamFnFactory?: PiStreamFnFactory;
-  /** 可选覆盖课件生成与原地修改单次超时（毫秒，默认 90000） */
+  /** 可选覆盖课件生成与重新生成单次超时（毫秒，默认 90000） */
   labGenTimeoutMs?: number;
   /** 可选覆盖课件单次自修复超时（毫秒） */
   healTimeoutMs?: number;

@@ -21,8 +21,6 @@ export interface TutorToolContext {
   turnId: string;
   /** 后端解密后的用户模型配置 */
   modelConfig: ModelConfig;
-  /** 读取当前会话最新活跃交互课件 UUID 的只读访问器 */
-  getActiveLabId: () => string | null;
   /** 交互课件持久化与独立子管线服务 */
   labService: LabService;
   /** 可选活教材主文档仓储 */
@@ -43,7 +41,7 @@ export interface TutorToolLessonUpdate {
   summary: string;
 }
 
-/** 交互课件原地增量更新后回传给主 Agent 的结构化变更载荷 */
+/** 交互课件原地更新后回传给主 Agent 的结构化变更载荷 */
 export interface TutorToolLabUpdate {
   /** 更新后的完整交互课件实体 */
   lab: InteractiveLab;
@@ -60,7 +58,7 @@ export interface TutorToolDetails {
   summary?: string;
   /** 同步生成的交互课件实体（触发 `lab_generated` 事件） */
   lab?: InteractiveLab;
-  /** 原地增量更新后的交互课件与摘要（触发 `lab_updated` 事件） */
+  /** 原地更新后的交互课件与摘要（触发 `lab_updated` 事件） */
   labUpdated?: TutorToolLabUpdate;
   /** 活教材完整入参载荷（供主 Agent 经 `lessonStreamTracker.flushFinal` 补发剩余流式尾部） */
   lessonStreamFinal?: FinalLessonStreamPayload;
