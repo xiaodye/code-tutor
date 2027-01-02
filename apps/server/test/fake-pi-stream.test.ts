@@ -173,7 +173,7 @@ describe('createFakePiStream native pi-ai fake', () => {
 
   it('encodes scripted async failures as a native error event and stopReason error', async () => {
     const fake = createFakePiStream([{ text: '部分输出', error: '上游模型不可用' }]);
-    const stream = await fake.forScene('lab_generate')(TEST_MODEL, TEST_CONTEXT, {});
+    const stream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {});
     const events: AssistantMessageEvent[] = [];
     for await (const event of stream) events.push(event);
 
@@ -189,11 +189,10 @@ describe('createFakePiStream native pi-ai fake', () => {
     expect((await stream.result()).stopReason).toBe('error');
   });
 
-  it('matches scripted scenes, falls back in order, and records scene/model/context/options', async () => {
+  it('consumes scripted steps in order for the single tutor scene and records scene/model/context/options', async () => {
     const fake = createFakePiStream([
       { text: 'tutor-1' },
-      { scene: 'lab_generate', text: 'lab-1' },
-      { scene: 'lab_generate', text: 'lab-2' },
+      { text: 'tutor-2' },
       { thinking: '最后一个兜底' },
     ]);
 
@@ -202,16 +201,16 @@ describe('createFakePiStream native pi-ai fake', () => {
     });
     expect((await tutorStream.result()).content).toEqual([{ type: 'text', text: 'tutor-1' }]);
 
-    const labStream = await fake.forScene('lab_generate')(TEST_MODEL, TEST_CONTEXT, {});
-    expect((await labStream.result()).content).toEqual([{ type: 'text', text: 'lab-1' }]);
+    const labStream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {});
+    expect((await labStream.result()).content).toEqual([{ type: 'text', text: 'tutor-2' }]);
 
-    const fallbackStream = await fake.forScene('lab_heal')(TEST_MODEL, TEST_CONTEXT, {});
+    const fallbackStream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {});
     expect((await fallbackStream.result()).content).toEqual([
       { type: 'thinking', thinking: '最后一个兜底' },
     ]);
 
     const records = fake.requests;
-    expect(records.map((record) => record.scene)).toEqual(['tutor', 'lab_generate', 'lab_heal']);
+    expect(records.map((record) => record.scene)).toEqual(['tutor', 'tutor', 'tutor']);
     expect(records.every((record) => record.model.id === TEST_MODEL.id)).toBe(true);
     expect(records[0]?.context).toEqual(TEST_CONTEXT);
     expect(getCurrentSystemPrompt(records[0]?.context.messages ?? [])).toBe('system');

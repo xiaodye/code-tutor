@@ -106,7 +106,6 @@ describe('Workbench regenerate request goes through the main agent tool loop', (
       // Every model call is the main tutor loop; no independent generation subcall
       expect(ctx.fakeLlm.requests.every((r) => r.scene === 'tutor')).toBe(true);
       expect(ctx.fakeLlm.requests).toHaveLength(3);
-      expect(ctx.fakeLlm.requests.some((r) => r.scene === 'lab_generate')).toBe(false);
 
       // The redo request references the target lab and carries the redo intent
       const firstRequest = JSON.stringify(ctx.fakeLlm.requests[0]?.context.messages ?? []);
@@ -211,7 +210,6 @@ describe('Workbench regenerate request goes through the main agent tool loop', (
 
       expect(events.some((e) => e.payload.type === 'lab_updated')).toBe(false);
       expect(events.some((e) => e.payload.type === 'lab_generated')).toBe(false);
-      expect(ctx.fakeLlm.requests.some((r) => r.scene === 'lab_generate')).toBe(false);
       const diagnostics = JSON.stringify(
         (ctx.fakeLlm.requests[1]?.context.messages ?? []).filter((m) => m.role === 'toolResult'),
       );

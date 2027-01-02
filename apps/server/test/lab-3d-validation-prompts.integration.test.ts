@@ -199,8 +199,6 @@ describe('3D interactive labs: ESM import validation & prompt orchestration', ()
       expect(retryDiagnostics).toContain('OrbitControls');
       expect(retryDiagnostics).toContain('CSS2DRenderer');
       expect(retryDiagnostics).toContain('CSS2DObject');
-      expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate')).toHaveLength(0);
-
       const detail = SessionDetailResponseSchema.parse(
         await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
       );

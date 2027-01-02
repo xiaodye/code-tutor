@@ -53,8 +53,6 @@ const sources = {
   labVisualDesignSpec: readPromptSource('lab-visual-design-spec'),
   labTeachingSpec: readPromptSource('lab-teaching-spec'),
   tutorSystem: readPromptSource('tutor-system'),
-  labGeneratorSystem: readPromptSource('lab-generator-system'),
-  labHealerSystem: readPromptSource('lab-healer-system'),
 } as const;
 
 const fragments: Readonly<Record<string, string>> = {
@@ -62,24 +60,13 @@ const fragments: Readonly<Record<string, string>> = {
   'lab-visual-design-spec': sources.labVisualDesignSpec,
   'lab-teaching-spec': sources.labTeachingSpec,
   'tutor-system': sources.tutorSystem,
-  'lab-generator-system': sources.labGeneratorSystem,
-  'lab-healer-system': sources.labHealerSystem,
 };
 
 /** 主私教与交互课件共用的出题标准 */
 export const QUIZ_DESIGN_RULES = renderPromptTemplate(sources.quizDesignRules, fragments);
 
-/** 交互课件视觉同源与明暗主题规范（主 Agent 与生成/修复共用） */
+/** 交互课件视觉同源与明暗主题规范（由主 Agent 系统提示词引用） */
 export const LAB_VISUAL_DESIGN_SPEC = renderPromptTemplate(sources.labVisualDesignSpec, fragments);
 
 /** 主私教对话的 system prompt：教学法、单轮协议、来源边界与课件协作规则 */
 export const TUTOR_SYSTEM_PROMPT = renderPromptTemplate(sources.tutorSystem, fragments);
-
-/** 交互课件首次生成的独立子调用 system prompt */
-export const LAB_GENERATOR_SYSTEM_PROMPT = renderPromptTemplate(
-  sources.labGeneratorSystem,
-  fragments,
-);
-
-/** 交互课件 Self-Healing 修复的独立子调用 system prompt */
-export const LAB_HEALER_SYSTEM_PROMPT = renderPromptTemplate(sources.labHealerSystem, fragments);

@@ -113,11 +113,11 @@ export function LearningStage({ demo }: LearningStageProps) {
 
   const effectiveMode = isDiagnostics ? 'lab' : stageMode;
 
+  // 历史上遗留的 generating 空课件不再有后台任务；仅本次重做进行中才展示生成中视图
   const isGeneratingLabPlaceholder =
-    activeLab !== null &&
-    (activeLab.status === 'generating' || regeneratingLabId === activeLab.id) &&
-    !activeLab.html;
-  const isFailedLabPlaceholder = activeLab?.status === 'failed' && !activeLab.html;
+    activeLab !== null && regeneratingLabId === activeLab.id && !activeLab.html;
+  const isFailedLabPlaceholder =
+    activeLab !== null && activeLab.status !== 'ready' && !activeLab.html;
   const showsLabSandbox = !isGeneratingLabPlaceholder && !isFailedLabPlaceholder;
   const isRegeneratingActiveLab = Boolean(activeLab && regeneratingLabId === activeLab.id);
   const storedDiagnostic =

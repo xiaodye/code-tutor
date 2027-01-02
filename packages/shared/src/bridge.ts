@@ -62,7 +62,7 @@ export const SandboxEmitMilestoneMessageSchema = BridgeEnvelopeBaseSchema.extend
   timestamp: z.number(),
 });
 
-/** 沙箱脚本运行时异常上报消息 Schema（供宿主记录课件运行时诊断；旧 Self-Healing 链路待 07 清理） */
+/** 沙箱脚本运行时异常上报消息 Schema（供宿主记录课件运行时诊断） */
 export const SandboxRuntimeErrorMessageSchema = BridgeEnvelopeBaseSchema.extend({
   /** 运行时异常上报事件类型 */
   type: z.literal('runtime_error'),

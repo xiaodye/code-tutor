@@ -27,7 +27,7 @@ const STATUS_META: Record<
     dotClass: 'bg-(--ct-accent-ink)',
   },
   healing: {
-    label: '自动修复中…',
+    label: '待更新',
     badgeClass: 'border-(--ct-amber)/30 bg-(--ct-amber-soft) text-(--ct-amber)',
     dotClass: 'bg-(--ct-amber)',
   },
@@ -46,7 +46,14 @@ export function LabAnchorCard({
   onOpenLab,
   onRegenerateLab,
 }: LabAnchorCardProps) {
-  const effectiveStatus: LessonAnchoredLab['status'] = isRegenerating ? 'generating' : lab.status;
+  // 历史 generating 空课件不再有后台任务，按失败入口展示；已保存 HTML 的历史 generating 记录按可用展示
+  const effectiveStatus: LessonAnchoredLab['status'] = isRegenerating
+    ? 'generating'
+    : lab.status === 'generating'
+      ? lab.html
+        ? 'ready'
+        : 'failed'
+      : lab.status;
   const statusMeta = STATUS_META[effectiveStatus];
   const isGenerating = effectiveStatus === 'generating';
   const isFailedWithoutHtml = effectiveStatus === 'failed' && !lab.html;

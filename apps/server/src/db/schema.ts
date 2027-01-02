@@ -290,7 +290,7 @@ export const learningTurns = pgTable(
   ],
 );
 
-/** 交互式 HTML/Canvas 课件表（独立于主对话持久化完整源码、画布快照与自修复熔断计数） */
+/** 交互式 HTML/Canvas 课件表（独立于主对话持久化完整源码、画布快照与历史修复计数兼容字段） */
 export const interactiveLabs = pgTable(
   'interactive_labs',
   {
@@ -306,7 +306,7 @@ export const interactiveLabs = pgTable(
     sectionId: text('section_id').notNull().default('lab'),
     /** 课件核心教学目标摘要 */
     objective: text('objective').notNull().default(''),
-    /** 原始课件生成需求（供 Self-Healing 自修复子调用携带） */
+    /** 课件生成与修改需求（供主 Agent 重做或跨轮修改时复用） */
     prompt: text('prompt').notNull().default(''),
     /** 完整单文件 HTML/Canvas/SVG 课件源码 */
     html: text('html').notNull(),

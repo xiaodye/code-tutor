@@ -26,7 +26,7 @@
    - 视口尺寸通过 ResizeObserver 响应容器变化，渲染像素比限制在 Math.min(window.devicePixelRatio || 1, 2)。
    - 必须提供 THREE.OrbitControls 阻尼拖拽缩放与「重置视角」按钮（可按需提供预设视角切换）。
    - TutorBridge.syncState 仅在教学参数（倾角、日期、流速、预设视角等）变化时调用，严禁在 60fps requestAnimationFrame 或相机拖拽 change 事件中高频调用。
-   - 初始化渲染器前必须先检查 window.TutorBridge?.supportsWebGL() 并用 try/catch 包裹，同时监听 webglcontextlost；环境不支持或上下文丢失时就地渲染风格统一的友好降级提示卡片（复用 .ct-card 等 Design Kit 样式），绝不抛出未捕获异常或上报 runtime_error，避免误触发 Self-Healing；真正的 JS/Three.js 代码缺陷仍照常抛出并交由自修复闭环。
+   - 初始化渲染器前必须先检查 window.TutorBridge?.supportsWebGL() 并用 try/catch 包裹，同时监听 webglcontextlost；环境不支持或上下文丢失时就地渲染风格统一的友好降级提示卡片（复用 .ct-card 等 Design Kit 样式），绝不抛出未捕获异常或上报 runtime_error；真正的 JS/Three.js 代码缺陷仍照常抛出，由学习者在课件旁看到可复制诊断后通过对话请求修复。
 8. 3D 视觉质感与紧凑体积准则：
    - 严控单文件体量，优先采用程序化离屏纹理、简洁几何体与精炼着色器，严禁嵌入大段 base64 图片或冗长静态顶点表，防止触发输出长度截断。
    - 星空、粒子、光晕等点状效果须配合离屏画布绘制的程序化径向渐变圆点纹理，避免 WebGL 默认点材质渲染出生硬方块。
