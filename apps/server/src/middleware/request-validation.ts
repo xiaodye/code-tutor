@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { z } from 'zod';
 
 /**
@@ -9,7 +9,7 @@ import { z } from 'zod';
  * @returns
  */
 export function validateLegacyJson<T extends z.ZodObject>(schema: T, fallbackMessage: string) {
-  return createMiddleware<{}, string, { out: { json: z.output<T> } }>(async (c, next) => {
+  return defineMiddleware<{}, string, { out: { json: z.output<T> } }>(async (c, next) => {
     const result = schema.safeParse(await c.req.json().catch(() => null));
     if (!result.success) {
       return c.json(
