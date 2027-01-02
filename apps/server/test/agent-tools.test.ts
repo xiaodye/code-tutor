@@ -361,7 +361,6 @@ describe('runTutorAgent main loop with direct lab creation', () => {
       modelConfig: MODEL_CONFIG,
       latestSnapshot: null,
       effectiveLabId: null,
-      detectedUrls: [],
       streamFnFactory: fakeStream.forScene,
       labService,
       signal: controller.signal,

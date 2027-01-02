@@ -10,7 +10,6 @@ import { runMigrations } from '../src/db/migrate.js';
 import {
   createResearchService,
   extractReadableTextFromHtml,
-  extractUrlsFromText,
 } from '../src/services/research.service.js';
 import { createIntegrationTestContext } from './harness.js';
 
@@ -119,12 +118,7 @@ describe('SearXNG autonomous research, SSRF protection, degradation, and researc
     await new Promise<void>((resolve) => stubServer.close(() => resolve()));
   });
 
-  it('extracts URLs from learner text and cleans HTML into compact readable text', () => {
-    const urls = extractUrlsFromText(
-      '请帮我读一下 https://raft.github.io/raft.pdf，还有 https://example.com/a。以及重复的 https://raft.github.io/raft.pdf',
-    );
-    expect(urls).toEqual(['https://raft.github.io/raft.pdf', 'https://example.com/a']);
-
+  it('cleans HTML into compact readable text', () => {
     const extracted = extractReadableTextFromHtml(
       '<html><head><title>Test &amp; Page</title></head><body><script>bad()</script><article><h2>Heading</h2><p>Hello <b>World</b></p></article></body></html>',
     );

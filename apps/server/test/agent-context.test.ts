@@ -17,19 +17,19 @@ const LESSON: LessonDocument = {
       sectionId: 'first-law',
       title: '惯性定律',
       level: 2,
-      markdown: 'FIRST_LAW_FULL_BODY_ONLY_WHEN_MENTIONED',
+      markdown: '惯性定律摘要\nFIRST_LAW_FULL_BODY_ONLY_WHEN_MENTIONED',
     },
     {
       sectionId: 'second-law',
       title: '加速度定律',
       level: 2,
-      markdown: 'SECOND_LAW_FULL_BODY_F_EQ_MA',
+      markdown: '加速度定律摘要\nSECOND_LAW_FULL_BODY_F_EQ_MA',
     },
     {
       sectionId: 'third-law',
       title: '作用与反作用',
       level: 2,
-      markdown: 'THIRD_LAW_FULL_BODY_ACTION_REACTION',
+      markdown: '作用与反作用摘要\nTHIRD_LAW_FULL_BODY_ACTION_REACTION',
     },
   ],
   citations: [],
@@ -88,10 +88,10 @@ describe('hydrateHistoryToPiMessages', () => {
 });
 
 describe('createTutorConvertToLlm', () => {
-  it('injects snapshot, labs summary, milestone, URLs, outline, on-demand section full text, and quote without mutating original messages', () => {
+  it('injects snapshot, labs summary, milestone, outline, only explicitly pointed sections, and quote without mutating original messages', () => {
     const originalUserMsg: AgentMessage = {
       role: 'user',
-      content: '关于 third-law 的作用力我有点困惑',
+      content: '关于 third-law 的作用力我有点困惑，参考 https://example.com/newton 和 惯性定律',
       timestamp: 1_700_000_000_000,
     };
     const inputMessages: AgentMessage[] = [
@@ -104,17 +104,16 @@ describe('createTutorConvertToLlm', () => {
     ];
 
     const convertToLlm = createTutorConvertToLlm({
-      userContent: '关于 third-law 的作用力我有点困惑',
+      userContent: originalUserMsg.content as string,
       latestSnapshot: { mass: 2, force: 10 },
       historyLabsSummary: ['labId=lab-1 sectionId=second-law title="受力实验" status=ready'],
       sectionId: 'second-law',
       milestone: { kind: 'checkpoint', summary: '完成斜面实验' },
-      detectedUrls: ['https://example.com/newton'],
       currentLesson: LESSON,
       selectionQuote: {
-        sectionId: 'second-law',
-        sectionTitle: '加速度定律',
-        excerpt: 'F = ma',
+        sectionId: 'first-law',
+        sectionTitle: '惯性定律',
+        excerpt: 'FIRST_QUOTE_TEXT',
         intent: 'ask',
       },
     });
@@ -130,20 +129,46 @@ describe('createTutorConvertToLlm', () => {
     expect(injected).toContain('"force":10');
     expect(injected).toContain('[当前会话已挂载实验] labId=lab-1');
     expect(injected).toContain('[里程碑唤醒事件] kind=checkpoint, sectionId=second-law');
-    expect(injected).toContain('[用户贴入的参考链接] https://example.com/newton');
     expect(injected).toContain('[当前活教材大纲] 《牛顿力学三大定律》');
-    // Quoted section (second-law) and explicitly mentioned section (third-law) get full text
+    // Explicit current section and quoted section get full text
     expect(injected).toContain('[按需注入章节全文 · second-law 加速度定律]');
     expect(injected).toContain('SECOND_LAW_FULL_BODY_F_EQ_MA');
-    expect(injected).toContain('[按需注入章节全文 · third-law 作用与反作用]');
-    expect(injected).toContain('THIRD_LAW_FULL_BODY_ACTION_REACTION');
-    // Unquoted and unmentioned section (first-law) must NOT receive full text
-    expect(injected).not.toContain('[按需注入章节全文 · first-law');
-    expect(injected).toContain('[用户划词引用 · 加速度定律 (second-law) · 意图=ask] "F = ma"');
+    expect(injected).toContain('[按需注入章节全文 · first-law 惯性定律]');
+    expect(injected).toContain('FIRST_LAW_FULL_BODY_ONLY_WHEN_MENTIONED');
+    // A section whose title/ID merely appears in the message must NOT get full text
+    expect(injected).not.toContain('[按需注入章节全文 · third-law');
+    expect(injected).not.toContain('THIRD_LAW_FULL_BODY_ACTION_REACTION');
+    expect(injected).toContain(
+      '[用户划词引用 · 惯性定律 (first-law) · 意图=ask] "FIRST_QUOTE_TEXT"',
+    );
+    // The original message (including its URL) is preserved; no URL copy is injected
+    expect(injected).toContain('https://example.com/newton');
+    expect(injected).not.toContain('[用户贴入的参考链接]');
+    expect(injected).toContain('[third-law] 作用与反作用');
     expect(injected).toContain('关于 third-law 的作用力我有点困惑');
 
     // Non-persistent isolation: original message object is never mutated
-    expect(originalUserMsg.content).toBe('关于 third-law 的作用力我有点困惑');
+    expect(originalUserMsg.content).toBe(
+      '关于 third-law 的作用力我有点困惑，参考 https://example.com/newton 和 惯性定律',
+    );
+  });
+
+  it('leaves an ordinary turn without lesson or explicit section untouched', () => {
+    const originalUserMsg: AgentMessage = {
+      role: 'user',
+      content: '随便问问 first-law 与 https://example.com/plain',
+      timestamp: 1_700_000_000_000,
+    };
+    const convertToLlm = createTutorConvertToLlm({
+      userContent: originalUserMsg.content as string,
+      latestSnapshot: null,
+      historyLabsSummary: [],
+      currentLesson: null,
+    });
+
+    const result = convertToLlm([originalUserMsg]);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.content).toBe(originalUserMsg.content);
   });
 
   it('strips toolResult.details containing raw HTML or lesson markdown while preserving compact content', () => {
@@ -167,7 +192,6 @@ describe('createTutorConvertToLlm', () => {
       userContent: '继续讲解',
       latestSnapshot: null,
       historyLabsSummary: [],
-      detectedUrls: [],
       currentLesson: null,
     });
 

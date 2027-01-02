@@ -176,7 +176,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           historyLabsSummary: input.historyLabsSummary,
           sectionId: input.sectionId,
           milestone: input.milestone,
-          detectedUrls: input.detectedUrls,
           currentLesson,
           selectionQuote: input.selectionQuote,
         }),
