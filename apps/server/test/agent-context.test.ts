@@ -150,7 +150,7 @@ describe('createTutorConvertToLlm', () => {
     const rawToolResult: AgentMessage = {
       role: 'toolResult',
       toolCallId: 'tc-lab-1',
-      toolName: 'generate_interactive_lab',
+      toolName: 'create_interactive_lab',
       content: [{ type: 'text', text: JSON.stringify({ labId: 'lab-1', title: '受力实验' }) }],
       details: {
         summary: '已生成交互课件《受力实验》',
@@ -177,7 +177,7 @@ describe('createTutorConvertToLlm', () => {
     expect(cleaned?.role).toBe('toolResult');
     if (cleaned?.role === 'toolResult') {
       expect(cleaned.toolCallId).toBe('tc-lab-1');
-      expect(cleaned.toolName).toBe('generate_interactive_lab');
+      expect(cleaned.toolName).toBe('create_interactive_lab');
       expect(cleaned.content).toEqual(rawToolResult.content);
       expect(cleaned.isError).toBe(false);
       expect(cleaned.details).toBeUndefined();

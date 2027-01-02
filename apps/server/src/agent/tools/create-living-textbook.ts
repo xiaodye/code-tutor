@@ -56,7 +56,7 @@ export function createCreateLivingTextbookTool(
       }));
       const normalizedCitations = normalizeLessonCitations(params.citations ?? []);
 
-      // 持久化活教材主文档（即便后续课件被中止也完整保留已生成教材）
+      // 持久化活教材主文档
       const affectedSectionIds = normalizedSections.map((s) => s.sectionId);
       const lessonSummary = `已生成初版活教材《${params.title}》（${normalizedSections.length} 个章节）`;
       const savedLesson = await lessonRepo.saveLesson({

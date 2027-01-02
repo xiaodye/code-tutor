@@ -502,7 +502,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         );
       } else if (payload.type === 'lab_generated') {
         const lab = payload.lab;
-        const anchoredInLesson = lab.sectionId !== 'lab';
+        const anchoredInLesson = Boolean(
+          s.sessionLesson?.sections.some((section) => section.sectionId === lab.sectionId),
+        );
         s.setSessionLabs((prev) => [lab, ...prev.filter((item) => item.id !== lab.id)]);
         s.setActiveLabId(lab.id);
         if (!anchoredInLesson) {

@@ -167,6 +167,32 @@ describe('create_interactive_lab: direct main-agent creation', () => {
     expect(labService.createLab).not.toHaveBeenCalled();
   });
 
+  it('does not persist when the turn is aborted during anchor lookup', async () => {
+    const controller = new AbortController();
+    const lessonRepo = {
+      getBySessionId: vi.fn(async () => {
+        controller.abort();
+        return makeFakeLesson();
+      }),
+    } as unknown as LessonRepository;
+    const { ctx, labService } = makeContext({ lessonRepo });
+    const tool = createTutorTools(ctx).find((t) => t.name === 'create_interactive_lab')!;
+
+    await expect(
+      tool.execute(
+        'tc-abort-during-anchor',
+        {
+          title: '中止竞态',
+          objective: '中止后不落库',
+          sectionId: 'invariant',
+          html: VALID_HTML,
+        },
+        controller.signal,
+      ),
+    ).rejects.toThrow('Aborted');
+    expect(labService.createLab).not.toHaveBeenCalled();
+  });
+
   it('rejects an anchor when no lesson repository is available', async () => {
     const { ctx, labService } = makeContext({ lessonRepo: undefined });
     const tool = createTutorTools(ctx).find((t) => t.name === 'create_interactive_lab')!;

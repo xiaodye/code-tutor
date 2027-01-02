@@ -58,7 +58,7 @@ export function createLabService(deps: LabServiceDependencies) {
   return {
     /**
      * 保存主 Agent 已提交并通过静态校验的完整单文件课件，直接进入 `ready` 状态。
-     * 不在此处再次校验或调用模型，创建与更新共用同一校验器由工具层负责。
+     * 不在此处再次校验或调用模型，调用方须在持久化前完成确定性 HTML 校验。
      * @param input 课件元信息、可选章节锚点与完整 HTML
      * @returns
      */
@@ -70,7 +70,11 @@ export function createLabService(deps: LabServiceDependencies) {
       objective: string;
       prompt: string;
       html: string;
+      signal?: AbortSignal;
     }): Promise<InteractiveLab> {
+      if (input.signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
       return deps.sessionRepo.createLab({
         sessionId: input.sessionId,
         turnId: input.turnId ?? null,

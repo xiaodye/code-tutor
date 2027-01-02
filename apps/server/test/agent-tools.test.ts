@@ -262,6 +262,7 @@ describe('createTutorTools assembly & native Pi 1.x metadata', () => {
     expect(JSON.stringify(lessonRes.content)).not.toContain('LONG_TEXTBOOK_BODY');
     const lessonDetails = lessonRes.details as TutorToolDetails;
     expect(lessonDetails.lessonUpdate?.lesson.title).toBe('二分查找与循环不变量');
+    expect(lessonDetails.lessonStreamFinal?.sections).toHaveLength(1);
     expect(lessonDetails.changeCard?.targetType).toBe('lesson');
     expect(lessonDetails.summary).toContain('二分查找与循环不变量');
   });
