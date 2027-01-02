@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   InteractiveLabSchema,
   LearningSessionSchema,
@@ -261,6 +262,83 @@ describe('Lab update failure guard and session isolation', () => {
       );
       expect(saved.html).toContain('Saved initial lab v1');
       expect(saved.html).not.toContain('Saved updated lab v2');
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+
+  it('exposes the workbench-selected lab to the main agent for generic edits and milestone turns', async () => {
+    const selectedId = randomUUID();
+    const otherId = randomUUID();
+    const script: FakePiScriptStep[] = [
+      {
+        scene: 'tutor',
+        toolCalls: [
+          { id: 'tc-current-read', name: 'read_interactive_lab', arguments: { labId: selectedId } },
+        ],
+      },
+      {
+        scene: 'tutor',
+        toolCalls: [
+          {
+            id: 'tc-current-update',
+            name: 'update_interactive_lab',
+            arguments: {
+              labId: selectedId,
+              html: VALID_UPDATE_HTML,
+              summary: '给当前实验加开关',
+            },
+          },
+        ],
+      },
+      { scene: 'tutor', text: '已更新当前选中的课件。' },
+      { scene: 'tutor', text: '这是针对当前课件的里程碑引导。' },
+    ];
+    const ctx = createIntegrationTestContext(script, { defaultAuth: true });
+
+    try {
+      const session = await createSession(ctx, '多课件当前目标');
+      await ctx.database.pool.query(
+        `INSERT INTO interactive_labs (id, session_id, title, section_id, objective, prompt, html, status)
+         VALUES
+           ($1::uuid, $2::uuid, '当前选中的课件', 'current-section', '当前目标', 'current requirements', $4, 'ready'),
+           ($3::uuid, $2::uuid, '另一份课件', 'other-section', '其他目标', 'other requirements', $5, 'ready')`,
+        [selectedId, session.id, otherId, INITIAL_HTML, INITIAL_HTML],
+      );
+
+      const turn = await postTurn(ctx, session.id, '给这个实验加一个开关', selectedId);
+      expect(turn.some((e) => e.payload.type === 'lab_updated')).toBe(true);
+      const firstRequest = JSON.stringify(ctx.fakeLlm.requests[0]?.context.messages ?? []);
+      expect(firstRequest).toContain(`[当前选中交互课件] labId=${selectedId}`);
+      expect(firstRequest).toContain(`labId=${otherId}`);
+
+      const selected = InteractiveLabSchema.parse(
+        await (await ctx.app.request(`/api/labs/${selectedId}`)).json(),
+      );
+      expect(selected.id).toBe(selectedId);
+      expect(selected.sectionId).toBe('current-section');
+      expect(selected.html).toContain('Saved updated lab v2');
+      const other = InteractiveLabSchema.parse(
+        await (await ctx.app.request(`/api/labs/${otherId}`)).json(),
+      );
+      expect(other.html).toContain('Saved initial lab v1');
+
+      const beforeMilestone = ctx.fakeLlm.requests.length;
+      const milestoneRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          labId: selectedId,
+          milestone: { kind: 'checkpoint', summary: '完成后检查当前课件的开关' },
+        }),
+      });
+      expect(milestoneRes.status).toBe(200);
+      await milestoneRes.text();
+      const milestoneRequest = JSON.stringify(
+        ctx.fakeLlm.requests.slice(beforeMilestone)[0]?.context.messages ?? [],
+      );
+      expect(milestoneRequest).toContain(`[当前选中交互课件] labId=${selectedId}`);
+      expect(milestoneRequest).toContain('[里程碑唤醒事件] kind=checkpoint');
     } finally {
       await ctx.cleanup();
     }

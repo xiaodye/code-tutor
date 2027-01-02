@@ -1,4 +1,4 @@
-import type { InteractiveLab, LessonDocument, ModelConfig } from '@warm-tutor/shared';
+import type { InteractiveLab, LessonDocument } from '@warm-tutor/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createTutorTools,
@@ -7,12 +7,6 @@ import {
 } from '../src/agent/index.js';
 import type { LessonRepository } from '../src/repositories/lesson.repository.js';
 import type { LabService } from '../src/services/lab.service.js';
-
-const MODEL_CONFIG: ModelConfig = {
-  provider: 'openai',
-  model: 'gpt-4.1',
-  apiKey: 'sk-unit-test',
-};
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 const TURN_ID = '22222222-2222-4222-8222-222222222222';
@@ -85,7 +79,6 @@ function makeContext(overrides: Partial<TutorToolContext> = {}) {
   const ctx: TutorToolContext = {
     sessionId: SESSION_ID,
     turnId: TURN_ID,
-    modelConfig: MODEL_CONFIG,
     labService,
     lessonRepo: makeLessonRepo(),
     ...overrides,

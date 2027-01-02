@@ -4,7 +4,6 @@ import type {
   LessonChangeKind,
   LessonCitation,
   LessonDocument,
-  ModelConfig,
   ResearchStepRecord,
 } from '@warm-tutor/shared';
 import { num, obj, opt, str, type Properties } from '@earendil-works/pi-schema';
@@ -18,9 +17,7 @@ export interface TutorToolContext {
   sessionId: string;
   /** 当前助手回合主键（UUID） */
   turnId: string;
-  /** 后端解密后的用户模型配置 */
-  modelConfig: ModelConfig;
-  /** 交互课件持久化与独立子管线服务 */
+  /** 交互课件持久化服务（读写、快照同步与会话归属校验） */
   labService: LabService;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;

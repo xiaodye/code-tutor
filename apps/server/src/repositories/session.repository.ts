@@ -177,25 +177,24 @@ export function createSessionRepository(database: DatabaseClient) {
   const { db } = database;
 
   /**
-   * 在事务中按锚点读取并覆写课件 HTML；未命中时返回 null，由调用方决定抛错或降级。
-   * @param input 目标课件 ID、可选会话归属限制、新 HTML 与修改摘要
+   * 在事务中按课件 ID 与会话归属读取并覆写课件 HTML；未命中时返回 null。
+   * @param input 目标课件 ID、所属会话 ID、新 HTML 与修改摘要
    * @returns
    */
   const replaceLabHtmlScoped = async (input: {
     labId: string;
-    sessionId?: string;
+    sessionId: string;
     html: string;
     changeSummary?: string;
   }): Promise<InteractiveLab | null> =>
     db.transaction(async (tx) => {
-      const predicate =
-        input.sessionId === undefined
-          ? eq(interactiveLabs.id, input.labId)
-          : and(
-              eq(interactiveLabs.id, input.labId),
-              eq(interactiveLabs.sessionId, input.sessionId),
-            );
-      const currentRows = await tx.select().from(interactiveLabs).where(predicate).limit(1);
+      const currentRows = await tx
+        .select()
+        .from(interactiveLabs)
+        .where(
+          and(eq(interactiveLabs.id, input.labId), eq(interactiveLabs.sessionId, input.sessionId)),
+        )
+        .limit(1);
       const current = currentRows[0];
       if (!current) return null;
 

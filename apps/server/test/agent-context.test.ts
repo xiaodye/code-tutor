@@ -107,6 +107,7 @@ describe('createTutorConvertToLlm', () => {
     const convertToLlm = createTutorConvertToLlm({
       latestSnapshot: { mass: 2, force: 10 },
       historyLabsSummary: ['labId=lab-1 sectionId=second-law title="受力实验" status=ready'],
+      currentLabId: 'lab-1',
       sectionId: 'second-law',
       milestone: { kind: 'checkpoint', summary: '完成斜面实验' },
       currentLesson: LESSON,
@@ -127,6 +128,7 @@ describe('createTutorConvertToLlm', () => {
     const injected = String(result[1]?.content);
     expect(injected).toContain('[最新交互课件画布快照 syncState] sectionId=second-law');
     expect(injected).toContain('"force":10');
+    expect(injected).toContain('[当前选中交互课件] labId=lab-1');
     expect(injected).toContain('[当前会话已挂载实验] labId=lab-1');
     expect(injected).toContain('[里程碑唤醒事件] kind=checkpoint, sectionId=second-law');
     expect(injected).toContain('[当前活教材大纲] 《牛顿力学三大定律》');

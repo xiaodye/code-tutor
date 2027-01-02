@@ -14,6 +14,8 @@ export interface TutorDynamicContext {
   latestSnapshot: BridgeSnapshot | null;
   /** 当前会话已挂载交互课件的精简元数据摘要列表 */
   historyLabsSummary: string[];
+  /** 工作台当前选中的交互课件 UUID（本回合请求解析出的有效目标课件） */
+  currentLabId?: string | null;
   /** 工作台明确提供的当前操作章节标识（仅该章与划词引用章节会注入正文） */
   sectionId?: string;
   /** 由沙箱里程碑主动唤醒时附带的里程碑载荷 */
@@ -113,6 +115,9 @@ export function createTutorConvertToLlm(
       contextLines.push(
         `[最新交互课件画布快照 syncState] ${ctx.sectionId ? `sectionId=${ctx.sectionId} ` : ''}${JSON.stringify(ctx.latestSnapshot)}`,
       );
+    }
+    if (ctx.currentLabId) {
+      contextLines.push(`[当前选中交互课件] labId=${ctx.currentLabId}`);
     }
     if (ctx.historyLabsSummary.length > 0) {
       contextLines.push(`[当前会话已挂载实验] ${ctx.historyLabsSummary.join('；')}`);

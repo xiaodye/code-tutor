@@ -118,7 +118,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   const tools = createTutorTools({
     sessionId: input.sessionId,
     turnId: input.turnId,
-    modelConfig: input.modelConfig,
     labService: input.labService,
     lessonRepo: input.lessonRepo,
     researchService: input.researchService,
@@ -158,6 +157,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           messages: hydrateHistoryToPiMessages(input.historyTurns),
         },
         convertToLlm: createTutorConvertToLlm({
+          currentLabId: input.effectiveLabId,
           latestSnapshot: input.latestSnapshot,
           historyLabsSummary: input.historyLabsSummary,
           sectionId: input.sectionId,

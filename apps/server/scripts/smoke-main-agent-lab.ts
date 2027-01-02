@@ -62,6 +62,12 @@ const MODIFY_MESSAGE = [
   '请先按 ID 读取当前已保存源码，再提交完整新版 HTML。',
 ].join('\n');
 
+/**
+ * 读取回合 SSE 响应流，归并事件、错误与工具执行结果。
+ * @param response 回合 SSE 响应
+ * @param startedAt 请求开始时的 performance.now 时间戳
+ * @returns
+ */
 async function readSseTurn(
   response: Response,
   startedAt: number,
@@ -118,6 +124,11 @@ async function readSseTurn(
   return { events, errors, tools };
 }
 
+/**
+ * 将回合结果裁剪为可记录的摘要指标。
+ * @param result 已完成回合的原始结果
+ * @returns
+ */
 function summarizeTurn(result: TurnResult) {
   return {
     status: result.status,
@@ -137,6 +148,15 @@ function summarizeTurn(result: TurnResult) {
   };
 }
 
+/**
+ * 发起一个真实对话回合并读取 SSE 直到终态。
+ * @param app 已组装的 Hono 应用
+ * @param cookie 当前临时用户的会话 Cookie
+ * @param sessionId 目标学习会话 UUID
+ * @param message 发送给主 Agent 的文本
+ * @param labId 可选的目标交互课件 UUID
+ * @returns
+ */
 async function sendTurn(
   app: ReturnType<typeof createApp>,
   cookie: string,
@@ -188,6 +208,10 @@ async function sendTurn(
   };
 }
 
+/**
+ * 执行真实模型课件试跑，打印包含耗时、工具调用与课件体积的 JSON 摘要。
+ * @returns
+ */
 async function main() {
   if (process.env.SMOKE_ALLOW_REAL_DB !== '1') {
     throw new Error(

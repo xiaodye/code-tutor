@@ -82,7 +82,6 @@ function createStubContext(overrides: Partial<TutorToolContext> = {}): TutorTool
   return {
     sessionId: SESSION_ID,
     turnId: TURN_ID,
-    modelConfig: MODEL_CONFIG,
     labService,
     ...overrides,
   };
