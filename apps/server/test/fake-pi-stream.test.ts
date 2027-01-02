@@ -201,8 +201,8 @@ describe('createFakePiStream native pi-ai fake', () => {
     });
     expect((await tutorStream.result()).content).toEqual([{ type: 'text', text: 'tutor-1' }]);
 
-    const labStream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {});
-    expect((await labStream.result()).content).toEqual([{ type: 'text', text: 'tutor-2' }]);
+    const secondTutorStream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {});
+    expect((await secondTutorStream.result()).content).toEqual([{ type: 'text', text: 'tutor-2' }]);
 
     const fallbackStream = await fake.forScene('tutor')(TEST_MODEL, TEST_CONTEXT, {});
     expect((await fallbackStream.result()).content).toEqual([

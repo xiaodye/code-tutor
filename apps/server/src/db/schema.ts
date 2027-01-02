@@ -312,13 +312,13 @@ export const interactiveLabs = pgTable(
     html: text('html').notNull(),
     /** 最近一次经 TutorBridge syncState 静默同步的画布状态快照（JSONB） */
     snapshot: jsonb('snapshot').$type<BridgeSnapshot | null>(),
-    /** 已自动修复次数（用于 2 次熔断保护） */
+    /** 历史自动修复次数（兼容字段；当前不再自动修复，成功修订/重做时重置为 0） */
     repairCount: integer('repair_count').notNull().default(0),
-    /** 单次流程最大允许自动修复次数（默认 2） */
+    /** 历史自动修复上限（兼容字段；仅随记录保存，不再执行自动修复） */
     maxRepairs: integer('max_repairs').notNull().default(2),
-    /** 当前课件状态（generating | ready | healing | failed） */
+    /** 当前可用状态（新写入仅 ready；generating / healing / failed 仅用于兼容历史记录） */
     status: text('status').notNull().default('ready'),
-    /** 最近一次沙箱运行时报错或修复失败原因 */
+    /** 最近一次构建/校验失败的历史说明（兼容字段；运行时诊断只保存在工作台本地） */
     lastError: text('last_error'),
     /** 课件创建时间 */
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

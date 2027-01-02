@@ -1,6 +1,7 @@
 import type { LessonAnchoredLab } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { FlaskConical, Loader2, Maximize2, RefreshCw, TriangleAlert } from 'lucide-react';
+import { resolveDisplayedLabStatus } from './lab-status';
 
 interface LabAnchorCardProps {
   lab: LessonAnchoredLab;
@@ -46,14 +47,7 @@ export function LabAnchorCard({
   onOpenLab,
   onRegenerateLab,
 }: LabAnchorCardProps) {
-  // 历史 generating 空课件不再有后台任务，按失败入口展示；已保存 HTML 的历史 generating 记录按可用展示
-  const effectiveStatus: LessonAnchoredLab['status'] = isRegenerating
-    ? 'generating'
-    : lab.status === 'generating'
-      ? lab.html
-        ? 'ready'
-        : 'failed'
-      : lab.status;
+  const effectiveStatus = resolveDisplayedLabStatus(lab.status, Boolean(lab.html), isRegenerating);
   const statusMeta = STATUS_META[effectiveStatus];
   const isGenerating = effectiveStatus === 'generating';
   const isFailedWithoutHtml = effectiveStatus === 'failed' && !lab.html;

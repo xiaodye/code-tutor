@@ -178,7 +178,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 2. 写入一条 `user` 或 `milestone` 回合，再写入一条 `assistant` 且 `status=streaming` 的回合。
 3. 创建活跃回合句柄，HTTP 路由立即挂接 SSE。
 4. [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) 通过单一 `for await` 循环消费 [`runTutorAgent`](../apps/server/src/agent/tutor-agent.ts) 对外暴露的 `AsyncGenerator<TutorSsePayload>`，在全链路唯一一处完成状态归并与写入 Redis Stream。
-5. 收尾时主 Agent 等待同一回合启动的后台课件任务，再产出 `turn_completed` / `turn_aborted` / `error`；`tutor.service.ts` 同步将最终正文、思考、工具调用、调研步骤、变更卡和课件 ID 写入 `learning_turns` 并释放活跃句柄。
+5. 工具调用（活教材/课件写入、检索等）都在本回合内同步执行并返回结果；主 Agent 结束后产出 `turn_completed` / `turn_aborted` / `error`，`tutor.service.ts` 同步将最终正文、思考、工具调用、调研步骤、变更卡和课件 ID 写入 `learning_turns` 并释放活跃句柄。
 
 中断由 `POST /api/turns/:turnId/abort` 触发，会取消底层 Agent 与同回合工具执行，并把已生成内容以 `aborted` 状态保存。
 
@@ -340,10 +340,9 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 原生 Pi 工具装配与单工具工厂 | [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts) |
 | HTML 强校验 | [`agent/lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts) |
 | Pi 1.x 模型运行时与配置适配 | [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) |
-| 独立 Pi 1.x 子调用基座 | [`agent/model/subcall.ts`](../apps/server/src/agent/model/subcall.ts) |
 | 提示词资产与模板展开 | [`agent/prompts/index.ts`](../apps/server/src/agent/prompts/index.ts) |
 | 私教回合生命周期与 SSE 归并 | [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) |
-| 课件持久化、状态机与自愈熔断 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
+| 课件持久化、会话内读取与快照 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
 | SSE 事件总线 | [`sse-bus.ts`](../apps/server/src/redis/sse-bus.ts) |
 | 记忆图谱仓储与 DAG | [`memory.repository.ts`](../apps/server/src/repositories/memory.repository.ts) |
 | 工作台状态与网络编排 | [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx) |

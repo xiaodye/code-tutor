@@ -97,13 +97,13 @@ export const InteractiveLabSchema = z.object({
   html: z.string(),
   /** 最近一次经 TutorBridge syncState 持久化的画布状态快照 */
   snapshot: BridgeSnapshotSchema.nullable(),
-  /** 当前已自动修复次数（受 maxRepairs 上限熔断约束） */
+  /** 历史自动修复次数（兼容字段；当前不再自动修复，成功修订/重做时重置为 0） */
   repairCount: z.number().int().nonnegative(),
-  /** 单次生成流程允许的最大自动修复次数（默认为 2） */
+  /** 历史自动修复上限（兼容字段；仅随记录保存，不再执行自动修复） */
   maxRepairs: z.number().int().positive(),
-  /** 课件当前可用状态（generating / ready / healing / failed） */
+  /** 当前可用状态（新写入仅 ready；generating / healing / failed 仅用于兼容历史记录） */
   status: InteractiveLabStatusSchema,
-  /** 最近一次捕获到的沙箱运行时错误或修复失败说明 */
+  /** 最近一次构建/校验失败的历史说明（兼容字段；运行时诊断只保存在工作台本地） */
   lastError: z.string().nullable(),
   /** 课件创建时间（ISO-8601 UTC 字符串） */
   createdAt: z.string(),

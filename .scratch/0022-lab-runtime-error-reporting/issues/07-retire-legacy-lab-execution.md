@@ -21,7 +21,7 @@
 
 ## Comments
 
-- 2027-01-02: 使用本地 `.env` 的真实 DeepSeek 配置（`MODEL_PROVIDER=deepseek`、`MODEL_ID=deepseek-v4-flash`、`BASE_URL=https://api.deepseek.com`）运行 `pnpm --filter @warm-tutor/server smoke:lab`，全部经过真实 HTTP/SSE、PostgreSQL 与主 Agent 工具循环。
+- 2027-01-02: 使用本地 `.env` 的真实 DeepSeek 配置（`MODEL_PROVIDER=deepseek`、`MODEL_ID=deepseek-v4-flash`、`BASE_URL=https://api.deepseek.com`）运行 `SMOKE_ALLOW_REAL_DB=1 pnpm --filter @warm-tutor/server smoke:lab`（仅指向本地可丢弃数据库；会迁移数据库、注册并删除临时用户、产生真实计费调用），全部经过真实 HTTP/SSE、PostgreSQL 与主 Agent 工具循环。
   - 自然创建（TCP Reno 长课件）：整回合 103,975ms，首个可用 `lab_generated` 出现在 102,860ms；最终 HTML 33,483 字符；1 次 `create_interactive_lab` 成功，无校验失败、无输出截断、无错误事件。随后普通教学回合 3,238ms，无工具调用。
   - 隔轮修改：整回合 48,079ms，`read_interactive_lab` 在 616ms 完成，`update_interactive_lab` 在 46,295ms 完成，`lab_updated` 在 46,325ms 到达；课件 ID 保持不变，最终 HTML 39,505 字符，2 次工具调用均成功，无截断/错误。
   - 校验失败重提（二分查找课件，按试跑指令首轮故意提交缺少 `</html>` 的候选）：整回合 139,351ms；首次 `create_interactive_lab` 在 114,465ms 返回诊断「输出结尾缺少闭合的 </html> 标签」，同一轮第二次调用在 137,442ms 成功，`lab_generated` 在 137,480ms 到达，最终 HTML 26,754 字符。重提开销为首次失败到成功 22,977ms、额外 1 次创建调用；未遇到输出截断。

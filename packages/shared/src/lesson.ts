@@ -69,9 +69,9 @@ export interface LessonAnchoredLab {
   title: string;
   /** 交互式课件教学目标摘要 */
   objective: string;
-  /** 交互式课件当前构建或运行状态 */
+  /** 交互式课件当前可用状态（新写入仅 ready；其余值仅用于兼容历史记录） */
   status: 'generating' | 'ready' | 'healing' | 'failed';
-  /** 最近一次构建或修复失败的可读错误摘要（可选） */
+  /** 最近一次构建/校验失败的历史说明（兼容字段；可选） */
   lastError?: string | null;
   /** 交互式课件单文件 HTML 源码（仅进入交互式课件视图时传入沙箱） */
   html: string;

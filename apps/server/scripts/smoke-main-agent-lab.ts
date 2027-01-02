@@ -7,6 +7,11 @@ import { createRedisClient } from '../src/redis/client.js';
 import { parseEncryptionKey } from '../src/security/crypto.js';
 import { SESSION_COOKIE_NAME } from '../src/services/auth.service.js';
 
+/**
+ * 真实模型试跑：会在目标数据库执行迁移、注册并清理一个临时用户、写入真实 API Key 并产生计费调用。
+ * 仅在显式设置 `SMOKE_ALLOW_REAL_DB=1` 且指向可丢弃的开发/测试数据库时运行。
+ */
+
 interface SmokeEvent {
   type: string;
   atMs: number;
@@ -46,6 +51,9 @@ const RETRY_MESSAGE = [
   'B. 收到工具返回的校验诊断后，必须立即依据诊断在同一轮再次调用 create_interactive_lab，提交一份完整、闭合、语法正确、可直接运行的最终 HTML。',
   '不要跳过 A，也不要只口头描述失败；必须最终让课件创建成功。最终课件包含：可调数组长度、双指针步进、区间高亮、步骤日志、伪代码高亮与小测。',
 ].join('\n');
+
+/** 真实模型试跑默认最长等待时间（毫秒），避免流卡住导致脚本挂起 */
+const SMOKE_REQUEST_TIMEOUT_MS = 600_000;
 
 const MODIFY_MESSAGE = [
   '请基于刚才那份 TCP Reno 课件原地更新（不要新建第二个课件）：',
@@ -141,6 +149,7 @@ async function sendTurn(
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: JSON.stringify({ message, ...(labId ? { labId } : {}) }),
+    signal: AbortSignal.timeout(SMOKE_REQUEST_TIMEOUT_MS),
   });
   if (response.status !== 200) {
     const text = await response.text();
@@ -160,8 +169,11 @@ async function sendTurn(
   const durationMs = Math.round(performance.now() - startedAt);
   const generated = events.find((event) => event.type === 'lab_generated');
   const updated = events.find((event) => event.type === 'lab_updated');
-  const labPayload =
-    generated?.payload.lab ?? (updated?.payload.lab as Record<string, unknown> | undefined);
+  const labCandidate = generated?.payload.lab ?? updated?.payload.lab;
+  const labPayload: Record<string, unknown> | undefined =
+    labCandidate && typeof labCandidate === 'object'
+      ? (labCandidate as Record<string, unknown>)
+      : undefined;
   const html = labPayload && typeof labPayload.html === 'string' ? labPayload.html : null;
   return {
     status: 200,
@@ -177,6 +189,11 @@ async function sendTurn(
 }
 
 async function main() {
+  if (process.env.SMOKE_ALLOW_REAL_DB !== '1') {
+    throw new Error(
+      'This smoke runs migrations, registers a real user, makes billable model calls and deletes that user. Set SMOKE_ALLOW_REAL_DB=1 with a disposable/local database to run it.',
+    );
+  }
   const env = loadEnv();
   const provider = process.env.MODEL_PROVIDER ?? 'deepseek';
   const model = process.env.MODEL_ID ?? 'deepseek-chat';
