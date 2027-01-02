@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LAB_GENERATOR_SYSTEM_PROMPT,
-  LAB_HEALER_SYSTEM_PROMPT,
   LAB_VISUAL_DESIGN_SPEC,
   QUIZ_DESIGN_RULES,
   TUTOR_SYSTEM_PROMPT,
@@ -57,45 +55,43 @@ describe('tutor system prompt teaching contract', () => {
   });
 });
 
-describe('lab system prompt teaching contract', () => {
-  it('routes interaction by learner intent and closes the feedback loop on generation and iteration', () => {
-    for (const prompt of [LAB_GENERATOR_SYSTEM_PROMPT, TUTOR_SYSTEM_PROMPT]) {
-      for (const phrase of [
-        '按“动词”路由',
-        '先让学习者预测再运行',
-        'emitMilestone',
-        '每个干扰项对应一种具体常见误解',
-      ]) {
-        expect(prompt).toContain(phrase);
-      }
+describe('single tutor system prompt lab contract', () => {
+  it('routes interaction by learner intent and closes the feedback loop from the main prompt', () => {
+    for (const phrase of [
+      '按“动词”路由',
+      '先让学习者预测再运行',
+      'emitMilestone',
+      '每个干扰项对应一种具体常见误解',
+      '运行时问题与工作台重做',
+    ]) {
+      expect(TUTOR_SYSTEM_PROMPT).toContain(phrase);
     }
   });
 
-  it('keeps detection of the shared quiz and visual contracts in the generator', () => {
-    expect(LAB_GENERATOR_SYSTEM_PROMPT).toContain(QUIZ_DESIGN_RULES);
-    expect(LAB_GENERATOR_SYSTEM_PROMPT).toContain(LAB_VISUAL_DESIGN_SPEC);
+  it('keeps the shared quiz and visual contracts in the main prompt', () => {
+    expect(TUTOR_SYSTEM_PROMPT).toContain(QUIZ_DESIGN_RULES);
+    expect(TUTOR_SYSTEM_PROMPT).toContain(LAB_VISUAL_DESIGN_SPEC);
   });
 
-  it('keeps the healer a minimal repair prompt while preserving the visual guardrails', () => {
-    expect(LAB_HEALER_SYSTEM_PROMPT).toContain('请直接修复根因');
-    for (const phrase of ['window.THREE', '重置视角', '--ct-*']) {
-      expect(LAB_HEALER_SYSTEM_PROMPT).toContain(phrase);
+  it('keeps the visual guardrails for generated labs', () => {
+    for (const phrase of [
+      'window.THREE',
+      '重置视角',
+      '--ct-*',
+      'supportsWebGL',
+      'webglcontextlost',
+    ]) {
+      expect(TUTOR_SYSTEM_PROMPT).toContain(phrase);
     }
   });
 
-  it('retains the shared visual design spec in all three lab prompts', () => {
-    for (const prompt of [LAB_GENERATOR_SYSTEM_PROMPT, LAB_HEALER_SYSTEM_PROMPT]) {
-      expect(prompt).toContain(LAB_VISUAL_DESIGN_SPEC);
+  it('does not reference retired independent lab tools', () => {
+    for (const phrase of ['generate_interactive_lab', 'LAB_GENERATOR', 'self-healing']) {
+      expect(TUTOR_SYSTEM_PROMPT).not.toContain(phrase);
     }
   });
 
   it('resolves every Markdown fragment placeholder before the prompt reaches the model', () => {
-    for (const prompt of [
-      TUTOR_SYSTEM_PROMPT,
-      LAB_GENERATOR_SYSTEM_PROMPT,
-      LAB_HEALER_SYSTEM_PROMPT,
-    ]) {
-      expect(prompt).not.toContain('{{');
-    }
+    expect(TUTOR_SYSTEM_PROMPT).not.toContain('{{');
   });
 });

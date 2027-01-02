@@ -1,6 +1,6 @@
 # 单主 Agent 的交互课件生成、校验与对话修复规格
 
-Status: ready-for-agent
+Status: implemented
 
 ## Problem Statement
 

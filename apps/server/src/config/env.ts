@@ -21,10 +21,6 @@ const EnvSchema = z.object({
   SERVER_PORT: z.coerce.number().int().positive().default(3001),
   /** 后端 HTTP 服务绑定地址 */
   SERVER_HOST: z.string().min(1).default('127.0.0.1'),
-  /** 课件生成与重新生成独立子调用超时上限（毫秒，默认 90000） */
-  LAB_GEN_TIMEOUT_MS: z.coerce.number().int().positive().default(90_000),
-  /** 课件单次自动修复超时上限（毫秒） */
-  LAB_HEAL_TIMEOUT_MS: z.coerce.number().int().positive().default(25_000),
   /** 对称加密主密钥（必填，32 字节 64 位 hex 或标准 base64，所有环境启动强制校验） */
   APP_ENCRYPTION_KEY: z
     .string()

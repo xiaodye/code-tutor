@@ -69,8 +69,6 @@ services:
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: '3001'
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?APP_ENCRYPTION_KEY is required (32-byte hex or base64)}
-      LAB_GEN_TIMEOUT_MS: ${LAB_GEN_TIMEOUT_MS:-90000}
-      LAB_HEAL_TIMEOUT_MS: ${LAB_HEAL_TIMEOUT_MS:-25000}
       TZ: Asia/Shanghai
     depends_on:
       postgres: { condition: service_healthy }

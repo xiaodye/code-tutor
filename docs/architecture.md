@@ -131,7 +131,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 | 模型配置 | `GET` / `PUT` / `DELETE /api/model-config` | 每个用户一份；仅支持 OpenAI、Anthropic、Google、DeepSeek 四种 Provider，首次配置或切换 Provider 均要求 API Key；API Key 用 AES-256-GCM 加密存储，接口只回传脱敏信息 |
 | 会话 | `GET` / `POST /api/sessions`；`GET` / `PATCH` / `DELETE /api/sessions/:id` | 会话列表、详情、标题/当前课件更新、删除 |
 | 对话 | `POST /api/sessions/:id/turns`；`GET /api/turns/:turnId/stream`；`POST /api/turns/:turnId/abort` | 发起回合返回 SSE；支持断线重连与中断 |
-| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照；旧 regenerate/self-healing 路由已无前端调用方，待 07 清理 |
+| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot` | 读取已保存课件、静默同步画布快照；课件创建与修订由主 Agent 回合中的工具完成 |
 | 记忆（Beta） | `GET /api/memory/graph`；`POST /api/memory/nodes`、`edges`；`PATCH /api/memory/nodes/:id` | 独立模块；全部需要登录且只操作当前用户图谱；图谱读取、节点/边写入、掌握度/备注手动修正 |
 | 健康检查 | `GET /api/health` | PostgreSQL/Redis 健康检查（无需登录） |
 
@@ -150,9 +150,9 @@ Last-Event-ID: <redis-stream-id>
 - 文本流：`thinking_delta`、`text_delta`
 - 工具与调研：`tool_start`、`tool_end`、`research_step`
 - 活教材：`lesson_updated`、`lesson_change_card`
-- 课件：`lab_generated`、`lab_updated`、`lab_healing_status`、`lab_healed`
+- 课件：`lab_generated`、`lab_updated`
 
-路由实现见 [`routes/sessions.ts`](../apps/server/src/routes/sessions.ts) 和 [`routes/labs.ts`](../apps/server/src/routes/labs.ts)。`/heal` 在客户端带 `Accept: text/event-stream` 时返回 SSE，否则返回普通 JSON。
+路由实现见 [`routes/sessions.ts`](../apps/server/src/routes/sessions.ts) 和 [`routes/labs.ts`](../apps/server/src/routes/labs.ts)。
 
 ### 两个容易忽略的点
 
@@ -178,9 +178,9 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 2. 写入一条 `user` 或 `milestone` 回合，再写入一条 `assistant` 且 `status=streaming` 的回合。
 3. 创建活跃回合句柄，HTTP 路由立即挂接 SSE。
 4. [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) 通过单一 `for await` 循环消费 [`runTutorAgent`](../apps/server/src/agent/tutor-agent.ts) 对外暴露的 `AsyncGenerator<TutorSsePayload>`，在全链路唯一一处完成状态归并与写入 Redis Stream。
-5. 收尾时主 Agent 等待同一回合启动的后台课件任务，再产出 `turn_completed` / `turn_aborted` / `error`；`tutor.service.ts` 同步将最终正文、思考、工具调用、调研步骤、变更卡和课件 ID 写入 `learning_turns` 并释放活跃句柄。
+5. 工具调用（活教材/课件写入、检索等）都在本回合内同步执行并返回结果；主 Agent 结束后产出 `turn_completed` / `turn_aborted` / `error`，`tutor.service.ts` 同步将最终正文、思考、工具调用、调研步骤、变更卡和课件 ID 写入 `learning_turns` 并释放活跃句柄。
 
-中断由 `POST /api/turns/:turnId/abort` 触发，会取消底层 Agent 与独立子调用，并把已生成内容以 `aborted` 状态保存。
+中断由 `POST /api/turns/:turnId/abort` 触发，会取消底层 Agent 与同回合工具执行，并把已生成内容以 `aborted` 状态保存。
 
 ### 内层：Pi Agent 子系统与工具循环
 
@@ -230,7 +230,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 校验包括：完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。
 
-工作台「重新生成」已转为显式的主 Agent 对话重做请求，由主 Agent 读取保存的教学要求并调用更新工具原地重做；旧 `POST /api/labs/:id/regenerate` 与 self-healing 路由已无前端调用方，待 07 清理。
+工作台「重新生成」已转为显式的主 Agent 对话重做请求，由主 Agent 读取保存的教学要求并调用更新工具原地重做；旧独立重新生成与自修复执行链已退役，课件写入统一由主 Agent 工具完成。
 
 ### SSE 与持久化
 
@@ -290,7 +290,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 3. 学习者可一键复制标题、消息、行列号与堆栈，或手动选中文本，再粘贴到私教对话并补充复现步骤和预期结果。只有学习者发送消息后才进入主 Agent 的 HTTP/SSE 对话回合，由主 Agent 读取并更新课件。
 4. 新版课件通过 `lab_updated` 事件到达后替换 `iframe` 并清除旧版诊断；切换课件时显示与该课件、该渲染版本对应的诊断。
 
-旧的 `POST /api/labs/:id/heal` 与相关子调用链已无前端调用方，待 07 清理。核心实现见 [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx)、[`LearningStage.tsx`](../apps/web/src/components/LearningStage.tsx) 与 [`runtime-diagnostic.ts`](../apps/web/src/sandbox/runtime-diagnostic.ts)。
+核心实现见 [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx)、[`LearningStage.tsx`](../apps/web/src/components/LearningStage.tsx) 与 [`runtime-diagnostic.ts`](../apps/web/src/sandbox/runtime-diagnostic.ts)。
 
 ### 主题与 CSS 变量
 
@@ -338,13 +338,11 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | 主对话 Agent 与单一事件流 | [`agent/tutor-agent.ts`](../apps/server/src/agent/tutor-agent.ts) |
 | 历史投影与动态上下文注入 | [`agent/context.ts`](../apps/server/src/agent/context.ts) |
 | 原生 Pi 工具装配与单工具工厂 | [`agent/tools/index.ts`](../apps/server/src/agent/tools/index.ts) |
-| 旧课件生成/修复独立子管线（待 07 清理） | [`agent/lab-subagent.ts`](../apps/server/src/agent/lab-subagent.ts) |
 | HTML 强校验 | [`agent/lab-html-validator.ts`](../apps/server/src/agent/lab-html-validator.ts) |
 | Pi 1.x 模型运行时与配置适配 | [`agent/model/runtime.ts`](../apps/server/src/agent/model/runtime.ts) |
-| 独立 Pi 1.x 子调用基座 | [`agent/model/subcall.ts`](../apps/server/src/agent/model/subcall.ts) |
 | 提示词资产与模板展开 | [`agent/prompts/index.ts`](../apps/server/src/agent/prompts/index.ts) |
 | 私教回合生命周期与 SSE 归并 | [`tutor.service.ts`](../apps/server/src/services/tutor.service.ts) |
-| 课件持久化、状态机与自愈熔断 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
+| 课件持久化、会话内读取与快照 | [`lab.service.ts`](../apps/server/src/services/lab.service.ts) |
 | SSE 事件总线 | [`sse-bus.ts`](../apps/server/src/redis/sse-bus.ts) |
 | 记忆图谱仓储与 DAG | [`memory.repository.ts`](../apps/server/src/repositories/memory.repository.ts) |
 | 工作台状态与网络编排 | [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx) |

@@ -108,18 +108,16 @@ pnpm dev
 
 模板见 [`.env.example`](.env.example)。
 
-| 变量                  | 默认值                                                         | 说明                                                                                                                                                                                                                                                        |
-| --------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENCRYPTION_KEY`  | 无（**必填**）                                                 | 32 字节对称加密主密钥（64 位 hex 或标准 base64），用于 AES-256-GCM 加密存储用户的大模型 API Key。生成方式：`node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`。生产环境一旦启用请勿随意更换，否则已落库的旧 API Key 将无法解密 |
-| `DATABASE_URL`        | `postgresql://warm-tutor:warm-tutor@127.0.0.1:5433/warm-tutor` | PostgreSQL 连接串，保存用户、会话、活教材、按用户隔离的知识图谱与课件等数据                                                                                                                                                                                 |
-| `REDIS_URL`           | `redis://127.0.0.1:6380`                                       | Redis 连接串，用于 SSE Stream 断线重放与 BullMQ Worker 运行时                                                                                                                                                                                               |
-| `SEARXNG_BASE_URL`    | `http://127.0.0.1:8888`                                        | 自托管 SearXNG 基础地址，用于学习过程中的联网调研，无需第三方搜索 API Key                                                                                                                                                                                   |
-| `SERVER_PORT`         | `3001`                                                         | Hono API 监听端口                                                                                                                                                                                                                                           |
-| `SERVER_HOST`         | `127.0.0.1`                                                    | Hono API 绑定地址                                                                                                                                                                                                                                           |
-| `API_PROXY_TARGET`    | `http://127.0.0.1:3001`                                        | 前端开发服务器 `/api` 代理目标                                                                                                                                                                                                                              |
-| `CORS_ORIGINS`        | 无                                                             | 可选，额外放行的 CORS Origin（英文逗号分隔）                                                                                                                                                                                                                |
-| `LAB_GEN_TIMEOUT_MS`  | `90000`                                                        | 课件生成独立子调用超时上限（毫秒）                                                                                                                                                                                                                          |
-| `LAB_HEAL_TIMEOUT_MS` | `25000`                                                        | 课件单次自修复超时上限（毫秒）                                                                                                                                                                                                                              |
+| 变量                 | 默认值                                                         | 说明                                                                                                                                                                                                                                                        |
+| -------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENCRYPTION_KEY` | 无（**必填**）                                                 | 32 字节对称加密主密钥（64 位 hex 或标准 base64），用于 AES-256-GCM 加密存储用户的大模型 API Key。生成方式：`node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`。生产环境一旦启用请勿随意更换，否则已落库的旧 API Key 将无法解密 |
+| `DATABASE_URL`       | `postgresql://warm-tutor:warm-tutor@127.0.0.1:5433/warm-tutor` | PostgreSQL 连接串，保存用户、会话、活教材、按用户隔离的知识图谱与课件等数据                                                                                                                                                                                 |
+| `REDIS_URL`          | `redis://127.0.0.1:6380`                                       | Redis 连接串，用于 SSE Stream 断线重放与 BullMQ Worker 运行时                                                                                                                                                                                               |
+| `SEARXNG_BASE_URL`   | `http://127.0.0.1:8888`                                        | 自托管 SearXNG 基础地址，用于学习过程中的联网调研，无需第三方搜索 API Key                                                                                                                                                                                   |
+| `SERVER_PORT`        | `3001`                                                         | Hono API 监听端口                                                                                                                                                                                                                                           |
+| `SERVER_HOST`        | `127.0.0.1`                                                    | Hono API 绑定地址                                                                                                                                                                                                                                           |
+| `API_PROXY_TARGET`   | `http://127.0.0.1:3001`                                        | 前端开发服务器 `/api` 代理目标                                                                                                                                                                                                                              |
+| `CORS_ORIGINS`       | 无                                                             | 可选，额外放行的 CORS Origin（英文逗号分隔）                                                                                                                                                                                                                |
 
 ### 本地端口
 
@@ -176,22 +174,23 @@ scripts/           部署与运维脚本
 
 ## 常用命令
 
-| 命令                                              | 作用                                                                   |
-| ------------------------------------------------- | ---------------------------------------------------------------------- |
-| `pnpm dev`                                        | 同时启动 Hono API、BullMQ Worker 运行时与前端（4000 端口）             |
-| `pnpm dev:infra`                                  | 用 Docker Compose 启动 PostgreSQL、Redis 与 SearXNG                    |
-| `pnpm dev:all`                                    | 先启动基础设施，再启动全栈开发服务                                     |
-| `pnpm build`                                      | 依次构建 `shared`、`server`、`web`（含 Nitro SSR 产物）                |
-| `pnpm typecheck`                                  | 递归执行各包 TypeScript 类型检查                                       |
-| `pnpm lint`                                       | oxlint 检查                                                            |
-| `pnpm format` / `pnpm format:check`               | oxfmt 格式化 / 校验格式                                                |
-| `pnpm check`                                      | `lint` + `format:check` + `typecheck`                                  |
-| `pnpm test`                                       | 运行 shared 测试与 server 集成测试（真实 PostgreSQL + Redis + BullMQ） |
-| `pnpm test:e2e`                                   | 运行 Playwright 浏览器 E2E（本地按需执行）                             |
-| `pnpm --filter @warm-tutor/server db:generate`    | 修改 `schema.ts` 后生成并审查 Drizzle 迁移                             |
-| `pnpm --filter @warm-tutor/server db:migrate`     | 运行编译产物中的迁移 CLI（生产 / CI 预执行）                           |
-| `pnpm --filter @warm-tutor/server db:migrate:dev` | 以源码方式执行同一迁移 CLI                                             |
-| `pnpm --filter @warm-tutor/server db:check`       | 检查迁移目录与 Schema 是否漂移                                         |
+| 命令                                                               | 作用                                                                                    |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                         | 同时启动 Hono API、BullMQ Worker 运行时与前端（4000 端口）                              |
+| `pnpm dev:infra`                                                   | 用 Docker Compose 启动 PostgreSQL、Redis 与 SearXNG                                     |
+| `pnpm dev:all`                                                     | 先启动基础设施，再启动全栈开发服务                                                      |
+| `pnpm build`                                                       | 依次构建 `shared`、`server`、`web`（含 Nitro SSR 产物）                                 |
+| `pnpm typecheck`                                                   | 递归执行各包 TypeScript 类型检查                                                        |
+| `pnpm lint`                                                        | oxlint 检查                                                                             |
+| `pnpm format` / `pnpm format:check`                                | oxfmt 格式化 / 校验格式                                                                 |
+| `pnpm check`                                                       | `lint` + `format:check` + `typecheck`                                                   |
+| `pnpm test`                                                        | 运行 shared 测试与 server 集成测试（真实 PostgreSQL + Redis + BullMQ）                  |
+| `pnpm test:e2e`                                                    | 运行 Playwright 浏览器 E2E（本地按需执行）                                              |
+| `pnpm --filter @warm-tutor/server db:generate`                     | 修改 `schema.ts` 后生成并审查 Drizzle 迁移                                              |
+| `pnpm --filter @warm-tutor/server db:migrate`                      | 运行编译产物中的迁移 CLI（生产 / CI 预执行）                                            |
+| `pnpm --filter @warm-tutor/server db:migrate:dev`                  | 以源码方式执行同一迁移 CLI                                                              |
+| `pnpm --filter @warm-tutor/server db:check`                        | 检查迁移目录与 Schema 是否漂移                                                          |
+| `SMOKE_ALLOW_REAL_DB=1 pnpm --filter @warm-tutor/server smoke:lab` | 真实模型课件试跑（会迁移数据库、创建/删除临时用户并产生计费调用，仅用于可丢弃的本地库） |
 
 VS Code 中保存文件时会由 oxc 扩展按 `.oxfmtrc.json` 自动格式化（单引号），与 `pnpm format` 保持一致。仓库已通过 [.vscode/settings.json](.vscode/settings.json) 将默认格式化器固定为 oxc，并在 [.vscode/extensions.json](.vscode/extensions.json) 中推荐安装该扩展；如果保存后出现双引号，请检查用户配置（包括正在使用的 VS Code Profile）是否存在把对应语言指向 Prettier 的语言级设置（语言级用户设置会覆盖全局工作区设置）。
 
@@ -199,6 +198,7 @@ VS Code 中保存文件时会由 oxc 扩展按 `.oxfmtrc.json` 自动格式化�
 
 - **后端集成测试**：`pnpm test` 运行 `packages/shared` 与 `apps/server` 的 Vitest 用例，覆盖真实 PostgreSQL、Redis 与 BullMQ（含 Worker 运行时的队列连接与死信任务）；只在最外层 Pi 1.x 模型流边界注入确定性的 Fake Stream，不 mock 数据库、Redis 或 BullMQ。本地执行前请先 `pnpm dev:infra`，并在 `.env` 中提供 `DATABASE_URL`、`REDIS_URL` 与 `APP_ENCRYPTION_KEY`（测试 harness 在缺少时会使用固定测试密钥）。
 - **前端 E2E**：`pnpm test:e2e` 使用真实 DOM、React Flow 与 `iframe srcDoc`，只在 HTTP/SSE 网络边界拦截响应；E2E 自带 API 桩 [apps/web/e2e/stub-api.mjs](apps/web/e2e/stub-api.mjs)，不需要启动真实后端。本地需要 Chrome，或先执行 `pnpm --filter @warm-tutor/web exec playwright install chromium`。
+- **真实模型课件试跑**：`smoke:lab` 会在目标数据库执行迁移、注册并清理临时用户、写入真实 API Key 并产生计费模型调用，因此必须显式设置 `SMOKE_ALLOW_REAL_DB=1` 且只指向可丢弃的开发/测试数据库；结果记录在规格 `0022` 的工单 07 评论中。
 - **CI 覆盖**：见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
   - `check-and-build`：Drizzle 迁移漂移检查、oxlint、oxfmt 格式校验、`pnpm build`（含路由树生成）与 `pnpm typecheck`。
   - `server-integration`：启动 PostgreSQL 17 与 Redis 7 服务容器后执行 `pnpm test`。

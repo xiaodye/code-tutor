@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --conditions=warm-tutor-runtime dist/db/migrate-cli.js",
     "db:migrate:dev": "tsx src/db/migrate-cli.ts",
-    "db:check": "drizzle-kit check"
+    "db:check": "drizzle-kit check",
+    "smoke:lab": "tsx scripts/smoke-main-agent-lab.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "^1.12.0",

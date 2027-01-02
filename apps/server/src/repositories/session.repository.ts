@@ -483,22 +483,7 @@ export function createSessionRepository(database: DatabaseClient) {
     },
 
     /**
-     * 重新生成后覆写交互式课件 HTML 并重置自修复计数；课件不存在时抛出 `LabNotFoundError`。
-     * @param input 目标课件 ID、新 HTML 源码与可选修改摘要
-     * @returns
-     */
-    async replaceLabHtml(input: {
-      labId: string;
-      html: string;
-      changeSummary?: string;
-    }): Promise<InteractiveLab> {
-      const updated = await replaceLabHtmlScoped(input);
-      if (!updated) throw new LabNotFoundError(input.labId);
-      return updated;
-    },
-
-    /**
-     * 仅当课件属于指定学习会话时，原地覆写其 HTML 并重置自修复计数；
+     * 仅当课件属于指定学习会话时，原地覆写其 HTML 并重置历史修复计数；
      * 课件不存在或属于其他会话时返回 null，不泄露其内容。
      * @param input 目标课件 ID、当前会话 ID、完整新 HTML 与可选修改摘要
      * @returns

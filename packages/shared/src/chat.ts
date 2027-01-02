@@ -12,7 +12,7 @@ export const ModelProviderSchema = z.enum(['openai', 'anthropic', 'google', 'dee
 /** 大模型提供商标识类型 */
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
 
-/** 模型调用配置 Schema（随实时对话与自修复请求传递，不强制落盘密钥） */
+/** 模型调用配置 Schema（随实时对话与模型配置请求传递，不强制落盘密钥） */
 export const ModelConfigSchema = z.object({
   /** 目标模型提供商标识 */
   provider: ModelProviderSchema,
@@ -31,7 +31,7 @@ export const TurnStatusSchema = z.enum(['streaming', 'completed', 'aborted', 'er
 /** 对话回合执行状态类型 */
 export type TurnStatus = z.infer<typeof TurnStatusSchema>;
 
-/** 交互课件当前运行状态枚举 */
+/** 交互课件当前运行状态枚举（generating/healing 仅用于兼容历史记录，新写入只使用 ready） */
 export const InteractiveLabStatusSchema = z.enum(['generating', 'ready', 'healing', 'failed']);
 /** 交互课件运行状态类型 */
 export type InteractiveLabStatus = z.infer<typeof InteractiveLabStatusSchema>;
@@ -97,13 +97,13 @@ export const InteractiveLabSchema = z.object({
   html: z.string(),
   /** 最近一次经 TutorBridge syncState 持久化的画布状态快照 */
   snapshot: BridgeSnapshotSchema.nullable(),
-  /** 当前已自动修复次数（受 maxRepairs 上限熔断约束） */
+  /** 历史自动修复次数（兼容字段；当前不再自动修复，成功修订/重做时重置为 0） */
   repairCount: z.number().int().nonnegative(),
-  /** 单次生成流程允许的最大自动修复次数（默认为 2） */
+  /** 历史自动修复上限（兼容字段；仅随记录保存，不再执行自动修复） */
   maxRepairs: z.number().int().positive(),
-  /** 课件当前可用状态（generating / ready / healing / failed） */
+  /** 当前可用状态（新写入仅 ready；generating / healing / failed 仅用于兼容历史记录） */
   status: InteractiveLabStatusSchema,
-  /** 最近一次捕获到的沙箱运行时错误或修复失败说明 */
+  /** 最近一次构建/校验失败的历史说明（兼容字段；运行时诊断只保存在工作台本地） */
   lastError: z.string().nullable(),
   /** 课件创建时间（ISO-8601 UTC 字符串） */
   createdAt: z.string(),
@@ -240,45 +240,6 @@ export const SyncLabSnapshotInputSchema = z.object({
 /** 同步课件快照入参 */
 export type SyncLabSnapshotInput = z.infer<typeof SyncLabSnapshotInputSchema>;
 
-/** 上报沙箱运行时错误并触发 Self-Healing 修复请求入参 Schema（模型配置由后端按当前用户解密读取） */
-export const HealLabInputSchema = z.object({
-  /** 捕获到的运行时错误消息文本 */
-  errorMessage: z.string().min(1).max(2000),
-  /** 异常发生行号（可选） */
-  line: z.number().int().optional(),
-  /** 异常发生列号（可选） */
-  col: z.number().int().optional(),
-  /** 异常调用堆栈文本（可选） */
-  stack: z.string().max(8000).optional(),
-  /** 是否由学习者在熔断降级后主动点击“手动重试修复”发起 */
-  manualRetry: z.boolean().default(false),
-});
-/** 沙箱自修复请求入参 */
-export type HealLabInput = z.infer<typeof HealLabInputSchema>;
-
-/** 沙箱自修复结果响应 Schema */
-export const HealLabResultSchema = z.object({
-  /** 更新后的交互课件实体 */
-  lab: InteractiveLabSchema,
-  /** 本次修复是否成功生成新版 HTML */
-  healed: z.boolean(),
-  /** 是否因达到最大自动修复上限（2 次）而触发熔断 */
-  circuitBroken: z.boolean(),
-  /** 本次修复对应的累计尝试序号 */
-  attempt: z.number().int().nonnegative(),
-  /** 允许的自动修复上限次数 */
-  maxAttempts: z.number().int().positive(),
-  /** 修复失败或熔断时的可读错误说明 */
-  error: z.string().optional(),
-});
-/** 沙箱自修复结果 */
-export type HealLabResult = z.infer<typeof HealLabResultSchema>;
-
-/** 交互式课件失败后重新生成请求入参 Schema（模型配置由后端按当前用户解密读取） */
-export const RegenerateLabInputSchema = z.object({});
-/** 交互式课件重新生成请求入参 */
-export type RegenerateLabInput = z.infer<typeof RegenerateLabInputSchema>;
-
 /** 结构化 SSE 流式事件载荷联合 Schema */
 export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
   z.object({
@@ -362,28 +323,6 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     lab: InteractiveLabSchema,
     /** 本次迭代或更新说明 */
     summary: z.string(),
-  }),
-  z.object({
-    /** 课件自修复进度状态事件 */
-    type: z.literal('lab_healing_status'),
-    /** 目标课件 UUID */
-    labId: z.string().uuid(),
-    /** 当前修复阶段（修复中 / 已修复 / 失败降级） */
-    status: z.enum(['healing', 'healed', 'failed']),
-    /** 当前修复尝试序号 */
-    attempt: z.number().int().nonnegative(),
-    /** 自动修复最大上限 */
-    maxAttempts: z.number().int().positive(),
-    /** 是否已触发熔断上限 */
-    circuitBroken: z.boolean().default(false),
-    /** 面向前端展示的轻量状态提示 */
-    message: z.string().optional(),
-  }),
-  z.object({
-    /** 课件自修复成功并推回新版 HTML 事件 */
-    type: z.literal('lab_healed'),
-    /** 修复后的完整交互课件对象（用于热替换 iframe srcDoc） */
-    lab: InteractiveLabSchema,
   }),
   z.object({
     /** 回合正常完成事件 */

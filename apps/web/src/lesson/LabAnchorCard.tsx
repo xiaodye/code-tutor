@@ -1,6 +1,7 @@
 import type { LessonAnchoredLab } from '@warm-tutor/shared';
 import { Button } from '@heroui/react';
 import { FlaskConical, Loader2, Maximize2, RefreshCw, TriangleAlert } from 'lucide-react';
+import { resolveDisplayedLabStatus } from './lab-status';
 
 interface LabAnchorCardProps {
   lab: LessonAnchoredLab;
@@ -27,7 +28,7 @@ const STATUS_META: Record<
     dotClass: 'bg-(--ct-accent-ink)',
   },
   healing: {
-    label: '自动修复中…',
+    label: '待更新',
     badgeClass: 'border-(--ct-amber)/30 bg-(--ct-amber-soft) text-(--ct-amber)',
     dotClass: 'bg-(--ct-amber)',
   },
@@ -46,7 +47,7 @@ export function LabAnchorCard({
   onOpenLab,
   onRegenerateLab,
 }: LabAnchorCardProps) {
-  const effectiveStatus: LessonAnchoredLab['status'] = isRegenerating ? 'generating' : lab.status;
+  const effectiveStatus = resolveDisplayedLabStatus(lab.status, Boolean(lab.html), isRegenerating);
   const statusMeta = STATUS_META[effectiveStatus];
   const isGenerating = effectiveStatus === 'generating';
   const isFailedWithoutHtml = effectiveStatus === 'failed' && !lab.html;

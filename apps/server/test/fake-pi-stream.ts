@@ -166,8 +166,8 @@ function waitForDelay(delayMs: number | undefined, signal?: AbortSignal): Promis
 
 /**
  * 创建仅存在于测试侧、实现 pi-ai 原生 StreamFn 契约的确定性 Fake Stream 工厂：
- * 脚本按场景优先匹配，其次消费未绑定场景的步骤，全部消费后回放最后一步。
- * @param script 按顺序或场景消费的完整回复脚本
+ * 脚本按声明顺序消费（可选的场景字段与当前场景匹配才可用），全部消费后回放最后一步。
+ * @param script 按顺序消费的完整回复脚本
  * @returns
  */
 export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
@@ -180,19 +180,12 @@ export function createFakePiStream(script: FakePiScriptStep[]): FakePiStream {
    * @returns
    */
   const pickNextStep = (scene: PiStreamScene): FakePiScriptStep | undefined => {
-    const matchedIndex = script.findIndex(
-      (step, index) => !consumed[index] && step.scene === scene,
+    const nextIndex = script.findIndex(
+      (step, index) => !consumed[index] && (step.scene === undefined || step.scene === scene),
     );
-    if (matchedIndex >= 0) {
-      consumed[matchedIndex] = true;
-      return script[matchedIndex];
-    }
-    const fallbackIndex = script.findIndex(
-      (step, index) => !consumed[index] && step.scene === undefined,
-    );
-    if (fallbackIndex >= 0) {
-      consumed[fallbackIndex] = true;
-      return script[fallbackIndex];
+    if (nextIndex >= 0) {
+      consumed[nextIndex] = true;
+      return script[nextIndex];
     }
     return script[script.length - 1];
   };

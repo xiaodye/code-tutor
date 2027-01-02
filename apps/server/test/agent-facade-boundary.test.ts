@@ -50,22 +50,18 @@ function extractModuleSpecifiers(
 }
 
 describe('agent subsystem facade and dependency boundaries', () => {
-  it('exposes model runtime, tutor runner, context helpers, tools, lab subagent, validator, and prompts from agent/index', () => {
+  it('exposes model runtime, tutor runner, context helpers, tools, validator, and prompts from agent/index', () => {
     expect(typeof agentFacade.defaultPiStreamFn).toBe('function');
     expect(typeof agentFacade.resolvePiModel).toBe('function');
     expect(typeof agentFacade.resolvePiApiKey).toBe('function');
     expect(typeof agentFacade.isIncompletePiStopReason).toBe('function');
-    expect(typeof agentFacade.runIndependentPiSubcall).toBe('function');
     expect(typeof agentFacade.runTutorAgent).toBe('function');
     expect(typeof agentFacade.createTutorTools).toBe('function');
     expect(typeof agentFacade.createTutorConvertToLlm).toBe('function');
     expect(typeof agentFacade.hydrateHistoryToPiMessages).toBe('function');
     expect(typeof agentFacade.formatMilestonePrompt).toBe('function');
-    expect(typeof agentFacade.createLabSubagent).toBe('function');
     expect(typeof agentFacade.validateAndExtractLabHtml).toBe('function');
     expect(typeof agentFacade.TUTOR_SYSTEM_PROMPT).toBe('string');
-    expect(typeof agentFacade.LAB_GENERATOR_SYSTEM_PROMPT).toBe('string');
-    expect(typeof agentFacade.LAB_HEALER_SYSTEM_PROMPT).toBe('string');
     expect(typeof agentFacade.LAB_VISUAL_DESIGN_SPEC).toBe('string');
     expect(typeof agentFacade.QUIZ_DESIGN_RULES).toBe('string');
   });

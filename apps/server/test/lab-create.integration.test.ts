@@ -407,4 +407,54 @@ describe('Main agent direct interactive lab creation', () => {
       await ctx.cleanup();
     }
   });
+
+  it('accepts custom CSS colors and gradients on the main-agent creation path', async () => {
+    const richHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { background: #000000; color: #ffffff; }
+    .viz-series-a { color: #ff4757; background: linear-gradient(135deg, #6366f1, #ec4899); }
+    .viz-series-b { stroke: #2ed573; }
+  </style>
+</head>
+<body>
+  <div class="ct-app"><div class="ct-card viz-series-a">Multi-series visualization</div></div>
+</body>
+</html>`;
+    const ctx = createIntegrationTestContext(
+      [
+        {
+          scene: 'tutor',
+          toolCalls: [
+            {
+              id: 'tc-create-gradient',
+              name: 'create_interactive_lab',
+              arguments: {
+                title: '自定义配色课件',
+                objective: '验证校验不拦截颜色与渐变',
+                html: richHtml,
+              },
+            },
+          ],
+        },
+        { scene: 'tutor', text: '已创建自定义配色课件。' },
+      ],
+      { defaultAuth: true },
+    );
+    try {
+      const session = await createSession(ctx, '自定义配色课件');
+      const events = await postTurn(ctx, session.id, '创建一个自定义配色的课件');
+      expect(events.some((e) => e.payload.type === 'lab_generated')).toBe(true);
+      expect(events.some((e) => e.payload.type === 'tool_end' && e.payload.isError)).toBe(false);
+      const detail = SessionDetailResponseSchema.parse(
+        await (await ctx.app.request(`/api/sessions/${session.id}`)).json(),
+      );
+      expect(detail.labs).toHaveLength(1);
+      expect(detail.labs[0]?.status).toBe('ready');
+      expect(detail.labs[0]?.html).toContain('linear-gradient(135deg, #6366f1, #ec4899)');
+    } finally {
+      await ctx.cleanup();
+    }
+  });
 });

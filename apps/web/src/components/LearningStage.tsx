@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { getDemoLesson } from '../demos/demo-lessons';
 import { getDemoDefinition } from '../demos/registry';
+import { resolveDisplayedLabStatus } from '../lesson/lab-status';
 import { LivingTextbookReader } from '../lesson/LivingTextbookReader';
 import { LabRuntimeErrorCard } from './LabRuntimeErrorCard';
 import { SandboxFrame } from '../sandbox/SandboxFrame';
@@ -113,11 +114,17 @@ export function LearningStage({ demo }: LearningStageProps) {
 
   const effectiveMode = isDiagnostics ? 'lab' : stageMode;
 
+  const displayedActiveStatus = activeLab
+    ? resolveDisplayedLabStatus(
+        activeLab.status,
+        Boolean(activeLab.html),
+        regeneratingLabId === activeLab.id,
+      )
+    : null;
   const isGeneratingLabPlaceholder =
-    activeLab !== null &&
-    (activeLab.status === 'generating' || regeneratingLabId === activeLab.id) &&
-    !activeLab.html;
-  const isFailedLabPlaceholder = activeLab?.status === 'failed' && !activeLab.html;
+    activeLab !== null && displayedActiveStatus === 'generating' && !activeLab.html;
+  const isFailedLabPlaceholder =
+    activeLab !== null && displayedActiveStatus === 'failed' && !activeLab.html;
   const showsLabSandbox = !isGeneratingLabPlaceholder && !isFailedLabPlaceholder;
   const isRegeneratingActiveLab = Boolean(activeLab && regeneratingLabId === activeLab.id);
   const storedDiagnostic =
@@ -169,7 +176,7 @@ export function LearningStage({ demo }: LearningStageProps) {
   };
 
   const showPersistedFailedBanner =
-    usingGeneratedLab && activeLab?.status === 'failed' && Boolean(activeLab.html);
+    usingGeneratedLab && displayedActiveStatus === 'failed' && Boolean(activeLab?.html);
 
   const hasLabTopStrip =
     (activeSessionKind === 'live' && sessionLabs.length > 0) ||
