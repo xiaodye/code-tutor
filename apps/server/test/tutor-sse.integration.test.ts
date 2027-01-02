@@ -89,7 +89,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
     expect(turn1Res.headers.get('content-type')).toContain('text/event-stream');
     expect(turn1Res.headers.get('cache-control')).toBe('no-cache, no-transform');
     const turnId = turn1Res.headers.get('x-turn-id');
-    expect(turnId).toBeTruthy();
+    if (!turnId) throw new Error('Missing X-Turn-Id response header');
 
     const turn1Events = parseSseFrames(await turn1Res.text());
     const types = turn1Events.map((e) => e.payload.type);
@@ -101,7 +101,7 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
     // 4. Replay from Redis Stream using Last-Event-ID of the 2nd event (should receive ONLY subsequent events)
     const cursorEvent = turn1Events[1];
     expect(cursorEvent).toBeDefined();
-    const replayRes = await ctx.app.request(`/api/turns/${turnId}/stream`, {
+    const replayRes = await ctx.app.request(`/api/turns/${turnId.toUpperCase()}/stream`, {
       headers: { 'Last-Event-ID': cursorEvent!.id },
     });
     expect(replayRes.status).toBe(200);
@@ -182,10 +182,11 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
 
       // Wait just enough for the first chunk, then send explicit abort
       await new Promise((r) => setTimeout(r, 110));
-      const abortRes = await slowCtx.app.request(`/api/turns/${turnId}/abort`, {
+      const abortRes = await slowCtx.app.request(`/api/turns/${turnId.toUpperCase()}/abort`, {
         method: 'POST',
       });
       expect(abortRes.status).toBe(200);
+      expect(await abortRes.json()).toEqual({ aborted: true, status: 'aborting' });
 
       const events = parseSseFrames(await streamRes.text());
       expect(events.some((e) => e.payload.type === 'turn_aborted')).toBe(true);
@@ -205,6 +206,39 @@ describe('Issue 05: Pi streaming chat engine, PG session persistence, graceful a
         ]);
       }
       await slowCtx.cleanup();
+    }
+  });
+
+  it('reports a terminal save error when the assistant turn disappears before the model finishes', async () => {
+    const missingTurnCtx = createIntegrationTestContext([{ text: '未保存的回答', delayMs: 350 }], {
+      defaultAuth: true,
+    });
+    try {
+      const session = await missingTurnCtx.app.request('/api/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '回合终态写入测试' }),
+      });
+      const { id } = LearningSessionSchema.parse(await session.json());
+      createdSessionIds.push(id);
+      const response = await missingTurnCtx.app.request('/api/sessions/' + id + '/turns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: '开始回答' }),
+      });
+      const turnId = response.headers.get('x-turn-id');
+      expect(turnId).toBeTruthy();
+      await missingTurnCtx.database.pool.query('DELETE FROM learning_turns WHERE id = $1', [
+        turnId,
+      ]);
+      const events = parseSseFrames(await response.text());
+      expect(events.some(({ payload }) => payload.type === 'turn_completed')).toBe(false);
+      expect(events.at(-1)?.payload).toMatchObject({
+        type: 'error',
+        code: 'TURN_PERSISTENCE_ERROR',
+      });
+    } finally {
+      await missingTurnCtx.cleanup();
     }
   });
 

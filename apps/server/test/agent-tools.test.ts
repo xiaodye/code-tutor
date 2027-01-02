@@ -1,13 +1,9 @@
-import type {
-  InteractiveLab,
-  LessonDocument,
-  ModelConfig,
-  TutorSsePayload,
-} from '@warm-tutor/shared';
+import type { InteractiveLab, LessonDocument, ModelConfig } from '@warm-tutor/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createTutorTools,
   runTutorAgent,
+  type TutorAgentEvent,
   type TutorToolContext,
   type TutorToolDetails,
 } from '../src/agent/index.js';
@@ -349,7 +345,7 @@ describe('runTutorAgent main loop with direct lab creation', () => {
       },
     ]);
 
-    const events: TutorSsePayload[] = [];
+    const events: TutorAgentEvent[] = [];
     for await (const event of runTutorAgent({
       sessionId: SESSION_ID,
       turnId: TURN_ID,

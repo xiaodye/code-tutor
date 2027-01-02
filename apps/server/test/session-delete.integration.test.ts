@@ -103,7 +103,7 @@ describe('DELETE /api/sessions/:id integration', () => {
     expect(labsCount.rows[0]?.count).toBe('0');
   });
 
-  it('gracefully aborts an actively streaming turn before deleting the session', async () => {
+  it('gracefully aborts an actively streaming turn before deleting the session by uppercase UUID', async () => {
     const firstSegment = '第一段输出。';
     const slowCtx = createIntegrationTestContext(
       [
@@ -142,7 +142,7 @@ describe('DELETE /api/sessions/:id integration', () => {
 
       // Allow the first chunk to start flowing, then delete the session mid-stream
       await new Promise((r) => setTimeout(r, 110));
-      const deleteRes = await slowCtx.app.request(`/api/sessions/${session.id}`, {
+      const deleteRes = await slowCtx.app.request(`/api/sessions/${session.id.toUpperCase()}`, {
         method: 'DELETE',
       });
       expect(deleteRes.status).toBe(200);

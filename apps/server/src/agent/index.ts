@@ -15,7 +15,7 @@ export {
   type PiStreamScene,
 } from './model/runtime.js';
 
-export { runTutorAgent, type RunTutorAgentInput } from './tutor-agent.js';
+export { runTutorAgent, type RunTutorAgentInput, type TutorAgentEvent } from './tutor-agent.js';
 
 export {
   createTutorConvertToLlm,

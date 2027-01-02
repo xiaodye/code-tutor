@@ -1,6 +1,6 @@
 # 服务端 Agent 子系统分层重构规格说明书
 
-Status: ready-for-agent
+Status: done
 
 ## Problem Statement
 

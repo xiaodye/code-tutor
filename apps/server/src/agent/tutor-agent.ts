@@ -1,5 +1,4 @@
 import type { ModelConfig, TurnRecord, TutorSsePayload } from '@warm-tutor/shared';
-import { Agent } from '@earendil-works/pi-agent-core';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import type { LabService } from '../services/lab.service.js';
 import type { ResearchService } from '../services/research.service.js';
@@ -8,12 +7,8 @@ import {
   hydrateHistoryToPiMessages,
   type TutorDynamicContext,
 } from './context.js';
-import {
-  isIncompletePiStopReason,
-  resolvePiApiKey,
-  resolvePiModel,
-  type PiStreamFnFactory,
-} from './model/runtime.js';
+import { runPiAgent } from './model/run-agent.js';
+import { isIncompletePiStopReason, type PiStreamFnFactory } from './model/runtime.js';
 import { TUTOR_SYSTEM_PROMPT } from './prompts/index.js';
 import { createTutorTools, type TutorToolDetails } from './tools/index.js';
 
@@ -35,7 +30,7 @@ export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLe
   effectiveLabId: string | null;
   /** 按业务场景返回 Pi 1.x 原生 StreamFn 的工厂 */
   streamFnFactory: PiStreamFnFactory;
-  /** 交互课件持久化与独立子管线服务 */
+  /** 交互课件持久化服务 */
   labService: LabService;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
@@ -44,6 +39,18 @@ export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLe
   /** 可选外部中止信号（用于用户手动中止或删除会话级联取消） */
   signal?: AbortSignal;
 }
+
+/** 主 Agent 执行事件；终态正文与思考由回合服务从增量归并，保证先持久化后发布。 */
+export type TutorAgentEvent =
+  | Exclude<TutorSsePayload, { type: 'turn_completed' | 'turn_aborted' }>
+  | {
+      /** Agent 正常结束，由回合服务组装完整终态。 */
+      type: 'turn_completed';
+    }
+  | {
+      /** Agent 已取消，由回合服务携带已累计的部分文本组装终态。 */
+      type: 'turn_aborted';
+    };
 
 /**
  * 创建轻量单消费者异步事件队列，将推式回调与后台任务事件桥接为标准 `AsyncGenerator`。
@@ -86,21 +93,19 @@ function createAsyncEventQueue<T>() {
 }
 
 /**
- * 运行主对话 Pi 1.x 私教 Agent，对外暴露单一 `AsyncGenerator<TutorSsePayload>` 事件流：
+ * 运行主对话 Pi 1.x 私教 Agent，对外暴露单一 `AsyncGenerator<TutorAgentEvent>` 事件流：
  * - 装配原生 Pi 工具并在唯一一处订阅 `AgentEvent`；
- * - 收口工具 `onUpdate` / `details` 映射（活教材仅在完整章节保存成功后广播更新）；
+ * - 收口工具 `onUpdate` / `details` 映射（课件只由工具校验后写入，活教材只广播已保存章节）；
  * - 支持外部 `AbortSignal` 级联中止底层 `Agent`。
  * @param input 回合上下文、模型配置、领域仓储与中止信号
  * @returns 结构化 SSE 事件异步生成器
  */
-export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<TutorSsePayload> {
-  const queue = createAsyncEventQueue<TutorSsePayload>();
+export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<TutorAgentEvent> {
+  const queue = createAsyncEventQueue<TutorAgentEvent>();
   const turnAbortController = new AbortController();
-  const agentRef: { current: Agent | null } = { current: null };
 
   const onExternalAbort = () => {
     turnAbortController.abort();
-    agentRef.current?.abort();
   };
   if (input.signal) {
     if (input.signal.aborted) {
@@ -109,10 +114,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       input.signal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
-
-  let accumulatedText = '';
-  let accumulatedThinking = '';
-  let activeLabId: string | null = input.effectiveLabId;
 
   const tools = createTutorTools({
     sessionId: input.sessionId,
@@ -125,7 +126,7 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   const toolLabels = new Map(tools.map((tool) => [tool.name, tool.label]));
 
   const producer = (async () => {
-    let unsubscribe: (() => void) | null = null;
+    let terminal: Extract<TutorAgentEvent, { type: 'turn_completed' | 'error' }> | undefined;
     try {
       queue.push({
         type: 'turn_started',
@@ -134,38 +135,24 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         userTurnId: input.userTurnId,
       });
 
-      if (turnAbortController.signal.aborted) {
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
-        return;
-      }
+      if (turnAbortController.signal.aborted) return;
 
       // 预拉取当前活教材大纲供 convertToLlm 按需注入；私教回合不读取知识图谱
       const currentLesson = input.lessonRepo
         ? await input.lessonRepo.getBySessionId(input.sessionId).catch(() => null)
         : null;
 
-      if (turnAbortController.signal.aborted) {
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
-        return;
-      }
+      if (turnAbortController.signal.aborted) return;
 
-      const model = resolvePiModel(input.modelConfig);
-      const streamFn = input.streamFnFactory('tutor');
-      const agent = new Agent({
+      const { reply, errorMessage } = await runPiAgent({
         sessionId: input.sessionId,
-        streamFn,
-        getApiKey: () => resolvePiApiKey(input.modelConfig),
+        scene: 'tutor',
+        modelConfig: input.modelConfig,
+        streamFnFactory: input.streamFnFactory,
+        signal: turnAbortController.signal,
+        prompt: input.userContent,
         initialState: {
           systemPrompt: TUTOR_SYSTEM_PROMPT,
-          model,
           thinkingLevel: 'low',
           tools,
           messages: hydrateHistoryToPiMessages(input.historyTurns),
@@ -178,157 +165,113 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
           currentLesson,
           selectionQuote: input.selectionQuote,
         }),
-      });
-      agentRef.current = agent;
-
-      unsubscribe = agent.subscribe((event) => {
-        if (event.type === 'message_update') {
-          const inner = event.assistantMessageEvent;
-          if (inner.type === 'thinking_delta') {
-            accumulatedThinking += inner.delta;
+        onEvent: (event) => {
+          if (event.type === 'message_update') {
+            const inner = event.assistantMessageEvent;
+            if (inner.type === 'thinking_delta') {
+              queue.push({
+                type: 'thinking_delta',
+                delta: inner.delta,
+              });
+            } else if (inner.type === 'text_delta') {
+              queue.push({
+                type: 'text_delta',
+                delta: inner.delta,
+              });
+            }
+          } else if (event.type === 'tool_execution_start') {
             queue.push({
-              type: 'thinking_delta',
-              delta: inner.delta,
+              type: 'tool_start',
+              toolCallId: event.toolCallId,
+              toolName: event.toolName,
+              label: toolLabels.get(event.toolName) ?? `正在调用工具 ${event.toolName}...`,
             });
-          } else if (inner.type === 'text_delta') {
-            accumulatedText += inner.delta;
-            queue.push({
-              type: 'text_delta',
-              delta: inner.delta,
-            });
-          }
-        } else if (event.type === 'tool_execution_start') {
-          queue.push({
-            type: 'tool_start',
-            toolCallId: event.toolCallId,
-            toolName: event.toolName,
-            label: toolLabels.get(event.toolName) ?? `正在调用工具 ${event.toolName}...`,
-          });
-        } else if (event.type === 'tool_execution_update') {
-          const partialDetails = event.partialResult?.details as TutorToolDetails | undefined;
-          if (partialDetails?.researchStep) {
-            queue.push({
-              type: 'research_step',
-              step: partialDetails.researchStep,
-            });
-          }
-        } else if (event.type === 'tool_execution_end') {
-          const details = event.result?.details as TutorToolDetails | undefined;
-          if (!event.isError && details) {
-            if (details.lessonUpdate) {
-              queue.push({
-                type: 'lesson_updated',
-                lesson: details.lessonUpdate.lesson,
-                affectedSectionIds: details.lessonUpdate.affectedSectionIds,
-                changeKind: details.lessonUpdate.changeKind,
-                summary: details.lessonUpdate.summary,
-              });
-            }
-            if (details.lab) {
-              activeLabId = details.lab.id;
-              queue.push({
-                type: 'lab_generated',
-                lab: details.lab,
-              });
-            }
-            if (details.labUpdated) {
-              activeLabId = details.labUpdated.lab.id;
-              queue.push({
-                type: 'lab_updated',
-                lab: details.labUpdated.lab,
-                summary: details.labUpdated.summary,
-              });
-            }
-            if (details.changeCard) {
-              queue.push({
-                type: 'lesson_change_card',
-                card: details.changeCard,
-              });
-            }
-            if (details.researchStep) {
+          } else if (event.type === 'tool_execution_update') {
+            const partialDetails = event.partialResult?.details as TutorToolDetails | undefined;
+            if (partialDetails?.researchStep) {
               queue.push({
                 type: 'research_step',
-                step: details.researchStep,
+                step: partialDetails.researchStep,
               });
             }
+          } else if (event.type === 'tool_execution_end') {
+            const details = event.result?.details as TutorToolDetails | undefined;
+            if (!event.isError && details) {
+              if (details.lessonUpdate) {
+                queue.push({
+                  type: 'lesson_updated',
+                  lesson: details.lessonUpdate.lesson,
+                  affectedSectionIds: details.lessonUpdate.affectedSectionIds,
+                  changeKind: details.lessonUpdate.changeKind,
+                  summary: details.lessonUpdate.summary,
+                });
+              }
+              if (details.lab) {
+                queue.push({
+                  type: 'lab_generated',
+                  lab: details.lab,
+                });
+              }
+              if (details.labUpdated) {
+                queue.push({
+                  type: 'lab_updated',
+                  lab: details.labUpdated.lab,
+                  summary: details.labUpdated.summary,
+                });
+              }
+              if (details.changeCard) {
+                queue.push({
+                  type: 'lesson_change_card',
+                  card: details.changeCard,
+                });
+              }
+              if (details.researchStep) {
+                queue.push({
+                  type: 'research_step',
+                  step: details.researchStep,
+                });
+              }
+            }
+
+            const summary =
+              details?.summary ??
+              (event.isError ? `工具 ${event.toolName} 执行失败` : `已完成 ${event.toolName}`);
+            queue.push({
+              type: 'tool_end',
+              toolCallId: event.toolCallId,
+              toolName: event.toolName,
+              summary,
+              isError: event.isError,
+            });
           }
-
-          const summary =
-            details?.summary ??
-            (event.isError ? `工具 ${event.toolName} 执行失败` : `已完成 ${event.toolName}`);
-          queue.push({
-            type: 'tool_end',
-            toolCallId: event.toolCallId,
-            toolName: event.toolName,
-            summary,
-            isError: event.isError,
-          });
-        }
+        },
       });
+      const stopReason = reply?.stopReason ?? 'error';
 
-      await agent.prompt(input.userContent);
-
-      let lastAssistant = undefined;
-      for (let i = agent.state.messages.length - 1; i >= 0; i -= 1) {
-        const candidate = agent.state.messages[i];
-        if (candidate && candidate.role === 'assistant') {
-          lastAssistant = candidate;
-          break;
-        }
-      }
-
-      const stopReason =
-        lastAssistant && lastAssistant.role === 'assistant' ? lastAssistant.stopReason : 'stop';
-
-      if (turnAbortController.signal.aborted || stopReason === 'aborted') {
-        if (!turnAbortController.signal.aborted) {
-          turnAbortController.abort();
-        }
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
-        return;
-      }
-
+      if (stopReason === 'aborted') turnAbortController.abort();
       if (isIncompletePiStopReason(stopReason)) {
         const errMessage =
-          (lastAssistant && lastAssistant.role === 'assistant' && lastAssistant.errorMessage) ||
-          agent.state.errorMessage ||
-          `模型输出未完整结束（stopReason=${stopReason}）`;
-        queue.push({
+          reply?.errorMessage || errorMessage || `模型输出未完整结束（stopReason=${stopReason}）`;
+        terminal = {
           type: 'error',
           code: 'MODEL_STREAM_ERROR',
           message: errMessage,
-        });
-        return;
-      }
-
-      queue.push({
-        type: 'turn_completed',
-        turnId: input.turnId,
-        text: accumulatedText,
-        thinking: accumulatedThinking,
-        labId: activeLabId,
-      });
-    } catch (err) {
-      if (turnAbortController.signal.aborted) {
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
+        };
       } else {
-        const message = err instanceof Error ? err.message : String(err);
-        queue.push({
-          type: 'error',
-          code: 'TUTOR_EXECUTION_ERROR',
-          message,
-        });
+        terminal = { type: 'turn_completed' };
       }
+    } catch (err) {
+      terminal = {
+        type: 'error',
+        code: 'TUTOR_EXECUTION_ERROR',
+        message: err instanceof Error ? err.message : String(err),
+      };
     } finally {
-      unsubscribe?.();
+      if (turnAbortController.signal.aborted) {
+        queue.push({ type: 'turn_aborted' });
+      } else if (terminal) {
+        queue.push(terminal);
+      }
       input.signal?.removeEventListener('abort', onExternalAbort);
       queue.close();
     }
@@ -340,7 +283,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
     }
   } finally {
     turnAbortController.abort();
-    agentRef.current?.abort();
     queue.close();
     await producer;
   }

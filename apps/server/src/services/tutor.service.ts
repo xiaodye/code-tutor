@@ -6,24 +6,43 @@ import type {
   ResearchStepRecord,
   TurnRecord,
   TurnToolCallRecord,
+  TutorSsePayload,
 } from '@warm-tutor/shared';
 import { formatMilestonePrompt, runTutorAgent, type PiStreamFnFactory } from '../agent/index.js';
 import type { SseEventBus } from '../redis/sse-bus.js';
 import type { LessonRepository } from '../repositories/lesson.repository.js';
 import {
+  LabNotFoundError,
   SessionNotFoundError,
   type SessionRepository,
 } from '../repositories/session.repository.js';
 import type { LabService } from './lab.service.js';
+import { ModelConfigError, type ModelConfigService } from './model-config.service.js';
 import type { ResearchService } from './research.service.js';
+
+/** 当目标回合不存在或不属于当前用户时抛出。 */
+export class TurnNotFoundError extends Error {
+  /** 机器可读错误码 */
+  readonly code = 'TURN_NOT_FOUND';
+
+  /**
+   * 创建目标回合不存在的错误。
+   * @param turnId 请求中的回合 UUID
+   */
+  constructor(turnId: string) {
+    super('未找到回合：' + turnId);
+  }
+}
 
 /** 创建 Pi 私教流式对话编排服务所需依赖 */
 export interface TutorServiceDependencies {
   /** 会话与回合 PostgreSQL 仓储 */
   sessionRepo: SessionRepository;
+  /** 解密当前用户的模型配置 */
+  modelConfigService: ModelConfigService;
   /** 可选活教材主文档仓储 */
   lessonRepo?: LessonRepository;
-  /** 交互课件持久化服务 */
+  /** 独立课件生成与自修复服务 */
   labService: LabService;
   /** 可选自主联网调研服务（SearXNG 搜索 + SSRF 安全网页抓取） */
   researchService?: ResearchService;
@@ -33,9 +52,14 @@ export interface TutorServiceDependencies {
   streamFnFactory: PiStreamFnFactory;
 }
 
+/** 用于取消活跃回合并等待终态通知的句柄。 */
 interface ActiveTurnHandle {
+  /** 取消当前回合及其课件任务 */
   abort: () => void;
+  /** 数据库返回的会话 UUID */
   sessionId: string;
+  /** 终态写入和通知处理结束后兑现 */
+  finished: Promise<void>;
 }
 
 /**
@@ -71,29 +95,73 @@ export function createTutorService(deps: TutorServiceDependencies) {
     const toolCalls: TurnToolCallRecord[] = [];
     const researchSteps: ResearchStepRecord[] = [];
     const changeCards: LessonChangeCard[] = [];
-    let terminalPersisted = false;
 
+    let resolveFinished!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve;
+    });
     activeTurns.set(turnId, {
+      finished,
       sessionId,
       abort: () => turnAbortController.abort(),
     });
 
-    const persistTurnUpdate = (
-      status: 'completed' | 'aborted' | 'error',
-      labId: string | null = latestLabId,
-    ) =>
-      deps.sessionRepo
-        .updateTurn(turnId, {
+    /**
+     * 持久化已归并的回合内容，再发布对应终态或保存错误。
+     * @param terminal 回合最终事件
+     * @returns
+     */
+    const finish = async (
+      terminal: Extract<TutorSsePayload, { type: 'turn_completed' | 'turn_aborted' | 'error' }>,
+    ) => {
+      const status =
+        terminal.type === 'turn_completed'
+          ? 'completed'
+          : terminal.type === 'turn_aborted'
+            ? 'aborted'
+            : 'error';
+      let persisted: TurnRecord | null = null;
+      try {
+        persisted = await deps.sessionRepo.updateTurn(turnId, {
           content: accumulatedText,
           thinking: accumulatedThinking,
           status,
           toolCalls,
           researchSteps,
           changeCards,
-          labId,
-        })
-        .catch(() => null);
+          labId: latestLabId,
+        });
+      } catch (err) {
+        console.error('Failed to persist tutor turn', turnId, err);
+      }
+      await deps.sseBus.publish(
+        turnId,
+        sessionId,
+        persisted
+          ? terminal
+          : {
+              type: 'error',
+              code: 'TURN_PERSISTENCE_ERROR',
+              message: '未能保存本次对话，请刷新后重试。',
+            },
+      );
+    };
 
+    /**
+     * 将回合执行异常转换为终态，保留中止时已收到的文本。
+     * @param err 回合执行异常
+     * @returns
+     */
+    const failure = (err: unknown): Extract<TutorSsePayload, { type: 'turn_aborted' | 'error' }> =>
+      turnAbortController.signal.aborted
+        ? { type: 'turn_aborted', turnId, partialText: accumulatedText }
+        : {
+            type: 'error',
+            code: 'TUTOR_EXECUTION_ERROR',
+            message: err instanceof Error ? err.message : String(err),
+          };
+
+    let terminal: Parameters<typeof finish>[0] | undefined;
     try {
       const stream = runTutorAgent({
         sessionId,
@@ -139,41 +207,36 @@ export function createTutorService(deps: TutorServiceDependencies) {
         } else if (payload.type === 'lab_generated' || payload.type === 'lab_updated') {
           latestLabId = payload.lab.id;
         } else if (payload.type === 'turn_completed') {
-          // 正常完成时以 Agent 终态事件为单一真相源，本地增量累加仅作为中止/异常时的回退副本
-          accumulatedText = payload.text;
-          accumulatedThinking = payload.thinking;
-          latestLabId = payload.labId;
-          terminalPersisted = true;
-          await persistTurnUpdate('completed', payload.labId);
+          terminal = {
+            type: payload.type,
+            turnId,
+            text: accumulatedText,
+            thinking: accumulatedThinking,
+            labId: latestLabId,
+          };
+          break;
         } else if (payload.type === 'turn_aborted') {
-          terminalPersisted = true;
-          await persistTurnUpdate('aborted', latestLabId);
+          terminal = { type: payload.type, turnId, partialText: accumulatedText };
+          break;
         } else if (payload.type === 'error') {
-          terminalPersisted = true;
-          await persistTurnUpdate('error', latestLabId);
+          terminal = payload;
+          break;
         }
 
         await deps.sseBus.publish(turnId, sessionId, payload);
       }
     } catch (err) {
-      if (!terminalPersisted) {
-        const aborted = turnAbortController.signal.aborted;
-        await persistTurnUpdate(aborted ? 'aborted' : 'error', latestLabId);
-        await deps.sseBus.publish(
-          turnId,
-          sessionId,
-          aborted
-            ? { type: 'turn_aborted', turnId, partialText: accumulatedText }
-            : {
-                type: 'error',
-                code: 'TUTOR_EXECUTION_ERROR',
-                message: err instanceof Error ? err.message : String(err),
-              },
-        );
-      }
+      terminal = failure(err);
+    }
+
+    try {
+      await finish(terminal ?? failure(new Error('模型事件流提前结束。')));
+    } catch (err) {
+      console.error('Failed to publish tutor turn terminal event', turnId, err);
     } finally {
       activeTurns.delete(turnId);
       deps.sseBus.markFinished(turnId);
+      resolveFinished();
     }
   };
 
@@ -181,31 +244,37 @@ export function createTutorService(deps: TutorServiceDependencies) {
     /**
      * 启动一轮实时私教流式对话（或课件里程碑主动点拨）：
      * 立即在 PostgreSQL 创建用户回合与流式助手回合，并在后台异步驱动主私教 Agent 写入 Redis Stream。
-     * @param sessionId 目标学习会话 UUID
-     * @param input 用户问题或里程碑载荷、后端解密的模型配置与画布快照
-     * @param userId 可选当前登录用户 UUID（用于归属校验）
+     * @param requestedSessionId 请求中的学习会话 UUID
+     * @param input 用户问题或里程碑载荷与画布快照
+     * @param userId 当前登录用户 UUID
      * @returns 助手回合 UUID 与用户输入回合 UUID
      */
     async startTurn(
-      sessionId: string,
-      input: CreateTurnInput & { modelConfig: ModelConfig },
-      userId?: string,
+      requestedSessionId: string,
+      input: CreateTurnInput,
+      userId: string,
     ): Promise<{ turnId: string; userTurnId: string; sessionId: string }> {
-      const detail = await deps.sessionRepo.getSessionDetail(sessionId, userId);
-      if (!detail) throw new SessionNotFoundError(sessionId);
+      const session = await deps.sessionRepo.getTurnSession(requestedSessionId, userId);
+      if (!session) throw new SessionNotFoundError(requestedSessionId);
+      const sessionId = session.id;
+      const labs = await deps.sessionRepo.listSessionLabSummaries(sessionId);
+      const requestedLabId = input.labId ?? session.activeLabId;
+      const effectiveLabId =
+        labs.find((lab) => lab.id === requestedLabId?.toLowerCase())?.id ?? null;
+      if (input.labId && !effectiveLabId) throw new LabNotFoundError(input.labId);
 
-      const effectiveLabId = input.labId ?? detail.session.activeLabId ?? null;
+      const modelConfig = await deps.modelConfigService.getDecryptedConfig(userId);
+      if (!modelConfig)
+        throw new ModelConfigError('MODEL_CONFIG_REQUIRED', '请先在设置中配置大模型后再发起对话');
 
-      // 优先使用请求携带快照；否则回退到当前活跃课件在 PG 持久化的最新 syncState 快照
-      let latestSnapshot: BridgeSnapshot | null =
-        input.milestone?.snapshot ?? input.snapshot ?? null;
-      if (!latestSnapshot && effectiveLabId) {
-        const currentLab = await deps.sessionRepo.getLabById(effectiveLabId);
-        if (currentLab?.snapshot) {
-          latestSnapshot = currentLab.snapshot;
+      const historyTurns = await deps.sessionRepo.listSessionTurns(sessionId);
+      let latestSnapshot = input.milestone?.snapshot ?? input.snapshot ?? null;
+      if (effectiveLabId) {
+        if (latestSnapshot) {
+          await deps.labService.syncSnapshot(effectiveLabId, latestSnapshot).catch(() => {});
+        } else {
+          latestSnapshot = await deps.sessionRepo.getSessionLabSnapshot(sessionId, effectiveLabId);
         }
-      } else if (latestSnapshot && effectiveLabId) {
-        await deps.labService.syncSnapshot(effectiveLabId, latestSnapshot).catch(() => {});
       }
 
       const userContent = input.milestone
@@ -217,13 +286,13 @@ export function createTutorService(deps: TutorServiceDependencies) {
 
       // 更新会话元数据（自动以首条提问作为会话标题）
       const nextTitle =
-        detail.turns.length === 0 && detail.session.title === '新学习会话'
+        historyTurns.length === 0 && session.title === '新学习会话'
           ? userContent.slice(0, 36)
           : undefined;
       await deps.sessionRepo.updateSession(sessionId, {
         ...(nextTitle ? { title: nextTitle } : {}),
-        modelProvider: input.modelConfig.provider,
-        modelName: input.modelConfig.model,
+        modelProvider: modelConfig.provider,
+        modelName: modelConfig.model,
       });
 
       const userTurn = await deps.sessionRepo.createTurn({
@@ -250,7 +319,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
       deps.sseBus.markActive(turnId);
 
       // 异步执行主私教 Agent，保证 HTTP 路由可立即挂接 SSE 流读取并支持随时中断与重连
-      const historyLabsSummary = detail.labs.map(
+      const historyLabsSummary = labs.map(
         (lab) =>
           `labId=${lab.id} sectionId=${lab.sectionId} title="${lab.title}" status=${lab.status}`,
       );
@@ -258,10 +327,10 @@ export function createTutorService(deps: TutorServiceDependencies) {
         sessionId,
         turnId,
         userTurnId: userTurn.id,
-        historyTurns: detail.turns,
+        historyTurns,
         historyLabsSummary,
         userContent,
-        input,
+        input: { ...input, modelConfig },
         latestSnapshot,
         effectiveLabId,
       });
@@ -270,20 +339,21 @@ export function createTutorService(deps: TutorServiceDependencies) {
     },
 
     /**
-     * 优雅中断正在运行的私教回合，立即取消底层 Pi Agent 与同回合工具执行并持久化中止状态。
-     * @param turnId 正在执行的助手回合 UUID
+     * 优雅中断正在运行的私教回合，立即取消底层 Pi Agent 与独立子调用并持久化中止状态。
+     * @param requestedTurnId 请求中的助手回合 UUID
      * @param userId 可选当前登录用户 UUID（用于归属校验）
      * @returns 是否成功命中并触发活跃回合中断
      */
     async abortTurn(
-      turnId: string,
+      requestedTurnId: string,
       userId?: string,
     ): Promise<{ aborted: boolean; status: string }> {
-      const existing = await deps.sessionRepo.getTurnById(turnId, userId);
+      const existing = await deps.sessionRepo.getTurnById(requestedTurnId, userId);
       if (!existing) {
-        return { aborted: false, status: 'not_found' };
+        throw new TurnNotFoundError(requestedTurnId);
       }
 
+      const turnId = existing.id;
       const handle = activeTurns.get(turnId);
       if (handle) {
         handle.abort();
@@ -291,7 +361,8 @@ export function createTutorService(deps: TutorServiceDependencies) {
       }
 
       if (existing.status === 'streaming') {
-        await deps.sessionRepo.updateTurn(turnId, { status: 'aborted' });
+        const updated = await deps.sessionRepo.updateTurn(turnId, { status: 'aborted' });
+        if (!updated) throw new TurnNotFoundError(turnId);
         await deps.sseBus.publish(turnId, existing.sessionId, {
           type: 'turn_aborted',
           turnId,
@@ -303,19 +374,14 @@ export function createTutorService(deps: TutorServiceDependencies) {
     },
 
     /**
-     * 优雅中止指定学习会话下全部正在流式执行的私教回合（用于删除会话前清理活跃任务）。
+     * 中止会话内的活跃回合，并等待终态写入和通知后允许删除会话。
      * @param sessionId 目标学习会话 UUID
-     * @returns 触发中止的活跃回合数量
+     * @returns
      */
-    abortSessionTurns(sessionId: string): number {
-      let abortedCount = 0;
-      for (const handle of activeTurns.values()) {
-        if (handle.sessionId === sessionId) {
-          handle.abort();
-          abortedCount += 1;
-        }
-      }
-      return abortedCount;
+    async abortSessionTurns(sessionId: string): Promise<void> {
+      const handles = [...activeTurns.values()].filter((handle) => handle.sessionId === sessionId);
+      for (const handle of handles) handle.abort();
+      await Promise.all(handles.map((handle) => handle.finished));
     },
   };
 }

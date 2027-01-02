@@ -1,3 +1,4 @@
+import { validateSessionId, validateTurnId } from '../middleware/request-validation.js';
 import {
   CreateSessionInputSchema,
   CreateTurnInputSchema,
@@ -12,10 +13,7 @@ import {
   SessionNotFoundError,
   type SessionRepository,
 } from '../repositories/session.repository.js';
-import type { ModelConfigService } from '../services/model-config.service.js';
-import type { TutorService } from '../services/tutor.service.js';
-
-const UuidParamSchema = z.string().uuid();
+import { TurnNotFoundError, type TutorService } from '../services/tutor.service.js';
 
 const UpdateSessionPatchSchema = z.object({
   title: z.string().min(1).max(120).optional(),
@@ -144,7 +142,6 @@ export function createSessionRoutes(deps: {
   sessionRepo: SessionRepository;
   tutorService: TutorService;
   sseBus: SseEventBus;
-  modelConfigService: ModelConfigService;
 }) {
   const router = new Hono<{ Variables: AuthVariables }>();
 
@@ -165,126 +162,71 @@ export function createSessionRoutes(deps: {
     return c.json(session, 201);
   });
 
-  router.get('/sessions/:id', async (c) => {
+  router.get('/sessions/:id', validateSessionId, async (c) => {
     const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
-    }
-    try {
-      const detail = await deps.sessionRepo.getSessionDetail(id, user.id);
-      return c.json(detail, 200);
-    } catch (err) {
-      if (err instanceof SessionNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
-      }
-      throw err;
-    }
+    const id = c.req.valid('param').id;
+    const detail = await deps.sessionRepo.getSessionDetail(id, user.id);
+    return c.json(detail, 200);
   });
 
-  router.patch('/sessions/:id', zValidator('json', UpdateSessionPatchSchema), async (c) => {
-    const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
-    }
-    try {
+  router.patch(
+    '/sessions/:id',
+    zValidator('json', UpdateSessionPatchSchema),
+    validateSessionId,
+    async (c) => {
+      const user = c.get('currentUser')!;
+      const id = c.req.valid('param').id;
       const updated = await deps.sessionRepo.updateSession(id, c.req.valid('json'), user.id);
       return c.json(updated, 200);
-    } catch (err) {
-      if (err instanceof SessionNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
-      }
-      throw err;
-    }
-  });
+    },
+  );
 
-  router.delete('/sessions/:id', async (c) => {
+  router.delete('/sessions/:id', validateSessionId, async (c) => {
     const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
-    }
+    const id = c.req.valid('param').id;
     const existing = await deps.sessionRepo.getSessionById(id, user.id);
-    if (!existing) {
-      const err = new SessionNotFoundError(id);
-      return c.json({ code: err.code, message: err.message }, 404);
-    }
-    deps.tutorService.abortSessionTurns(id);
+    if (!existing) throw new SessionNotFoundError(id);
+    await deps.tutorService.abortSessionTurns(existing.id);
     const deleted = await deps.sessionRepo.deleteSession(id, user.id);
-    if (!deleted) {
-      const err = new SessionNotFoundError(id);
-      return c.json({ code: err.code, message: err.message }, 404);
-    }
+    if (!deleted) throw new SessionNotFoundError(id);
     return c.json({ deleted: true, id }, 200);
   });
 
-  router.post('/sessions/:id/turns', zValidator('json', CreateTurnInputSchema), async (c) => {
-    const user = c.get('currentUser')!;
-    const id = c.req.param('id');
-    if (!UuidParamSchema.safeParse(id).success) {
-      return c.json({ code: 'INVALID_SESSION_ID', message: '会话 ID 必须为合法 UUID。' }, 400);
-    }
-    const input = c.req.valid('json');
-    if (!input.message?.trim() && !input.milestone) {
-      return c.json(
-        { code: 'EMPTY_TURN_INPUT', message: '提问消息与里程碑事件不能同时为空。' },
-        400,
-      );
-    }
-
-    // 先验证会话归属（防止越权请求探测模型配置状态）
-    const existing = await deps.sessionRepo.getSessionById(id, user.id);
-    if (!existing) {
-      const err = new SessionNotFoundError(id);
-      return c.json({ code: err.code, message: err.message }, 404);
-    }
-
-    const modelConfig = await deps.modelConfigService.getDecryptedConfig(user.id);
-    if (!modelConfig) {
-      return c.json(
-        { code: 'MODEL_CONFIG_REQUIRED', message: '请先在设置中配置大模型后再发起对话' },
-        400,
-      );
-    }
-
-    try {
-      const started = await deps.tutorService.startTurn(id, { ...input, modelConfig }, user.id);
-      return createTurnSseResponse(deps.sseBus, started.turnId, null, c.req.raw.signal);
-    } catch (err) {
-      if (err instanceof SessionNotFoundError) {
-        return c.json({ code: err.code, message: err.message }, 404);
+  router.post(
+    '/sessions/:id/turns',
+    zValidator('json', CreateTurnInputSchema),
+    validateSessionId,
+    async (c) => {
+      const user = c.get('currentUser')!;
+      const id = c.req.valid('param').id;
+      const input = c.req.valid('json');
+      if (!input.message?.trim() && !input.milestone) {
+        return c.json(
+          { code: 'EMPTY_TURN_INPUT', message: '提问消息与里程碑事件不能同时为空。' },
+          400,
+        );
       }
-      throw err;
-    }
-  });
 
-  router.get('/turns/:turnId/stream', async (c) => {
+      const started = await deps.tutorService.startTurn(id, input, user.id);
+      return createTurnSseResponse(deps.sseBus, started.turnId, null, c.req.raw.signal);
+    },
+  );
+
+  router.get('/turns/:turnId/stream', validateTurnId, async (c) => {
     const user = c.get('currentUser')!;
-    const turnId = c.req.param('turnId');
-    if (!UuidParamSchema.safeParse(turnId).success) {
-      return c.json({ code: 'INVALID_TURN_ID', message: '回合 ID 必须为合法 UUID。' }, 400);
-    }
+    const turnId = c.req.valid('param').turnId;
 
     const turn = await deps.sessionRepo.getTurnById(turnId, user.id);
-    if (!turn) {
-      return c.json({ code: 'TURN_NOT_FOUND', message: `未找到回合：${turnId}` }, 404);
-    }
+    if (!turn) throw new TurnNotFoundError(turnId);
 
     const lastEventId = c.req.header('Last-Event-ID') ?? c.req.query('lastEventId') ?? null;
-    return createTurnSseResponse(deps.sseBus, turnId, lastEventId, c.req.raw.signal);
+    return createTurnSseResponse(deps.sseBus, turn.id, lastEventId, c.req.raw.signal);
   });
 
-  router.post('/turns/:turnId/abort', async (c) => {
+  router.post('/turns/:turnId/abort', validateTurnId, async (c) => {
     const user = c.get('currentUser')!;
-    const turnId = c.req.param('turnId');
-    if (!UuidParamSchema.safeParse(turnId).success) {
-      return c.json({ code: 'INVALID_TURN_ID', message: '回合 ID 必须为合法 UUID。' }, 400);
-    }
+    const turnId = c.req.valid('param').turnId;
     const result = await deps.tutorService.abortTurn(turnId, user.id);
-    if (result.status === 'not_found') {
-      return c.json({ code: 'TURN_NOT_FOUND', message: `未找到回合：${turnId}` }, 404);
-    }
     return c.json(result, 200);
   });
 
