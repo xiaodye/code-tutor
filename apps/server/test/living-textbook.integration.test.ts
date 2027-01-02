@@ -19,7 +19,7 @@ function parseSseEnvelopes(raw: string): TutorSseEnvelope[] {
 
 const GENERATED_LAB_HTML = `<!doctype html><html><body><div id="lab-root">Compound Interest Lab v1</div><script>window.TutorBridge?.syncState({rate:0.05},'init');</script></body></html>`;
 
-describe('Living textbook primary flow: research -> streaming lesson -> async lab -> replay & abort', () => {
+describe('Living textbook primary flow: research -> saved lesson batches -> anchored lab -> replay & abort', () => {
   let stubServer: Server;
   let stubBaseUrl: string;
   const createdSessionIds: string[] = [];
@@ -419,8 +419,13 @@ describe('Living textbook primary flow: research -> streaming lesson -> async la
       });
       const turnId = turn2Res.headers.get('X-Turn-Id')!;
 
-      // Abort while the second batch tool arguments are still streaming
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      // Wait until the second turn's model stream has started, then abort while arguments are still streaming
+      const expectedRequests = ctx.fakeLlm.requests.length + 1;
+      const waitDeadline = Date.now() + 2_000;
+      while (ctx.fakeLlm.requests.length < expectedRequests && Date.now() < waitDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 60));
       const abortRes = await ctx.app.request(`/api/turns/${turnId}/abort`, { method: 'POST' });
       expect(abortRes.status).toBe(200);
       const events = parseSseEnvelopes(await turn2Res.text());

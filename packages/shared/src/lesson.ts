@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** 活教材文档生成状态枚举 */
+/** 活教材文档生成状态枚举（保留历史流式状态值以兼容已有数据；当前写入均落为 ready） */
 export const LessonStatusSchema = z.enum(['idle', 'researching', 'streaming', 'ready', 'error']);
 /** 活教材文档生成状态类型 */
 export type LessonStatus = z.infer<typeof LessonStatusSchema>;
@@ -51,7 +51,7 @@ export const LessonDocumentSchema = z.object({
   sections: z.array(LessonSectionSchema),
   /** 文末汇总的可点击参考来源清单 */
   citations: z.array(LessonCitationSchema),
-  /** 当前生成与流式渲染状态 */
+  /** 当前生成状态（新写入为 ready；历史流式状态值仅兼容读取） */
   status: LessonStatusSchema,
   /** 最近更新时间（ISO-8601 UTC 字符串） */
   updatedAt: z.string(),

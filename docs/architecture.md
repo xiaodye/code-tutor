@@ -196,7 +196,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 | 类别 | 工具 | 执行与重放声明 | 作用 |
 | :--- | :--- | :--- | :--- |
-| 活教材 | `create_living_textbook`、`patch_living_textbook` | `sequential` / `never` | 首轮生成完整多章节教材；按 `sectionId` 局部修改 |
+| 活教材 | `create_living_textbook`、`patch_living_textbook` | `sequential` / `never` | 保存一章或一批完整章节；按 `sectionId` 局部修改 |
 | 交互课件 | `create_interactive_lab`、`read_interactive_lab`、`update_interactive_lab` | 写工具 `sequential` / `never`；读工具 `parallel` / `safe` | 主 Agent 提交完整 HTML 创建或原地更新（工具内静态校验）；按 ID 读取当前会话已保存源码 |
 | 调研 | `web_search`、`fetch_webpage` | `parallel` / `safe` | 通过 SearXNG 检索，抓取并清洗公网网页正文 |
 
