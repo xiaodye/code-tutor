@@ -21,7 +21,7 @@
 WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 TypeScript Monorepo。它把三件事连在一起：
 
 - **苏格拉底式私教**：主对话 Agent 结合教材与交互课件的实时状态继续追问，不读取知识图谱。
-- **双向交互课件**：课件运行在隔离的 `iframe` 沙箱中，操作状态可以回流，运行时错误可以触发自修复。
+- **双向交互课件**：课件运行在隔离的 `iframe` 沙箱中，操作状态可以回流，运行时错误在课件旁展示为可复制诊断。
 - **可审查知识图谱（Beta，独立模块）**：概念节点保存前置依赖、证据链与 FSRS 记忆参数；图谱按用户隔离，不参与私教回合。
 
 可以把运行时分四个角色：
@@ -36,7 +36,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 
 - **浏览器直连 Hono**：TanStack Start 只做 UI、路由和 SSR，`/api/*` 与 SSE 直接透传到独立 Hono 进程，不写 BFF，也不通过 TanStack Server Function 二次中转流式响应。
 - **主 Agent 工具内课件写入与校验**：创建与更新课件由主 Agent 提交完整单文件 HTML，经确定性静态校验后保存；成功结果只向模型返回 `labId`、标题、目标、状态等精简元数据，已有源码按需读取。完整 HTML 只出现在当前回合的工具交互中，不进入后续普通教学回合的默认历史重建。
-- **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照和自修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
+- **数据库是可恢复状态的唯一来源**：任务、教材、课件、画布快照与历史修复计数都写入 PostgreSQL；Redis 里的 SSE 流只是有 TTL 的事件缓冲。
 - **共享协议是前后端接口约定的唯一来源**：请求、响应、SSE 事件、TutorBridge 消息都定义在 `packages/shared`，前后端共用。
 - **数据库结构只有一个修改入口**：所有表定义位于 `schema.ts`，迁移经 `db:generate` 生成并随代码提交。
 
@@ -99,7 +99,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 ### 主链关系
 
 - 一个用户有多个会话；一个会话有多个回合、多个交互课件，但只有一份活教材。
-- 一个课件记录归属会话，保留生成它的回合、完整 HTML、状态与自动修复计数。
+- 一个课件记录归属会话，保留生成它的回合、完整 HTML、状态与历史自动修复计数（兼容字段）。
 - 一个回合可以关联一个课件，并保存当时的画布快照与选中的教材段落。
 - 概念节点之间通过 `concept_edges` 形成有向无环图；节点与 `learning_evidences` 是一对多。
 - 概念节点属于用户，`(user_id, slug)` 在同一用户内唯一；每个用户首次读取图谱时按用户自动写入演示种子，互不影响。证据与依赖边通过概念节点继承所有权，所有读取和写入都带当前用户过滤。
@@ -131,7 +131,7 @@ WarmTutor 是一个面向计算机、数学、物理、金融等硬核概念的 
 | 模型配置 | `GET` / `PUT` / `DELETE /api/model-config` | 每个用户一份；仅支持 OpenAI、Anthropic、Google、DeepSeek 四种 Provider，首次配置或切换 Provider 均要求 API Key；API Key 用 AES-256-GCM 加密存储，接口只回传脱敏信息 |
 | 会话 | `GET` / `POST /api/sessions`；`GET` / `PATCH` / `DELETE /api/sessions/:id` | 会话列表、详情、标题/当前课件更新、删除 |
 | 对话 | `POST /api/sessions/:id/turns`；`GET /api/turns/:turnId/stream`；`POST /api/turns/:turnId/abort` | 发起回合返回 SSE；支持断线重连与中断 |
-| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照、重新生成、自修复 |
+| 课件 | `GET /api/labs/:id`；`PATCH /api/labs/:id/snapshot`；`POST /api/labs/:id/regenerate`；`POST /api/labs/:id/heal` | 读取、静默同步快照、重新生成；旧 self-healing 路由已无前端调用方，待 07 清理 |
 | 记忆（Beta） | `GET /api/memory/graph`；`POST /api/memory/nodes`、`edges`；`PATCH /api/memory/nodes/:id` | 独立模块；全部需要登录且只操作当前用户图谱；图谱读取、节点/边写入、掌握度/备注手动修正 |
 | 健康检查 | `GET /api/health` | PostgreSQL/Redis 健康检查（无需登录） |
 
@@ -229,7 +229,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 校验包括：完整 HTML 结构、`<style>` / `<script>` 成对闭合、内联脚本语法预检、禁止外部 CDN 与内联 ESM 外链。
 
-旧工作台「重新生成」仍通过 `POST /api/labs/:id/regenerate` 走独立子调用；运行时自修复仍在后续切片迁移中。两者都会在 07 退役。
+旧工作台「重新生成」仍通过 `POST /api/labs/:id/regenerate` 走独立子调用，将在 04 迁移到主 Agent、07 退役；旧 self-healing 路由已无前端调用方，待 07 清理。
 
 ### SSE 与持久化
 
@@ -244,7 +244,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 - **TanStack Start / Router**：SSR 首屏、文件路由、工作台与记忆图谱页面。
 - **TanStack Query**：会话列表、模型配置等服务器状态。
-- **Zustand**：消息、舞台模式、当前课件、自愈状态与桥接观测快照等本地运行时状态。
+- **Zustand**：消息、舞台模式、当前课件、运行时诊断与桥接观测快照等本地运行时状态。
 - **WorkbenchProvider**：网络请求、SSE 消费、用户动作编排与会话现场复位。
 - **内置 Demo**：6 套免登录、免 API Key 的示例由本地 HTML 与本地引导回复运行，不调用真实模型。
 
@@ -277,21 +277,19 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 | :--- | :--- | :--- |
 | 静默状态 | `syncState(snapshot, reason)` | 250ms 防抖，更新状态并 `PATCH /labs/:id/snapshot`，不触发 LLM |
 | 主动里程碑 | `emitMilestone(kind, summary, snapshot)` | 实时个人会话中创建带 milestone 的回合，触发私教点拨 |
-| 运行时错误 | 注入的 `error` / `unhandledrejection` 监听 | 触发自修复流程 |
+| 运行时错误 | 注入的 `error` / `unhandledrejection` 监听 | 记录并展示当前课件的运行时诊断（不自动发起对话或修复） |
 | 主题 | `onThemeChange(listener)` | 宿主通过 `theme_change` 消息推送，热切换不重载 `iframe` |
 
 `syncState` 的高频调用只保存状态，不发送对话消息；下一次用户提问时，前端会把最新快照放进请求，后端也会在请求没有快照时回退到数据库中的课件快照。`emitMilestone` 才会真正唤醒主 Agent，见 [`workbench-provider.tsx:1104`](../apps/web/src/state/workbench-provider.tsx#L1104)。
 
-### Self-Healing 自修复
+### 运行时报错与对话修复入口
 
-1. `iframe` 捕获异常，向宿主发送 `runtime_error`。
-2. 宿主调用 `POST /api/labs/:id/heal`，后端读取该课件与当前已保存的 HTML。
-3. 后端写入 `repair_count + 1`、`status=healing`，用独立子调用、原始教学目标、当前 HTML 与错误堆栈修复。
-4. 修复结果同样经过 HTML 强校验和一次定向重试。
-5. 成功则写回 `html`、`status=ready`，通过 SSE 发送 `lab_healed`；前端替换课件并重建 `iframe`。
-6. 失败则保留已知可用 HTML，标记 `failed`，由用户手动重试或重新生成。
+1. `iframe` 通过 `window` 的 `error` 与 `unhandledrejection` 捕获异常，向宿主发送 `runtime_error`。
+2. 宿主按课件与当前渲染版本记录最近一次诊断，在课件旁以纯文本展示标题、可选中的错误消息、可用的行列号，堆栈默认折叠。异常出现、展开堆栈与复制都不会发起模型回合、自动修复请求或课件写入。
+3. 学习者可一键复制标题、消息、行列号与堆栈，或手动选中文本，再粘贴到私教对话并补充复现步骤和预期结果。只有学习者发送消息后才进入主 Agent 的 HTTP/SSE 对话回合，由主 Agent 读取并更新课件。
+4. 新版课件通过 `lab_updated` 事件到达后替换 `iframe` 并清除旧版诊断；切换课件时显示与该课件、该渲染版本对应的诊断。
 
-自动修复最多 2 次。手动重试不会绕过 HTML 校验，但会绕过自动熔断检查；重新生成会通过 `replaceLabHtml` 把修复计数重置为 0。核心实现见 [`lab.service.ts:325`](../apps/server/src/services/lab.service.ts#L325)、[`lab-subagent.ts:237`](../apps/server/src/agent/lab-subagent.ts#L237) 与 [`workbench-provider.tsx:1172`](../apps/web/src/state/workbench-provider.tsx#L1172)。
+旧的 `POST /api/labs/:id/heal` 与相关子调用链已无前端调用方，待 07 清理。核心实现见 [`workbench-provider.tsx`](../apps/web/src/state/workbench-provider.tsx)、[`LearningStage.tsx`](../apps/web/src/components/LearningStage.tsx) 与 [`runtime-diagnostic.ts`](../apps/web/src/sandbox/runtime-diagnostic.ts)。
 
 ### 主题与 CSS 变量
 
@@ -314,7 +312,7 @@ WarmTutor 没有引入独立的 workflow 配置或持久化图状态机。它分
 
 当前代码中的对应关系：
 
-- **诊断与实验**：主 Agent 生成活教材与交互课件；课件通过 `syncState` 回流操作状态，通过 `emitMilestone` 主动触发点拨；错误触发自修复。
+- **诊断与实验**：主 Agent 生成活教材与交互课件；课件通过 `syncState` 回流操作状态，通过 `emitMilestone` 主动触发点拨；错误在课件旁显示为可复制诊断，由学习者决定何时通过对话请求修复。
 - **记忆读取与修正（Beta）**：React Flow 展示概念图谱、掌握度、FSRS 可提取性和证据链；用户可手动修改掌握度或备注，后端同一事务写入证据并更新 FSRS。该模块与私教回合无耦合，图谱 API 需要登录并按用户隔离。
 - **图谱与教学解耦**：私教回合不读取图谱，prompt 不注入概念或薄弱项；教学回合结束后也不会自动写入图谱。图谱是独立的 Beta 模块，不是主教学链路的必经步骤。
 - **复习调度**：到期或薄弱的节点会计入左侧图谱入口的角标；用户可从节点回跳来源教材，或开启针对性复习会话。手动掌握度修改会更新 `next_review_at`。

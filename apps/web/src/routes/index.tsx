@@ -65,10 +65,11 @@ const CAPABILITIES: CapabilityItem[] = [
   },
   {
     tag: '02 · INTERACTIVE LAB',
-    title: '双向交互课件与自修复',
+    title: '双向交互课件与运行时诊断',
     description:
       '课件不只是被观看：画布里的拖拽、调参与步进会通过 window.TutorBridge 回流给私教，算法步骤可与代码逻辑同屏对照。',
-    detail: '沙箱异常会被捕获并回传后端尝试修复（最多 2 次自动修复），避免生成式界面直接白屏。',
+    detail:
+      '沙箱异常会在课件旁显示可复制的诊断；学习者可把错误与复现步骤带回私教对话，自行决定何时请求修复。',
     icon: FlaskConical,
   },
   {
