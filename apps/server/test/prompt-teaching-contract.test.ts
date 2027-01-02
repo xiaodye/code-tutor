@@ -17,10 +17,18 @@ describe('tutor system prompt teaching contract', () => {
       'web_search',
       'fetch_webpage',
       'window.THREE',
-      '精简元数据',
+      '完整单文件 HTML',
+      '校验反馈闭环',
     ]) {
       expect(TUTOR_SYSTEM_PROMPT).toContain(phrase);
     }
+  });
+
+  it('merges the lab teaching and visual contracts into the single tutor system prompt', () => {
+    expect(TUTOR_SYSTEM_PROMPT).toContain(LAB_VISUAL_DESIGN_SPEC);
+    expect(TUTOR_SYSTEM_PROMPT).toContain('按“动词”路由');
+    expect(TUTOR_SYSTEM_PROMPT).toContain('emitMilestone');
+    expect(TUTOR_SYSTEM_PROMPT).not.toContain('generate_interactive_lab');
   });
 
   it('encodes diagnosis, retrieval, evidence-based feedback and the mastery gate', () => {

@@ -164,8 +164,7 @@ test.describe('Living textbook streaming generation & async lab completion', () 
             changeKind: 'created',
           },
         }),
-        sseChunk('6-0', { type: 'lab_placeholder_created', lab: placeholderLab }),
-        sseChunk('7-0', { type: 'lab_generated', lab: readyLab }),
+        sseChunk('6-0', { type: 'lab_generated', lab: readyLab }),
         sseChunk('8-0', {
           type: 'lesson_change_card',
           card: {

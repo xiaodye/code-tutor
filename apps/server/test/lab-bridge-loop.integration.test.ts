@@ -5,7 +5,6 @@ import {
   TutorSseEnvelopeSchema,
   type TutorSseEnvelope,
 } from '@warm-tutor/shared';
-import { getCurrentSystemPrompt } from '@earendil-works/pi-ai';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runMigrations } from '../src/db/migrate.js';
 import { createIntegrationTestContext } from './harness.js';
@@ -39,18 +38,16 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
         toolCalls: [
           {
             id: 'tc-lab-1',
-            name: 'generate_interactive_lab',
+            name: 'create_interactive_lab',
             arguments: {
               title: '二分查找边界不变量实验',
               objective: '理解左闭右开区间与死循环根因',
               prompt: '构建可视化数组指针与单步推进按钮',
+              html: GENERATED_LAB_HTML,
               unexpectedParam: 'should be ignored by the tool executor',
             },
           },
         ],
-      },
-      {
-        text: `\`\`\`html\n${GENERATED_LAB_HTML}\n\`\`\``,
       },
       {
         text: '我已在右侧生成「二分查找边界不变量实验」，试着调动 mid 指针观察。',
@@ -116,15 +113,13 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
     const generatedLab = InteractiveLabSchema.parse(labGeneratedEvent.payload.lab);
     expect(generatedLab.html).toContain(UNIQUE_HTML_SENTINEL);
 
-    // Main Pi Agent follow-up MUST NOT contain raw HTML sentinel
-    expect(ctx.fakeLlm.requests[1]?.scene).toBe('lab_generate');
-    const labSystemPrompt = getCurrentSystemPrompt(ctx.fakeLlm.requests[1]?.context.messages ?? []);
-    expect(labSystemPrompt).toContain('伪代码');
-    expect(labSystemPrompt).toContain('同步高亮');
-    expect(ctx.fakeLlm.requests[2]?.scene).toBe('tutor');
-    const serializedMainAfterTool = JSON.stringify(ctx.fakeLlm.requests[2]?.context.messages ?? []);
-    expect(serializedMainAfterTool).toContain(generatedLab.id);
-    expect(serializedMainAfterTool).not.toContain(UNIQUE_HTML_SENTINEL);
+    // The successful tool result must not echo the full HTML back to the model
+    expect(ctx.fakeLlm.requests.every((r) => r.scene === 'tutor')).toBe(true);
+    const toolResultMessages = (ctx.fakeLlm.requests[1]?.context.messages ?? []).filter(
+      (m) => m.role === 'toolResult',
+    );
+    expect(JSON.stringify(toolResultMessages)).not.toContain(UNIQUE_HTML_SENTINEL);
+    expect(JSON.stringify(toolResultMessages)).toContain(generatedLab.id);
 
     // 2. Quiet syncState snapshot persistence (zero LLM calls)
     const llmCallsBeforeSync = ctx.fakeLlm.requests.length;
@@ -150,13 +145,17 @@ describe('Issue 06: Independent pi-ai interactive lab generation & TutorBridge s
     });
     expect(qRes.status).toBe(200);
     await qRes.text();
-    const injectedMessage = ctx.fakeLlm.requests[3]?.context.messages.at(-1);
+    const injectedMessage = ctx.fakeLlm.requests[2]?.context.messages.at(-1);
     const injectedPrompt =
       injectedMessage?.role === 'user' && typeof injectedMessage.content === 'string'
         ? injectedMessage.content
         : '';
     expect(injectedPrompt).toContain('"low":4');
     expect(injectedPrompt).toContain('"high":5');
+    // 后续普通教学回合的历史重建不携带完整课件源码
+    expect(JSON.stringify(ctx.fakeLlm.requests[2]?.context.messages ?? [])).not.toContain(
+      UNIQUE_HTML_SENTINEL,
+    );
 
     // 4. emitMilestone triggers proactive Socratic streaming turn & persists history
     const milestoneRes = await ctx.app.request(`/api/sessions/${session.id}/turns`, {

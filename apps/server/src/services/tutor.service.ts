@@ -137,11 +137,7 @@ export function createTutorService(deps: TutorServiceDependencies) {
           }
         } else if (payload.type === 'lesson_change_card') {
           changeCards.push(payload.card);
-        } else if (
-          payload.type === 'lab_placeholder_created' ||
-          payload.type === 'lab_generated' ||
-          payload.type === 'lab_updated'
-        ) {
+        } else if (payload.type === 'lab_generated' || payload.type === 'lab_updated') {
           latestLabId = payload.lab.id;
         } else if (payload.type === 'turn_completed') {
           // 正常完成时以 Agent 终态事件为单一真相源，本地增量累加仅作为中止/异常时的回退副本

@@ -32,7 +32,6 @@ export {
 
 export {
   createTutorTools,
-  type TutorBackgroundLabSpec,
   type TutorToolContext,
   type TutorToolDetails,
   type TutorToolLabUpdate,

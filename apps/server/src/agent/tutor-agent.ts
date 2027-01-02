@@ -16,11 +16,7 @@ import {
   type PiStreamFnFactory,
 } from './model/runtime.js';
 import { TUTOR_SYSTEM_PROMPT } from './prompts/index.js';
-import {
-  createTutorTools,
-  type TutorBackgroundLabSpec,
-  type TutorToolDetails,
-} from './tools/index.js';
+import { createTutorTools, type TutorToolDetails } from './tools/index.js';
 
 /** 运行单轮主私教 Agent 所需的完整领域上下文与外部依赖 */
 export interface RunTutorAgentInput extends Omit<TutorDynamicContext, 'currentLesson'> {
@@ -91,8 +87,8 @@ function createAsyncEventQueue<T>() {
 /**
  * 运行主对话 Pi 1.x 私教 Agent，对外暴露单一 `AsyncGenerator<TutorSsePayload>` 事件流：
  * - 装配原生 Pi 工具并在唯一一处订阅 `AgentEvent`；
- * - 收口活教材流式参数追踪与补尾、工具 `onUpdate` / `details` 映射与后台异步课件任务；
- * - 支持外部 `AbortSignal` 级联中止底层 `Agent` 与同回合派生的后台课件子调用。
+ * - 收口活教材流式参数追踪与补尾、工具 `onUpdate` / `details` 映射；
+ * - 支持外部 `AbortSignal` 级联中止底层 `Agent`。
  * @param input 回合上下文、模型配置、领域仓储与中止信号
  * @returns 结构化 SSE 事件异步生成器
  */
@@ -116,7 +112,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
   let accumulatedText = '';
   let accumulatedThinking = '';
   let activeLabId: string | null = input.effectiveLabId;
-  const backgroundLabTasks: Array<Promise<void>> = [];
   const lessonStreamTracker = createLessonStreamTracker();
 
   const tools = createTutorTools({
@@ -129,66 +124,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
     researchService: input.researchService,
   });
   const toolLabels = new Map(tools.map((tool) => [tool.name, tool.label]));
-
-  /**
-   * 推送占位课件创建事件并在后台拉起独立课件填充任务，把结果、变更定位卡或失败状态汇入同一事件流。
-   * @param toolCallId 触发占位创建的工具调用标识
-   * @param spec 占位课件与变更卡摘要规格
-   */
-  const launchBackgroundLab = (toolCallId: string, spec: TutorBackgroundLabSpec) => {
-    const { placeholder } = spec;
-    activeLabId = placeholder.id;
-    if (!turnAbortController.signal.aborted) {
-      queue.push({
-        type: 'lab_placeholder_created',
-        lab: placeholder,
-      });
-    }
-
-    // 即便已触发中止，仍通过 populateLabPlaceholder 传入已中止信号以复用既有失败落库路径，避免占位记录永久滞留 generating
-    const task = input.labService
-      .populateLabPlaceholder(placeholder.id, {
-        title: placeholder.title,
-        objective: placeholder.objective,
-        prompt: placeholder.prompt,
-        modelConfig: input.modelConfig,
-        signal: turnAbortController.signal,
-      })
-      .then((readyLab) => {
-        if (turnAbortController.signal.aborted) return;
-        activeLabId = readyLab.id;
-        queue.push({
-          type: 'lab_generated',
-          lab: readyLab,
-        });
-        queue.push({
-          type: 'lesson_change_card',
-          card: {
-            cardId: `card-${toolCallId}-${spec.cardIdSuffix}`,
-            targetType: 'lab',
-            sectionId: readyLab.sectionId,
-            labId: readyLab.id,
-            summary: spec.readySummary,
-            changeKind: 'created',
-          },
-        });
-      })
-      .catch((err) => {
-        if (turnAbortController.signal.aborted) return;
-        const reason = err instanceof Error ? err.message : String(err);
-        queue.push({
-          type: 'lab_healing_status',
-          labId: placeholder.id,
-          status: 'failed',
-          attempt: 0,
-          maxAttempts: placeholder.maxRepairs,
-          circuitBroken: false,
-          message: `交互式课件后台构建失败：${reason}`,
-        });
-      });
-
-    backgroundLabTasks.push(task);
-  };
 
   const producer = (async () => {
     let unsubscribe: (() => void) | null = null;
@@ -342,9 +277,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
                 card: details.changeCard,
               });
             }
-            if (details.backgroundLab) {
-              launchBackgroundLab(event.toolCallId, details.backgroundLab);
-            }
             if (details.researchStep) {
               queue.push({
                 type: 'research_step',
@@ -384,9 +316,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         if (!turnAbortController.signal.aborted) {
           turnAbortController.abort();
         }
-        if (backgroundLabTasks.length > 0) {
-          await Promise.allSettled(backgroundLabTasks);
-        }
         queue.push({
           type: 'turn_aborted',
           turnId: input.turnId,
@@ -408,21 +337,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
         return;
       }
 
-      // 等待同回合启动的后台异步交互课件任务完成（中止时立即级联取消并保留已生成活教材）
-      if (backgroundLabTasks.length > 0) {
-        await Promise.allSettled(backgroundLabTasks);
-      }
-
-      // 后台实验等待期间若用户触发中止，必须产出 turn_aborted，严禁误标 completed
-      if (turnAbortController.signal.aborted) {
-        queue.push({
-          type: 'turn_aborted',
-          turnId: input.turnId,
-          partialText: accumulatedText,
-        });
-        return;
-      }
-
       queue.push({
         type: 'turn_completed',
         turnId: input.turnId,
@@ -432,9 +346,6 @@ export async function* runTutorAgent(input: RunTutorAgentInput): AsyncGenerator<
       });
     } catch (err) {
       if (turnAbortController.signal.aborted) {
-        if (backgroundLabTasks.length > 0) {
-          await Promise.allSettled(backgroundLabTasks);
-        }
         queue.push({
           type: 'turn_aborted',
           turnId: input.turnId,

@@ -357,13 +357,7 @@ export const TutorSsePayloadSchema = z.discriminatedUnion('type', [
     card: LessonChangeCardSchema,
   }),
   z.object({
-    /** 文内交互实验骨架占位已创建事件（后台独立子调用异步生成中） */
-    type: z.literal('lab_placeholder_created'),
-    /** 处于 generating 状态的占位课件实体 */
-    lab: InteractiveLabSchema,
-  }),
-  z.object({
-    /** 独立子调用成功生成交互课件事件 */
+    /** 主 Agent 提交的候选通过静态校验并保存后的课件就绪事件 */
     type: z.literal('lab_generated'),
     /** 完整持久化后的交互课件对象（前端收到后自动切换至交互课件舞台） */
     lab: InteractiveLabSchema,

@@ -1,20 +1,27 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
-import { str } from '@earendil-works/pi-schema';
+import { opt, str } from '@earendil-works/pi-schema';
+import { validateAndExtractLabHtml } from '../lab-html-validator.js';
 import { openToolObject, type TutorToolContext, type TutorToolDetails } from './types.js';
 
 const createInteractiveLabParams = openToolObject({
-  sectionId: str({ description: '锚定在活教材中的目标章节 sectionId' }),
-  title: str({ description: '实验标题' }),
-  objective: str({ description: '实验教学目标摘要' }),
-  prompt: str({
+  title: str({ description: '课件标题' }),
+  objective: str({ description: '核心教学目标摘要' }),
+  prompt: opt(str({ description: '交互与可视化需求摘要，用于后续重新生成时复用' })),
+  sectionId: opt(
+    str({
+      description:
+        '可选：锚定在活教材中的目标章节 sectionId，必须已存在于当前会话已保存的教材；独立课件省略',
+    }),
+  ),
+  html: str({
     description:
-      '交互参数、动态图表、模拟器或测验详细要求；确需三维空间直觉时写明三维观察视角与空间参数并使用 window.THREE，否则优先 2D',
+      '完整单文件 HTML 源码（以 <!DOCTYPE html> 开头、</html> 结尾，内联 style/script，严禁外部资源）；需一次提交完整候选',
   }),
 });
 
 /**
- * 创建 `create_interactive_lab` 原生 Pi 工具：仅负责在目标章节写入 `generating` 占位课件记录，
- * 通过 `details.backgroundLab` 交由主对话 Agent 在后台异步拉起独立子调用填充 HTML。
+ * 创建 `create_interactive_lab` 原生 Pi 工具：校验主 Agent 提交的完整单文件 HTML，
+ * 通过后直接持久化为可用课件；校验失败或章节锚点无效时把具体诊断返回模型，由同一轮修正后重提。
  * @param ctx 私教工具精简领域依赖上下文
  * @returns
  */
@@ -23,9 +30,9 @@ export function createCreateInteractiveLabTool(
 ): AgentTool<typeof createInteractiveLabParams, TutorToolDetails> {
   return {
     name: 'create_interactive_lab',
-    label: '正在构建新章节交互式课件...',
+    label: '正在创建交互式课件...',
     description:
-      '在活教材指定章节下新增一个交互式课件入口卡，并在后台通过独立模型子调用异步生成交互式课件（空间问题可用沙箱离线注入的 window.THREE，否则优先 2D；严禁将 HTML 写入主对话）。',
+      '提交完整单文件 HTML 创建交互式课件（可锚定当前会话活教材已保存的章节）。工具会做静态完整性、脚本语法与离线约束校验：失败时返回诊断且不保存，请按诊断修正后再次调用本工具；成功后仅返回课件 ID、状态与摘要。',
     parameters: createInteractiveLabParams,
     executionMode: 'sequential',
     replay: 'never',
@@ -33,13 +40,64 @@ export function createCreateInteractiveLabTool(
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
       }
-      const placeholder = await ctx.labService.createLabPlaceholder({
+
+      const validation = validateAndExtractLabHtml(params.html);
+      if (!validation.ok) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                status: 'invalid_html',
+                errors: validation.errors,
+                note: '候选 HTML 未通过静态校验，未保存。请依据 errors 修正后在同一轮重新调用 create_interactive_lab 提交完整 HTML。',
+              }),
+            },
+          ],
+          details: {
+            summary: `课件校验未通过：${validation.errors[0] ?? 'HTML 不合格'}`,
+          },
+          isError: true,
+        };
+      }
+
+      if (params.sectionId !== undefined) {
+        const lesson = ctx.lessonRepo
+          ? await ctx.lessonRepo.getBySessionId(ctx.sessionId).catch(() => null)
+          : null;
+        const anchorExists = lesson?.sections.some(
+          (section) => section.sectionId === params.sectionId,
+        );
+        if (!anchorExists) {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  status: 'invalid_section_anchor',
+                  errors: [
+                    `章节锚点「${params.sectionId}」在当前会话已保存的活教材中不存在，课件未保存。`,
+                  ],
+                  note: '请先在当前会话用 create_living_textbook 或 patch_living_textbook 保存该章节，或省略 sectionId 创建独立课件。',
+                }),
+              },
+            ],
+            details: {
+              summary: `课件章节锚点无效：${params.sectionId}`,
+            },
+            isError: true,
+          };
+        }
+      }
+
+      const lab = await ctx.labService.createLab({
         sessionId: ctx.sessionId,
         turnId: ctx.turnId,
-        sectionId: params.sectionId,
+        ...(params.sectionId !== undefined ? { sectionId: params.sectionId } : {}),
         title: params.title,
         objective: params.objective,
-        prompt: params.prompt,
+        prompt: params.prompt ?? params.objective,
+        html: validation.html,
       });
 
       return {
@@ -47,20 +105,24 @@ export function createCreateInteractiveLabTool(
           {
             type: 'text',
             text: JSON.stringify({
-              labId: placeholder.id,
-              sectionId: placeholder.sectionId,
-              title: placeholder.title,
-              status: 'generating',
-              note: '实验骨架占位已插入目标章节，后台独立子调用正在生成。请在对话中用 1~2 句告知用户即可，严禁输出 HTML。',
+              labId: lab.id,
+              title: lab.title,
+              sectionId: lab.sectionId,
+              status: lab.status,
+              note: '交互式课件已通过校验并保存，可用 1~2 句引导学习者体验；不要复述 HTML 源码。',
             }),
           },
         ],
         details: {
-          summary: `已新增交互式课件「${placeholder.title}」`,
-          backgroundLab: {
-            placeholder,
-            cardIdSuffix: 'new-lab',
-            readySummary: `已在 §${placeholder.sectionId} 新增交互式课件「${placeholder.title}」`,
+          summary: `已创建交互式课件「${lab.title}」`,
+          lab,
+          changeCard: {
+            cardId: `card-${lab.id}-created`,
+            targetType: 'lab',
+            sectionId: lab.sectionId,
+            labId: lab.id,
+            summary: `已创建交互式课件「${lab.title}」`,
+            changeKind: 'created',
           },
         },
       };

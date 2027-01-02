@@ -38,17 +38,25 @@ describe('Interactive lab in-place iteration and multi-section labs', () => {
                 { sectionId: 'real-rate', title: '名义利率与实际利率', markdown: '费雪方程式。' },
                 { sectionId: 'quiz-check', title: '理解自测', markdown: '检验学习成果。' },
               ],
-              lab: {
-                sectionId: 'real-rate',
-                title: '费雪方程交互器',
-                objective: '观察名义利率变化',
-                prompt: 'nominal rate slider',
-              },
             },
           },
         ],
       },
-      { text: LAB_INITIAL_HTML },
+      {
+        toolCalls: [
+          {
+            id: 'tc-create-lab',
+            name: 'create_interactive_lab',
+            arguments: {
+              sectionId: 'real-rate',
+              title: '费雪方程交互器',
+              objective: '观察名义利率变化',
+              prompt: 'nominal rate slider',
+              html: LAB_INITIAL_HTML,
+            },
+          },
+        ],
+      },
       { text: '已创建初版活教材和交互式课件。' },
 
       // Turn 2: iterate lab in-place (isolated subcall)
@@ -78,11 +86,11 @@ describe('Interactive lab in-place iteration and multi-section labs', () => {
               title: '随堂测验小课件',
               objective: '巩固费雪效应计算',
               prompt: 'interactive quiz',
+              html: SECOND_LAB_HTML,
             },
           },
         ],
       },
-      { text: SECOND_LAB_HTML },
       {
         text: '已在自测章节添加第二个交互式课件。',
       },
@@ -148,15 +156,13 @@ describe('Interactive lab in-place iteration and multi-section labs', () => {
     const turn2Events = parseSseEnvelopes(await turn2.text());
     expect(turn2Events.some((e) => e.payload.type === 'lab_updated')).toBe(true);
 
-    // Ensure full HTML never leaked into main tutor LLM messages
-    const tutorReqs = ctx.fakeLlm.requests.filter(
-      (r) => r.scene !== 'lab_generate' && r.scene !== 'lab_iterate',
-    );
-    for (const req of tutorReqs) {
-      const text = JSON.stringify(req.context.messages);
-      expect(text).not.toContain('Lab HTML initial');
-      expect(text).not.toContain('Lab HTML updated with inflation slider');
-    }
+    // Later teaching turns must not rebuild full lab HTML into the default history
+    const lastTutorReq = ctx.fakeLlm.requests.filter((r) => r.scene === 'tutor').at(-1);
+    const lastTutorText = JSON.stringify(lastTutorReq?.context.messages ?? []);
+    expect(lastTutorText).not.toContain('Lab HTML initial');
+    expect(lastTutorText).not.toContain('Lab HTML updated with inflation slider');
+    expect(lastTutorText).not.toContain('Second Section Quiz Lab');
+    expect(ctx.fakeLlm.requests.filter((r) => r.scene === 'lab_generate')).toHaveLength(0);
 
     // Verify in-place update overwrote HTML & reset repairCount
     const labAfterIter = InteractiveLabSchema.parse(
